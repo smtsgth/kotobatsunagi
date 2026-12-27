@@ -11,7 +11,7 @@ import Prelude
 
 import Core.Board (Supply)
 import Core.State (Event(..), Hint, Rejection(..), Setup, State, collapse, deal, isNew, judge, lengths, preferEasy)
-import Core.Words (Path, makeable, paths, validate)
+import Core.Words (Path, firstPath, makeable, validate)
 import Data.Array as Array
 import Data.Bifunctor (lmap)
 import Data.Either (Either)
@@ -31,11 +31,11 @@ play setup state path = do
   let ids = map _.id tiles
   pure [ Cleared { made: [ made ], ids }, Settled (collapse setup made ids state) ]
 
--- | まだ使っておらず、今の盤面で作れる単語。空になったら終わり。
+-- | まだ使っておらず、今の盤面で作れる単語。空になったら終わり。countLimit を超えたら、そこで数えるのをやめる。
 words :: Setup -> State -> Set String
-words setup state = makeable (lengths setup) setup.dictionary (isNew setup state) state.board
+words setup state = makeable setup.rules.countLimit (lengths setup) setup.dictionary (isNew setup state) state.board
 
 -- | 作れる単語の、最初の数文字の場所。答えをすべて見せないよう、数は rules.json の hintLetters で決める。
 hint :: Setup -> State -> Maybe Hint
-hint setup state = preferEasy setup state (\accept -> paths (lengths setup) setup.dictionary accept state.board)
+hint setup state = preferEasy setup state (\accept -> firstPath (lengths setup) setup.dictionary accept state.board)
   <#> \path -> { cells: Array.take setup.rules.modes.trace.hintLetters path, tile: Nothing, letter: Nothing }

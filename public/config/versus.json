@@ -15,7 +15,7 @@
     "goal": [null, 300, 500, 1000, 2000]
   },
   "nameLength": 8,
-  "limits": { "budgetMs": 6000, "sliceMs": 12, "replySpots": 40 },
+  "limits": { "budgetMs": 6000, "sliceMs": 12, "surveySpots": 150, "replySpots": 40 },
   "showMs": { "letter": 180, "choice": 500 },
   "groups": [
     {

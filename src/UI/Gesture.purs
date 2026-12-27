@@ -5,6 +5,7 @@
 -- | 画面を持たない純粋な関数だけなので、そのままテストできる。
 module UI.Gesture
   ( Box
+  , Frame
   , Gesture
   , Outcome
   , Point
@@ -18,11 +19,12 @@ module UI.Gesture
   , release
   , swapMove
   , swapRelease
+  , visible
   ) where
 
 import Prelude
 
-import Core.Board (Pos, adjacent, neighbours)
+import Core.Board (Area, Pos, adjacent, neighbours)
 import Core.Config (BoardSize)
 import Core.Words (Path)
 import Data.Array as Array
@@ -54,6 +56,22 @@ cellAt radius size box point =
   dy = y - Int.toNumber row - 0.5
   inside = column >= 0 && column < size.columns && row >= 0 && row < size.rows
   near = sqrt (dx * dx + dy * dy) <= radius
+
+-- | 盤面をのせた枠の端(px)。
+type Frame = { left :: Number, right :: Number, top :: Number, bottom :: Number }
+
+-- | 枠の中に少しでも見えているマスの範囲。
+visible :: BoardSize -> Box -> Frame -> Area
+visible size box frame =
+  { left: columnAt frame.left
+  , right: columnAt frame.right
+  , bottom: rowAt frame.bottom
+  , top: rowAt frame.top
+  }
+  where
+  cell = box.width / Int.toNumber size.columns
+  columnAt x = clamp 0 (size.columns - 1) (Int.floor ((x - box.left) / cell))
+  rowAt y = clamp 0 (size.rows - 1) (Int.floor ((box.bottom - y) / cell))
 
 -- | from から to まで動いた間に通ったマス。
 -- | 速く動かすと、ブラウザは途中の位置を知らせない。マスを飛ばさないよう、2点の間を

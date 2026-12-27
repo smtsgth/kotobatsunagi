@@ -83,7 +83,7 @@ main = do
       Nothing -> pass at
       Just one ->
         let
-          Tuple move gen = think (begin config.versus.limits.replySpots one at.game.state at.match)
+          Tuple move gen = think (begin config.versus.limits one at.game.state at.match)
           moved = at { match = at.match { gen = gen } }
         in
           case move <#> \chosen -> Game.play chosen at.game of

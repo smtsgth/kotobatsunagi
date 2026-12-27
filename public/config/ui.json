@@ -8,5 +8,9 @@
   "minTilePx": 48,
   "maxTilePx": 80,
   "hitRadius": 0.44,
-  "tracePointsPerCell": 5
+  "tracePointsPerCell": 5,
+  "handColumns": 7,
+  "handRows": 3,
+  "spareCells": 3,
+  "panRatio": 0.7
 }

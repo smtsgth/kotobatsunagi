@@ -4,6 +4,7 @@
 module Core.Versus
   ( Group
   , Kind(..)
+  , Limits
   , Param
   , Preset
   , Seat
@@ -137,15 +138,21 @@ type Group = { id :: String, name :: String, params :: Array Param }
 -- | CPU の性格。すべての項目の値を持つ。
 type Preset = { id :: String, name :: String, note :: String, values :: Object Int }
 
+-- | CPU の計算の限り。広い盤面や遅い端末でも、待たせすぎないようにする。
+-- |
+-- | - budgetMs: 1手の計算の上限
+-- | - sliceMs: 画面を止めずに、続けて計算する長さ
+-- | - surveySpots: 見渡すマスの数の上限
+-- | - replySpots: 先読みで調べるマスの数の上限
+type Limits = { budgetMs :: Int, sliceMs :: Int, surveySpots :: Int, replySpots :: Int }
+
 -- | versus.json の中身。
 type VersusInfo =
   { defaults :: Versus
   , choices :: { turnSeconds :: Array (Maybe Int), goal :: Array (Maybe Int) }
   -- | 名前の最長の文字数
   , nameLength :: Int
-  -- | CPU の計算の限り。budgetMs は1手の計算の上限、sliceMs は画面を止めずに続けて計算する長さ、
-  -- | replySpots は先読みで調べるマスの数
-  , limits :: { budgetMs :: Int, sliceMs :: Int, replySpots :: Int }
+  , limits :: Limits
   -- | CPU がなぞる様子を見せるときの、1文字当たりの時間と、置く駒や入れ替える駒を見せる時間
   , showMs :: { letter :: Int, choice :: Int }
   , groups :: Array Group
@@ -279,8 +286,9 @@ parseVersus file = parseFile file \at json -> do
   limitsOf at json = do
     budgetMs <- key "budgetMs" (atLeast 1) at json
     sliceMs <- key "sliceMs" (atLeast 1) at json
+    surveySpots <- key "surveySpots" (atLeast 1) at json
     replySpots <- key "replySpots" (atLeast 1) at json
-    pure { budgetMs, sliceMs, replySpots }
+    pure { budgetMs, sliceMs, surveySpots, replySpots }
 
   showOf at json = do
     letter <- key "letter" (atLeast 0) at json

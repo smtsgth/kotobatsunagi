@@ -21,6 +21,7 @@ module Core.State
   , newWord
   , points
   , preferEasy
+  , without
   ) where
 
 import Prelude
@@ -28,7 +29,7 @@ import Prelude
 import Core.Board (Board, Pos, Supply, Tile, empty, refill, remove, settle, tileAt)
 import Core.Config (Amount(..), Rules, Score, Settings, Tiles, boardShape, minWordLength)
 import Core.Dictionary (Dictionary, contains)
-import Core.Words (Line, PathProblem, Range, everywhere, longest, through)
+import Core.Words (Line, PathProblem, Range, everywhere, longest, spelled)
 import Data.Array as Array
 import Data.Either (Either(..), hush, isRight)
 import Data.Int as Int
@@ -49,7 +50,7 @@ type Setup =
 -- | 作った単語と、その得点。
 type WordMade = { word :: String, points :: Int }
 
--- | 一度に消える分。1手で2語できることもある。ids は消える駒の番号。
+-- | 一度に作った分。1手で2語できることもある。ids は単語になった駒の番号で、残す設定でなければ消える。
 type Cleared = { made :: Array WordMade, ids :: Array Int }
 
 -- | ヒントで示すもの。
@@ -162,20 +163,20 @@ isNew setup state word = isRight (judge setup state word)
 isEasy :: Setup -> State -> String -> Boolean
 isEasy setup state word = Set.member word setup.easy && isNew setup state word
 
--- | ヒントに使うものを1つ選ぶ。search は、渡した条件に合う単語ができる手をすべて返す関数。
+-- | ヒントに使うものを1つ選ぶ。search は、渡した条件に合う単語ができる手を1つ探す関数。
 -- | やさしい語ができる手を先に探す。探すのに時間がかかるので、見つかれば2度目は調べない。
-preferEasy :: forall a. Setup -> State -> ((String -> Boolean) -> Array a) -> Maybe a
-preferEasy setup state search = case Array.head (search (isEasy setup state)) of
-  Nothing -> Array.head (search (isNew setup state))
+preferEasy :: forall a. Setup -> State -> ((String -> Boolean) -> Maybe a) -> Maybe a
+preferEasy setup state search = case search (isEasy setup state) of
+  Nothing -> search (isNew setup state)
   found -> found
 
 -- | 盤面のどこかに、今作れば得点になる単語が一直線に並んでいるか。
 lined :: Setup -> State -> Boolean
 lined setup state = isJust (newWord setup state (everywhere (lengths setup) state.board))
 
--- | そのマスを通る並びに、accept が認める単語があるか。
-makes :: (String -> Boolean) -> Setup -> Board -> Pos -> Boolean
-makes accept setup board pos = Array.any (accept <<< _.word) (through (lengths setup) board pos)
+-- | そのマスに letter を置くと、そこを通る並びに accept が認める単語ができるか。
+makes :: (String -> Boolean) -> Setup -> Board -> Pos -> String -> Boolean
+makes accept setup board pos = Array.any accept <<< spelled (lengths setup) board pos
 
 -- | 並びのうち、今作れば得点になる最も長い単語と、消える駒の番号。
 newWord :: Setup -> State -> Array Line -> Maybe { made :: WordMade, ids :: Array Int }
@@ -188,8 +189,15 @@ newWord setup state lines = do
 award :: WordMade -> State -> State
 award made state = state { score = state.score + made.points, made = Array.snoc state.made made }
 
+-- | 単語になった駒を消した盤面。駒を残す設定では、そのまま返す。
+without :: Setup -> Array Int -> Board -> Board
+without { settings } ids board = if settings.keep then board else remove ids board
+
 -- | 単語の駒を消し、上の駒を落とし、空いた所を補充する。なぞる操作と自動判定で使う。
+-- | 駒を残す設定では、得点を足すだけで盤面は変えない。
 collapse :: Setup -> WordMade -> Array Int -> State -> State
-collapse setup made ids state = award made state { board = filled.board, supply = filled.supply }
-  where
-  filled = refill setup.tiles.tiles (settle (remove ids state.board)) state.supply
+collapse setup made ids state
+  | setup.settings.keep = award made state
+  | otherwise = award made state { board = filled.board, supply = filled.supply }
+      where
+      filled = refill setup.tiles.tiles (settle (remove ids state.board)) state.supply

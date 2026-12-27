@@ -8,6 +8,63 @@ import { render } from "../../src/UI/Synth.js";
 
 export const isHidden = () => document.visibilityState === "hidden";
 
+// ------------------------------------------------------- 大きな盤面を動かす
+
+// 2本目より後の指ではないか
+export const isPrimary = (event) => event.isPrimary !== false;
+
+// 2本の指で、枠の中の盤面を動かす。1本の指は駒を選ぶのに使うので、ブラウザには任せられない。
+// 動かし始めたら、選びかけの駒を手放すよう pointercancel を送る
+export const panWithTwoFingers = (view) => () => {
+  let last;
+  const track = ({ touches }) => {
+    if (touches.length < 2) return;
+    const middle = { x: (touches[0].clientX + touches[1].clientX) / 2, y: (touches[0].clientY + touches[1].clientY) / 2 };
+    if (last) view.scrollBy(last.x - middle.x, last.y - middle.y);
+    else view.dispatchEvent(new Event("pointercancel", { bubbles: true }));
+    last = middle;
+  };
+  // 指の数が変わると中点が飛ぶので、測り直す
+  const restart = (event) => {
+    last = undefined;
+    track(event);
+  };
+  for (const name of ["touchstart", "touchend", "touchcancel"]) view.addEventListener(name, restart, { passive: true });
+  view.addEventListener("touchmove", track, { passive: true });
+};
+
+const smoothly = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
+// 動いている途中の行き先。続けて押したときに、残りの動きを捨てずに足す
+let goal;
+
+// 見えている幅と高さに対する割合で動かす
+export const panBy = (view) => (x) => (y) => () => {
+  const within = (at, most) => Math.min(Math.max(at, 0), most);
+  const from = goal ?? { left: view.scrollLeft, top: view.scrollTop };
+  clearTimeout(from.timer);
+  goal = {
+    left: within(from.left + view.clientWidth * x, view.scrollWidth - view.clientWidth),
+    top: within(from.top + view.clientHeight * y, view.scrollHeight - view.clientHeight),
+    // ブラウザがなめらかに動かし終えるまでの時間
+    timer: setTimeout(() => (goal = undefined), 600),
+  };
+  view.scrollTo({ left: goal.left, top: goal.top, behavior: smoothly() });
+};
+
+// 盤面の真ん中を見せる
+export const showMiddle = (view) => () =>
+  view.scrollTo((view.scrollWidth - view.clientWidth) / 2, (view.scrollHeight - view.clientHeight) / 2);
+
+// 盤面の左上から測った割合(0〜1)の場所が見えていなければ、真ん中に来るように動かす
+export const reveal = (view) => (x) => (y) => () => {
+  const left = view.scrollWidth * x;
+  const top = view.scrollHeight * y;
+  const hidden = (at, start, size) => at < start || at > start + size;
+  if (hidden(left, view.scrollLeft, view.clientWidth) || hidden(top, view.scrollTop, view.clientHeight))
+    view.scrollTo({ left: left - view.clientWidth / 2, top: top - view.clientHeight / 2, behavior: smoothly() });
+};
+
 // ---------------------------------------------------------------- 音の準備
 
 let context;

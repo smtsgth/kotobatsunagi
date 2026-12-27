@@ -33,8 +33,8 @@
   --page-margin: 16px;
   --chrome-height: 326px;
   --chrome-height-place: 304px;
-  --chrome-height-versus: 374px;
-  --chrome-height-versus-place: 352px;
+  --chrome-height-versus: 332px;
+  --chrome-height-versus-place: 288px;
   /* 作った単語の意味を出す欄の高さ。1行は21px */
   --word-height: 66px;
   --word-height-place: 44px;

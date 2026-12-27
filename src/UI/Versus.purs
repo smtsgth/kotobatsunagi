@@ -20,7 +20,7 @@ import Foreign.Object as Object
 import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
-import UI.Panel (attr, button, choice, classes, given, level, only)
+import UI.Panel (attr, button, choice, classes, given, levelWith, only)
 import UI.Text (timeLimitText)
 
 -- | 名前のない席に、番号の名前を付ける。
@@ -153,14 +153,12 @@ mindPanel { text, info, index, seat, choose, close } =
     )
 
   slider :: Param -> HH.HTML slots action
-  slider param = level
+  slider param = levelWith
+    { step: param.step, shown: scaled param current <> param.unit, note: param.note }
     { name: "param-" <> param.id
     , label: param.name
-    , note: param.note
-    , low: param.min
+    , least: param.min
     , top: param.max
-    , step: param.step
-    , shown: scaled param current <> param.unit
     , current
     , choose: \value -> choose (adjust info param.id value seat)
     , done: Nothing

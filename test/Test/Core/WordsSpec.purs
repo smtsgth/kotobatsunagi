@@ -7,7 +7,7 @@ import Core.Board (empty, refill)
 import Core.Config (Amount(..))
 import Core.Dictionary (contains, parse)
 import Core.Random (fromSeed)
-import Core.Words (Path, PathProblem(..), everywhere, longest, makeable, paths, through, validate)
+import Core.Words (Path, PathProblem(..), everywhere, firstPath, longest, makeable, paths, through, validate)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Maybe (Maybe(..))
@@ -55,8 +55,15 @@ searching = describe "Core.Words の探索" do
           Left _ -> []
           Right found -> [ joinWith "" (map _.letter found) ]
         expected = Set.fromFoldable (Array.filter accept (everyPath >>= spell))
+        first = firstPath range dictionary accept board
         viaPaths = Set.fromFoldable (paths range dictionary accept board >>= spell)
-      (makeable range dictionary accept board == expected && viaPaths == expected) <?> show { seed, expected }
+      (makeable 1000 range dictionary accept board == expected && viaPaths == expected && first == Array.head (paths range dictionary accept board)) <?> show { seed, expected }
+
+  it "上限を超えたら、残りの駒を調べずに数えるのをやめる" do
+    dictionary <- failLeft (parse tiles "ああ\nあい\nいあ\nいい")
+    let count limit = Set.size (makeable limit { min: 2, max: 2 } dictionary (contains dictionary) (boardOf [ "ああああああ", "ああいいああ" ]))
+    count 0 `shouldEqual` 1
+    count 9 `shouldEqual` 4
   where
   range = { min: 2, max: 4 }
   tiles = tilesOf [ "あ", "い", "う" ]

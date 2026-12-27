@@ -9,6 +9,7 @@ module UI.Panel
   , given
   , howTo
   , level
+  , levelWith
   , only
   , picker
   , question
@@ -16,14 +17,16 @@ module UI.Panel
 
 import Prelude
 
-import Core.Config (Control(..), Rules, Settings, Text, freeLetters, minWordLength)
+import Core.Config (Amount(..), Control(..), Rules, Settings, Text, fits, freeLetters, minWordLength)
+import Core.Bundled (fill)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Tuple (Tuple(..))
 import Halogen as H
 import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
-import UI.Text (Cell, counted, figure)
+import UI.Text (Cell, figure)
 import Web.HTML.Event.EventTypes as EventTypes
 
 -- | HTML の属性。Halogen に用意がないものに使う。
@@ -107,30 +110,23 @@ choiceWith :: forall a slots action. Eq a => { enabled :: a -> Boolean, note :: 
 choiceWith { enabled, note } { name, label, options, describe, current, choose } = picker
   { name, label, kind: "words", options, current: Just current, choose, enabled, note, look: \value -> [ HH.span_ [ HH.text (describe value) ] ] }
 
--- | low から top まで、step ごとに選ぶつまみ。shown は今の値の見せ方、note は下に添える文(なければ空)、
--- | done は、つまみを離したときにすること。
-level
-  :: forall slots action
-   . { name :: String
-     , label :: String
-     , note :: String
-     , low :: Int
-     , top :: Int
-     , step :: Int
-     , shown :: String
-     , current :: Int
-     , choose :: Int -> action
-     , done :: Maybe action
-     }
-  -> HH.HTML slots action
-level { name, label, note, low, top, step, shown, current, choose, done } =
+-- | least から top まで、1つずつ選ぶつまみ。done は、つまみを離したときにすること。
+type Level action =
+  { name :: String, label :: String, least :: Int, top :: Int, current :: Int, choose :: Int -> action, done :: Maybe action }
+
+level :: forall slots action. Level action -> HH.HTML slots action
+level options = levelWith { step: 1, shown: show options.current, note: "" } options
+
+-- | step ごとに選ぶとき。shown は今の値の見せ方、note は下に添える文(なければ空)。
+levelWith :: forall slots action. { step :: Int, shown :: String, note :: String } -> Level action -> HH.HTML slots action
+levelWith { step, shown, note } { name, label, least, top, current, choose, done } =
   HH.label [ classes [ "level" ] ]
     [ HH.span_ [ HH.text label ]
     , HH.span [ attr "aria-hidden" "true" ] [ HH.text shown ]
     , HH.input
         [ HP.type_ HP.InputRange
         , HP.id name
-        , HP.min (Int.toNumber low)
+        , HP.min (Int.toNumber least)
         , HP.max (Int.toNumber top)
         , HP.step (HP.Step (Int.toNumber step))
         , HP.value (show current)
@@ -142,18 +138,28 @@ level { name, label, note, low, top, step, shown, current, choose, done } =
 
 -- | 選んでいる操作の遊び方。
 howTo :: forall slots action. Text -> Rules -> Settings -> Array (HH.HTML slots action)
-howTo text rules settings = [ HH.h2_ [ HH.text text.howTo ] ] <> steps <> [ paragraph text.howToSmall, paragraph ending ]
+howTo text rules settings =
+  [ HH.h2_ [ HH.text text.howTo ] ] <> steps <> panning <> [ paragraph text.howToSmall, paragraph ending ]
   where
   -- 操作ごとの説明と図
   steps = case settings.control of
     Trace -> [ paragraph text.howToTrace, change text.figureTraceBefore text.figureTraceAfter ] <> falling
     Swap -> [ paragraph (withLength text.howToSwap), change text.figureSwapBefore text.figureSwapAfter ] <> falling
     Place | freeLetters settings -> [ paragraph (withLength text.howToWrite), change text.figurePlaceBefore text.figurePlaceAfter ]
-    Place -> [ paragraph (withLength text.howToPlace), change text.figurePlaceBefore text.figurePlaceAfter, paragraph text.howToHand ]
+    Place -> [ paragraph (withLength text.howToPlace), change text.figurePlaceBefore text.figurePlaceAfter, paragraph (if settings.refill == Limited 0 then text.howToHandOnly else text.howToHand) ]
 
-  falling = [ paragraph text.howToFall, change text.figureFallBefore text.figureFallAfter ]
+  -- 初期値の大きさなら、どの画面にも収まる
+  panning =
+    if fits rules.defaults.board { size: settings.board, missing: [] } then []
+    else [ paragraph (if settings.control == Place then text.howToPanPlace else text.howToPan) ]
+
+  falling =
+    if settings.keep then [ paragraph text.howToKeepTrace ] else [ paragraph text.howToFall, change text.figureFallBefore text.figureFallAfter ]
   ending = if freeLetters settings then text.howToEndWrite else if settings.control == Place then text.howToEndPlace else text.howToEnd
-  withLength template = counted template (minWordLength rules settings)
+  withLength template = fill template
+    [ Tuple "count" (show (minWordLength rules settings))
+    , Tuple "result" (if settings.keep then text.howToKeep else text.howToVanish)
+    ]
   paragraph words = HH.p_ [ HH.text words ]
 
   -- 変わる前と後を並べた図。読み上げでは意味が伝わらないので、文だけを読ませる

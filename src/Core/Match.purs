@@ -21,10 +21,11 @@ module Core.Match
 
 import Prelude
 
-import Core.Board (Tile, drawMany)
+import Core.Board (Tile)
 import Core.Config (Amount(..))
 import Core.Game (Game)
 import Core.Game as Game
+import Core.Mode.Place (dealHand)
 import Core.Random (Gen, below, fromSeed)
 import Core.State (Setup, WordMade)
 import Core.Versus (Thought, Versus, VersusInfo, playing, thoughtOf)
@@ -107,12 +108,12 @@ start info versus setup seed =
   { state } = game
   Tuple seats gen = (if versus.shuffled then shuffle else Tuple) (playing versus) (fromSeed (seed + 1))
 
-  -- 最初の人は、盤面と一緒に配られた手持ちを使う。後の人にも同じ数を、補充を減らさずに配る
+  -- 最初の人は、盤面と一緒に配られた手持ちを使う。手持ちのある遊び方なら、後の人にも補充を減らさずに配る
   dealt = foldl deal { players: [], supply: state.supply } seats
   deal { players, supply } seat =
     let
       index = Array.length players
-      Tuple tiles rest = drawMany (Array.length state.hand) setup.tiles.tiles (supply { remaining = Unlimited })
+      Tuple tiles rest = if Array.null state.hand then Tuple [] supply else dealHand setup (supply { remaining = Unlimited })
       first = index == 0
     in
       { players: Array.snoc players

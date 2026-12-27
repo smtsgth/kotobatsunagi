@@ -15,17 +15,16 @@ module UI.Play.View
   , State
   , Writing
   , boardRef
-  , handRef
-  , handSize
   , render
+  , viewRef
   ) where
 
 import Prelude
 
 import App.Load (designFace, variables)
-import Core.Board (Placed, Pos, Tile, cells, placed, tileAt)
+import Core.Board (Area, Placed, Pos, Tile, cellsIn, placedIn, tileAt)
 import Core.Bundled (fill)
-import Core.Config (Amount(..), BoardSize, Text, Ui)
+import Core.Config (Amount(..), Hand(..), Text, Ui)
 import Core.Config as Config
 import Core.Cpu (Mind)
 import Core.Game (Game)
@@ -92,7 +91,7 @@ data Phase
   | Moving
   -- | 作れなかった経路を震わせている間
   | Shaking (Array Pos)
-  -- | 番号の駒が消えている間
+  -- | 番号の駒が消えている間。残す設定では、光っている間
   | Vanishing (Array Int)
   -- | 盤面を隠し、時計を止めている間
   | Paused
@@ -146,6 +145,12 @@ type State =
   , tickedAt :: Maybe Number
   -- 駒が動いている間に画面を離れたので、動き終えたら中断する
   , pauseNext :: Boolean
+  -- 盤面のうち、今見えている範囲。大きな盤面では、この近くだけを描く
+  , area :: Area
+  -- 盤面が枠に収まらず、動かして見るか
+  , wide :: Boolean
+  -- この番号より前の駒は、上から落ちてくる動きを済ませている
+  , settledId :: Int
   }
 
 data Action
@@ -170,6 +175,10 @@ data Action
   | Move Web.Event
   | Release Web.Event
   | Cancel
+  -- 見えている範囲が変わったか、画面の大きさが変わった
+  | Look
+  -- 矢印のボタンで盤面を動かす。右と下が正
+  | Pan Int Int
   -- 中断と終わりの画面のボタン
   | Ask Question
   | Dismiss
@@ -182,19 +191,26 @@ data Action
 boardRef :: H.RefLabel
 boardRef = H.RefLabel "board"
 
-handRef :: H.RefLabel
-handRef = H.RefLabel "hand"
+-- | 盤面をのせ、大きな盤面ではスクロールする枠。
+viewRef :: H.RefLabel
+viewRef = H.RefLabel "view"
 
--- | 手持ちは、横1段の盤面とみなして場所を調べる。
-handSize :: Setup -> BoardSize
-handSize setup = { columns: setup.rules.modes.place.handSize, rows: 1 }
+-- | 手持ちの、横に並べる数と段の数。横に収まらない分はスクロールする。
+handLayout :: Setup -> Ui -> { columns :: Int, rows :: Int }
+handLayout { settings, tiles } ui = { columns: ceiling count rows, rows }
+  where
+  count = case settings.place.hand of
+    Drawn n -> n
+    OneEach -> Array.length tiles.tiles
+  rows = min ui.handRows (ceiling count ui.handColumns)
+  ceiling n size = (n + size - 1) / size
 
 -- ------------------------------------------------------------------- 描画
 
 render :: forall slots m. State -> H.ComponentHTML Action slots m
 render state =
   HH.div
-    [ classes ([ "play", Config.controlName control ] <> given (isJust state.match) "versus")
+    [ classes ([ "play", Config.controlName control ] <> given dealt "dealt" <> given (dealt && hand.rows > 1) "many" <> given state.wide "wide" <> given (isJust state.match) "versus")
     , HP.style (variables measures)
     , HE.handler (Web.EventType "pointerdown") Press
     , HE.handler (Web.EventType "pointermove") Move
@@ -226,8 +242,14 @@ render state =
     , only free (wordView state)
     , case control of
         Config.Place | free -> maybe (HH.text "") (keyboard state) (if state.phase == Idle then state.writing else Nothing)
-        Config.Place -> HH.div [ HP.id "hand", HP.ref handRef ] (map (handTile state) game.hand)
-        _ -> HH.p [ HP.id "left" ] [ HH.text leftText ]
+        Config.Place -> HH.div [ HP.id "hand" ] (map (handTile state) game.hand)
+        _ -> HH.div [ HP.id "left" ]
+          [ arrow "left" text.panLeft "←" (Pan (-1) 0)
+          , arrow "up" text.panUp "↑" (Pan 0 (-1))
+          , HH.p_ [ HH.text leftText ]
+          , arrow "down" text.panDown "↓" (Pan 0 1)
+          , arrow "right" text.panRight "→" (Pan 1 0)
+          ]
     , HH.footer_
         [ HH.button [ HP.id "hint", classes (given noHints "spent"), HP.disabled (state.phase /= Idle || isJust state.hint || noHints), HE.onClick (const UseHint) ]
             [ HH.text hintLabel ]
@@ -256,8 +278,13 @@ render state =
   { control } = setup.settings
   game = state.game.state
   size = game.board.size
-  hand = handSize setup
+  hand = handLayout setup ui
   free = Config.freeLetters setup.settings
+  dealt = control == Config.Place && not free
+
+  -- 1本の指を駒に使う操作では、盤面を動かすボタンを出す
+  arrow name label sign action = only state.wide
+    (HH.button [ HP.id ("pan-" <> name), classes [ "pan" ], attr "aria-label" label, HE.onClick (const action) ] [ HH.text sign ])
 
   noHints = game.hintsLeft == Limited 0
   hintLabel = case game.hintsLeft of
@@ -265,24 +292,31 @@ render state =
     Unlimited -> text.hintUnlimited
 
   supplyText =
-    if free then counted text.placesLeft state.movesLeft
+    if not (Config.refills setup.settings) then ""
+    else if free then counted text.placesLeft state.movesLeft
     else case game.supply.remaining of
       Limited n -> counted text.refillLeft n
       Unlimited -> text.refillUnlimited
 
   -- 知らない単語だけが残ったときにやめやすいよう、補充が尽きたら残りを示す
-  leftText = case game.supply.remaining, control of
-    Limited 0, Config.Trace -> counted text.wordsLeft state.movesLeft
-    Limited 0, Config.Swap -> counted text.swapsLeft state.movesLeft
-    _, _ -> ""
+  leftText = case control of
+    _ | game.supply.remaining /= Limited 0 && Config.refills setup.settings -> ""
+    Config.Trace -> upToLimit text.wordsLeft text.wordsLeftMany
+    Config.Swap -> upToLimit text.swapsLeft text.swapsLeftMany
+    Config.Place -> ""
+  -- countLimit より多いときは、正確な数を数えていない
+  upToLimit exact many
+    | state.movesLeft > setup.rules.countLimit = counted many setup.rules.countLimit
+    | otherwise = counted exact state.movesLeft
 
   -- 駒の大きさや動きの時間は、CSS の変数で style.css に渡す
   measures =
     [ Tuple "columns" (show size.columns)
     , Tuple "rows" (show size.rows)
     -- 縦に収める段の数。置く操作では、手持ちの段が加わる
-    , Tuple "stack" (show (if control == Config.Place && not free then size.rows + 1 else size.rows))
+    , Tuple "stack" (show (if dealt && hand.rows == 1 then size.rows + 1 else size.rows))
     , Tuple "hand" (show hand.columns)
+    , Tuple "hand-rows" (show hand.rows)
     , Tuple "min-tile" (show ui.minTilePx <> "px")
     , Tuple "max-tile" (show ui.maxTilePx <> "px")
     , Tuple "vanish" (show ui.vanishMs <> "ms")
@@ -312,9 +346,15 @@ wordView state =
     | Array.null state.explained = [ text.meaningOpening ]
     | otherwise = Array.nub (state.explained >>= explanation text glossary)
 
--- | 盤面。下から、マス、駒、つないだ線、ヒントの印、置く前の文字を重ねる。
+-- | 盤面と、それをのせる枠。盤面が画面より大きいときは、枠の中で動かして見る。
 boardView :: forall slots m. State -> H.ComponentHTML Action slots m
 boardView state =
+  HH.div [ HP.id "view", HP.ref viewRef, HE.handler (Web.EventType "scroll") (const Look) ] [ board state ]
+
+-- | 盤面。下から、マス、駒、つないだ線、ヒントの印、置く前の文字を重ねる。
+-- | 64×64 なら4096マスあるので、マスと駒は見えている範囲の近くだけを描く。
+board :: forall slots m. State -> H.ComponentHTML Action slots m
+board state =
   HH.div
     [ HP.id "board"
     , HP.ref boardRef
@@ -322,18 +362,26 @@ boardView state =
     , HE.handler (Web.EventType "click") PickCell
     , classes (given isShaking "shaking" <> given isWhole "whole")
     ]
-    [ HH.div [ HP.id "cells" ] (map (\pos -> HH.div [ classes [ "cell" ], HP.style (position pos) ] []) (cells board))
-    , HK.div [ HP.id "tiles" ] (map tile (Array.sortWith _.tile.id (placed board)))
+    [ HH.div [ HP.id "cells" ] (map (\pos -> HH.div [ classes [ "cell" ], HP.style (position pos) ] []) (cellsIn near tiles))
+    , HK.div [ HP.id "tiles" ] (map tile (Array.sortWith _.tile.id (placedIn near tiles)))
     , line
     , HH.div_ target
     , HH.div_ draft
     ]
   where
-  { input: { designs, setup: { settings: { control } } }, game: { state: { board } } } = state
-  { size } = board
+  { input: { designs, ui, setup: { settings: { control, keep } } }, game: { state: { board: tiles } }, area } = state
+  { size } = tiles
   path = selected state
 
-  isWhole = Array.length (cells board) == size.columns * size.rows
+  -- 動かしたときに端が欠けて見えないよう、少し外側まで描く
+  near =
+    { left: max 0 (area.left - ui.spareCells)
+    , right: min (size.columns - 1) (area.right + ui.spareCells)
+    , bottom: max 0 (area.bottom - ui.spareCells)
+    , top: min (size.rows - 1) (area.top + ui.spareCells)
+    }
+
+  isWhole = Array.null tiles.missing
   isShaking = case state.phase of
     Shaking _ -> true
     _ -> false
@@ -351,7 +399,7 @@ boardView state =
   tile :: Placed -> Tuple String (H.ComponentHTML Action slots m)
   tile { tile: { id, letter }, pos } = Tuple (show id) $
     HH.div
-      [ classes ([ "tile" ] <> given chosen "selected" <> given vanishing "vanishing" <> given hinted "hinted")
+      [ classes ([ "tile" ] <> given chosen "selected" <> given (vanishing && not keep) "vanishing" <> given (vanishing && keep) "joined" <> given hinted "hinted" <> given (id < state.settledId) "settled")
       , HP.style (position pos <> ";" <> face designs id)
       , attr "data-column" (show pos.column)
       , attr "data-row" (show pos.row)
@@ -399,6 +447,7 @@ handTile state { id, letter } =
   HH.div
     [ classes ([ "hand-tile" ] <> given hidden "hidden" <> given isHeld "selected" <> given (isJust dragged) "dragged" <> given ((state.hint >>= _.tile) == Just id) "hinted")
     , HP.style (face state.input.designs id <> maybe "" follow dragged)
+    , attr "data-id" (show id)
     ]
     [ HH.span_ [ HH.text (if hidden then "" else letter) ] ]
   where
@@ -408,10 +457,10 @@ handTile state { id, letter } =
   dragged = if isHeld then state.held >>= _.at else Nothing
   follow point = ";left:" <> show point.x <> "px;top:" <> show point.y <> "px"
 
--- | 好きな文字を選ぶ一覧。選んだマスを隠さないよう、下のほうのマスなら画面の上に開く。
+-- | 好きな文字を選ぶ一覧。選んだマスを隠さないよう、見えている範囲の下のほうのマスなら画面の上に開く。
 keyboard :: forall slots m. State -> Writing -> H.ComponentHTML Action slots m
-keyboard { input: { text, setup }, game, keyPage } { pos, letter } =
-  HH.div [ HP.id "keys", classes (given (pos.row * 2 < game.state.board.size.rows) "above") ]
+keyboard { input: { text, setup }, area, keyPage } { pos, letter } =
+  HH.div [ HP.id "keys", classes (given (pos.row * 2 < area.bottom + area.top + 1) "above") ]
     ( map keyRow (maybe [] _.rows (pages !! keyPage)) <>
         [ HH.footer_
             ( Array.mapWithIndex turn pages <>

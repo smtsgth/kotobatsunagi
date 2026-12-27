@@ -2,7 +2,7 @@ module Test.Core.VersusSpec (spec) where
 
 import Prelude
 
-import Core.Config (Amount(..), Control)
+import Core.Config (Amount(..), Control, Hand(..))
 import Core.Config as Config
 import Core.Cpu (Mind, begin, mindOf, think)
 import Core.Dictionary (words)
@@ -10,7 +10,7 @@ import Core.Game (Move(..))
 import Core.Game as Game
 import Core.Match (Finish(..), Match, Turn(..), advance, pass, rank, start, tick, turnOver, winners)
 import Core.State (Setup)
-import Core.Versus (Kind(..), Seat, Thought, Versus, VersusInfo, adjust, enough, parseVersus, presetOf, thoughtOf, valuesOf)
+import Core.Versus (Kind(..), Limits, Seat, Thought, Versus, VersusInfo, adjust, enough, parseVersus, presetOf, thoughtOf, valuesOf)
 import Data.Argonaut.Core (stringify)
 import Data.Argonaut.Decode (decodeJson, printJsonDecodeError)
 import Data.Argonaut.Encode (encodeJson)
@@ -104,7 +104,7 @@ spec = do
       { versus: info } <- shipped
       setup <- timed <$> real Config.Place
       let begun = start info (table info [ human "あ", human "い" ]) setup 3
-      Array.nub (map (_.hand >>> Array.length) begun.match.players) `shouldEqual` [ setup.rules.modes.place.handSize ]
+      Array.nub (map (_.hand >>> Array.length) begun.match.players) `shouldEqual` [ 5 ]
       begun.game.state.supply.remaining `shouldEqual` Limited 30
       next <- going (pass begun { game = Game.tick 5000 begun.game })
       next.game.state.timeLeftMs `shouldEqual` Just 60000
@@ -118,6 +118,15 @@ spec = do
       alone <- going (advance out)
       alone.match.turn `shouldEqual` 1
       finishOf (pass alone { game = Game.tick 60000 alone.game }) `shouldEqual` Just OutOfTime
+
+    it "全文字を1個ずつ持つ設定では、全員が全文字を持つ" do
+      { versus: info } <- shipped
+      setup <- real Config.Place
+      let
+        begun = start info (table info [ human "あ", human "い" ]) (setup { settings { place { hand = OneEach } } }) 3
+        hands = map _.hand begun.match.players
+      map (map _.letter) hands `shouldEqual` Array.replicate 2 (map _.letter setup.tiles.tiles)
+      Array.length (Array.nub (map _.id (Array.concat hands))) `shouldEqual` (2 * Array.length setup.tiles.tiles)
 
     it "1手の時間は、番が変わると戻る" do
       { versus: info } <- shipped
@@ -212,7 +221,7 @@ spec = do
         Nothing -> Nothing
         Just mind ->
           let
-            Tuple move gen = think (begin 40 mind now.game.state now.match)
+            Tuple move gen = think (begin limits mind now.game.state now.match)
             moved = now { match { gen = gen } }
             turn = case move <#> \chosen -> Game.play chosen now.game of
               Just (Right events) -> advance moved { game = Game.final events now.game }
@@ -243,6 +252,10 @@ real control = do
 timed :: Setup -> Setup
 timed setup = setup { settings { timeLimitSeconds = Just 60 } }
 
+-- | 計算の限りのうち、考え方にかかわるもの。
+limits :: Limits
+limits = { budgetMs: 1000, sliceMs: 10, surveySpots: 150, replySpots: 40 }
+
 -- | 迷わず、最も点の高い手だけを選ぶ考え方。
 perfect :: Aff Thought
 perfect = do
@@ -270,7 +283,7 @@ cats seats = do
 
 -- | その CPU が、番の人として選ぶ手。
 choice :: Thought -> Board -> Maybe Move
-choice thought { game, match } = fst (think (begin 40 (mindOf game.setup 1 thought) game.state match))
+choice thought { game, match } = fst (think (begin limits (mindOf game.setup 1 thought) game.state match))
 
 tried :: Move -> Board -> Aff Turn
 tried move { game, match } = do

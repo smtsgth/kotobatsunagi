@@ -10,7 +10,9 @@ module UI.Text
   , explanation
   , figure
   , foundText
+  , handText
   , hintsText
+  , keepText
   , minWordLengthText
   , openingText
   , refillText
@@ -23,7 +25,7 @@ module UI.Text
 import Prelude
 
 import Core.Bundled (fill)
-import Core.Config (Amount(..), BoardSize, Control(..), Rules, Settings, Text, blank, freeLetters, letters, minWordLength, withId)
+import Core.Config (Amount(..), BoardSize, Control(..), Hand(..), Rules, Settings, Text, blank, freeLetters, letters, minWordLength, withId)
 import Core.Meanings (Glossary(..), lookup)
 import Core.Records (Entry)
 import Core.State (Hint, Rejection(..), Setup)
@@ -51,6 +53,15 @@ refillText text = case _ of
   Limited 0 -> text.refillNone
   Limited count -> counted text.refillCount count
   Unlimited -> text.refillUnlimitedChoice
+
+keepText :: Text -> Boolean -> String
+keepText text keep = if keep then text.keepOn else text.keepOff
+
+-- | 置く操作で、始めに持つ駒。
+handText :: Text -> Hand -> String
+handText text = case _ of
+  Drawn count -> counted text.handCount count
+  OneEach -> text.handOneEach
 
 boardText :: Text -> BoardSize -> String
 boardText text { columns, rows } =
@@ -119,14 +130,15 @@ figure source = foldl cell [] <<< letters <$> split (Pattern "/") source
 
 -- | ルールの要点を1行にする。
 summary :: Text -> Rules -> Settings -> String
-summary text rules settings = joinWith " / "
+summary text rules settings = joinWith " / " $
   [ controlText text settings.control
   , text.board <> " " <> boardText text settings.board <> " " <> shapeText text rules settings.shape
   , text.refill <> " " <> refillText text settings.refill
   , text.timeLimit <> " " <> timeLimitText text settings.timeLimitSeconds
   , text.hints <> " " <> hintsText text settings.hints
   , text.minWordLength <> " " <> minWordLengthText text (minWordLength rules settings)
-  ]
+  ] <> (if settings.keep then [ text.keep <> " " <> keepText text true ] else [])
+    <> if settings.control == Place && not (freeLetters settings) then [ text.hand <> " " <> handText text settings.place.hand ] else []
 
 -- | 始めたときに出す、操作のひとこと。
 openingText :: Text -> Settings -> String

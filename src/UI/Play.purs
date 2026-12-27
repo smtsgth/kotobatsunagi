@@ -24,16 +24,16 @@ import Core.Match as Match
 import Core.Random (Gen)
 import Core.Mode.Swap (swapped)
 import Core.Sound (Effects, Score)
-import Core.State (Event(..), Rejection(..))
-import Data.Array ((!!))
+import Core.State (Event(..), Rejection(..), WordMade)
 import Data.Array as Array
 import Data.DateTime.Instant (unInstant)
 import Data.Either (Either(..))
-import Data.Foldable (foldl, for_)
+import Data.Foldable (foldl, for_, sum, traverse_)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.String (joinWith)
 import Data.Time.Duration (Milliseconds(..))
+import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Aff (Aff, delay)
@@ -43,17 +43,18 @@ import Effect.Now (now)
 import Effect.Random (randomInt)
 import Halogen as H
 import Halogen.Query.Event (eventListener)
-import UI.Browser (isHidden, playEffect)
-import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween)
+import UI.Browser (isHidden, isPrimary, panBy, panWithTwoFingers, playEffect, reveal, showMiddle)
+import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween, visible)
 import UI.Gesture as Gesture
-import UI.Play.View (Action(..), End(..), Input, Output(..), Phase(..), Start(..), State, boardRef, handRef, handSize, render)
+import UI.Play.View (Action(..), End(..), Input, Output(..), Phase(..), Start(..), State, boardRef, render, viewRef)
 import UI.Play.View (Input, Output(..), Progress, Start(..)) as View
 import UI.Text (foundText, openingText, rejectionText)
-import Web.DOM.Element (getBoundingClientRect)
-import Web.Event.Event (Event, EventType(..)) as Web
+import Web.DOM.Element (DOMRect, Element, getBoundingClientRect)
+import Web.DOM.Element as Element
+import Web.DOM.ParentNode (QuerySelector(..))
+import Web.Event.Event (Event, EventType(..), target) as Web
 import Web.HTML (window)
 import Web.HTML.HTMLDocument as HTMLDocument
-import Web.HTML.HTMLElement as HTMLElement
 import Web.HTML.Window as Window
 import Web.UIEvent.MouseEvent as MouseEvent
 
@@ -84,6 +85,10 @@ initialState input@{ setup, text } =
   , hint: Nothing
   , tickedAt: Nothing
   , pauseNext: false
+  -- 描いた後で測るまでの、仮の範囲
+  , area: { left: 0, right: min 20 size.columns - 1, bottom: 0, top: min 20 size.rows - 1 }
+  , wide: false
+  , settledId: 0
   }
   where
   begun = case input.start of
@@ -91,6 +96,7 @@ initialState input@{ setup, text } =
     New seed (Just versus) -> let { game, match } = Match.start input.versus versus setup seed in { game, match: Just match }
     Resume { state, match } -> { game: { setup, state }, match }
   movesLeft = Game.movesLeft begun.game
+  { size } = begun.game.state.board
 
 -- | 1手が済んだときに、続けられるか、終わりか。
 next :: Game -> Int -> Phase
@@ -110,6 +116,11 @@ handleAction = case _ of
     { phase, input: { ui } } <- H.get
     document <- H.liftEffect (Window.document =<< window)
     void $ H.subscribe $ eventListener (Web.EventType "visibilitychange") (HTMLDocument.toEventTarget document) (const (Just Hidden))
+    screen <- H.liftEffect window
+    void $ H.subscribe $ eventListener (Web.EventType "resize") (Window.toEventTarget screen) (const (Just Look))
+    onView panWithTwoFingers
+    onView showMiddle
+    look
     timed <- H.gets isTimed
     when timed $ void $ H.fork $ forever do
       wait ui.tickMs
@@ -157,6 +168,7 @@ handleAction = case _ of
         , hint = Just found.hint
         , message = foundText text setup.settings found.hint
         }
+      onView (revealCell game.state.board.size found.hint.cells)
       chime _.hint
       progress
 
@@ -183,7 +195,17 @@ handleAction = case _ of
     H.modify_ _ { writing = Nothing, keyPage = 0 }
     play (Write chosen pos)
 
-  Press event -> pointed event press
+  Look -> do
+    look
+    -- 画面に入ってきた駒が、上から落ちてくるように見えないようにする
+    H.modify_ \s -> if s.phase == Idle then s { settledId = s.game.state.supply.nextId } else s
+  Pan x y -> do
+    ratio <- H.gets _.input.ui.panRatio
+    onView \view -> panBy view (Int.toNumber x * ratio) (Int.toNumber y * ratio)
+
+  Press event -> do
+    slot <- H.liftEffect (handTileId event)
+    pointed event (press slot)
   Move event -> pointed event drag
   Release event -> pointed event release
 
@@ -204,6 +226,8 @@ handleAction = case _ of
     seed <- H.liftEffect (randomInt 0 top)
     -- 時計は動き続けているので、前に進めた時刻は引き継ぐ
     H.put ((initialState (input { start = New seed (_.versus <$> match) })) { tickedAt = tickedAt })
+    onView showMiddle
+    look
     chime _.start
     progress
     takeTurn ""
@@ -213,23 +237,51 @@ handleAction = case _ of
 
   -- 好きな文字を置くときは、なぞる操作も手持ちも使わない
   pointed event run = whenIdle \state ->
-    when (not (Config.freeLetters state.input.setup.settings)) (withPointer event (run state))
+    when (not (Config.freeLetters state.input.setup.settings) && isPrimary event) (withPointer event (run state))
+
+-- | 枠の要素があれば、それに対して行う。
+onView :: forall slots m. MonadAff m => (Element -> Effect Unit) -> Run slots m Unit
+onView run = H.getRef viewRef >>= traverse_ (H.liftEffect <<< run)
+
+-- | 盤面のどこが見えているかを測る。変わっていなければ描き直さない。
+look :: forall slots m. MonadAff m => Run slots m Unit
+look = do
+  { area, wide, game: { state: { board: { size } } } } <- H.get
+  measured <- rectOf viewRef \frame -> rectOf boardRef \box -> pure
+    { area: visible size (toBox box) { left: frame.left, right: frame.right, top: frame.top, bottom: frame.bottom }
+    -- 1px は、端数の丸めの違い
+    , wide: box.width > frame.width + 1.0 || box.height > frame.height + 1.0
+    }
+  for_ (join measured) \now' -> when (now' /= { area, wide }) (H.modify_ _ { area = now'.area, wide = now'.wide })
+
+-- | ヒントや CPU の手が指すマスを、見えるところまで動かす。
+revealCell :: Config.BoardSize -> Array Pos -> Element -> Effect Unit
+revealCell size cells view = for_ (Array.head cells) \{ column, row } ->
+  reveal view (centre column size.columns) (1.0 - centre row size.rows)
+  where
+  centre index count = (Int.toNumber index + 0.5) / Int.toNumber count
+
+-- | 押した所にある手持ちの駒の番号。
+handTileId :: Web.Event -> Effect (Maybe Int)
+handTileId event = case Web.target event >>= Element.fromEventTarget of
+  Nothing -> pure Nothing
+  Just element -> Element.closest (QuerySelector ".hand-tile") element >>= case _ of
+    Nothing -> pure Nothing
+    Just tile -> (_ >>= Int.fromString) <$> Element.getAttribute "data-id" tile
 
 -- ------------------------------------------------------------- 指とマウスの動き
 
--- | 押したとき。置く操作では手持ちの駒を選び、ほかの操作では選択を始める。
-press :: forall slots m. MonadAff m => State -> Pointer -> Run slots m Unit
-press state { point, button } = when (button == 0) do
+-- | 押したとき。置く操作では手持ちの駒 slot を選び、ほかの操作では選択を始める。
+press :: forall slots m. MonadAff m => Maybe Int -> State -> Pointer -> Run slots m Unit
+press slot state { point, button } = when (button == 0) do
   cell <- boardCell state point
   case controlOf state of
-    Config.Place -> do
-      slot <- locate handRef (cellAt wholeCell (handSize state.input.setup) <@> point)
-      H.modify_ _
-        { held = case slot >>= \{ column } -> state.game.state.hand !! column of
-            Just { id } -> Just { id, at: Nothing }
-            Nothing | isJust cell -> state.held
-            Nothing -> Nothing
-        }
+    Config.Place -> H.modify_ _
+      { held = case slot of
+          Just id -> Just { id, at: Nothing }
+          Nothing | isJust cell -> state.held
+          Nothing -> Nothing
+      }
     _ -> H.modify_ _ { gesture = Gesture.press (cell >>= occupied state) state.gesture }
   H.modify_ _ { lastPoint = Just point }
 
@@ -251,12 +303,12 @@ drag state { point, buttons } = for_ state.lastPoint \from ->
   where
   -- 前の位置から動く間に通った駒
   passed from = Array.mapMaybe (occupied state) <<< fromMaybe [] <$>
-    locate boardRef (\box -> Just (cellsBetween state.input.ui state.game.state.board.size box from point))
+    onBoard point (\box -> cellsBetween state.input.ui state.game.state.board.size box from point)
   step outcome pos = if isJust outcome.swap then outcome else Gesture.swapMove pos outcome.gesture
 
--- | 離したとき。選び終わっていれば、1手として試す。
+-- | 離したとき。選び終わっていれば、1手として試す。盤面を動かした後に離したときは、何もしない。
 release :: forall slots m. MonadAff m => State -> Pointer -> Run slots m Unit
-release state { point } = do
+release state { point } = when (isJust state.lastPoint) do
   H.modify_ _ { lastPoint = Nothing }
   case controlOf state of
     Config.Trace -> do
@@ -287,7 +339,7 @@ occupied state pos = pos <$ tileAt state.game.state.board pos
 -- | 指の位置にある盤面のマス。
 -- | なぞる操作では斜めに動きやすいよう角を避け、置く操作ではマス全体で受ける。
 boardCell :: forall slots m. MonadAff m => State -> Point -> Run slots m (Maybe Pos)
-boardCell state point = locate boardRef (cellAt radius state.game.state.board.size <@> point)
+boardCell state point = join <$> onBoard point (cellAt radius state.game.state.board.size <@> point)
   where
   radius = if controlOf state == Config.Place then wholeCell else state.input.ui.hitRadius
 
@@ -316,18 +368,18 @@ withPointer event run = for_ (MouseEvent.fromEvent event) \mouse -> run
   , buttons: MouseEvent.buttons mouse
   }
 
--- | 要素の今の位置を調べて使う。
-locate
-  :: forall a slots m
-   . MonadAff m
-  => H.RefLabel
-  -> (Box -> Maybe a)
-  -> Run slots m (Maybe a)
-locate label use = H.getHTMLElementRef label >>= case _ of
-  Nothing -> pure Nothing
-  Just element -> do
-    rect <- H.liftEffect (getBoundingClientRect (HTMLElement.toElement element))
-    pure (use { left: rect.left, bottom: rect.bottom, width: rect.width })
+-- | 盤面の今の位置を調べて使う。大きな盤面は枠の外まで続いているので、枠の中を指しているときだけ。
+onBoard :: forall a slots m. MonadAff m => Point -> (Box -> a) -> Run slots m (Maybe a)
+onBoard point use = join <$> rectOf viewRef \frame ->
+  if point.x < frame.left || point.x > frame.right || point.y < frame.top || point.y > frame.bottom then pure Nothing
+  else rectOf boardRef (pure <<< use <<< toBox)
+
+-- | 要素の今の位置と大きさを調べて使う。
+rectOf :: forall a slots m. MonadAff m => H.RefLabel -> (DOMRect -> Run slots m a) -> Run slots m (Maybe a)
+rectOf label use = H.getRef label >>= traverse \element -> H.liftEffect (getBoundingClientRect element) >>= use
+
+toBox :: DOMRect -> Box
+toBox rect = { left: rect.left, bottom: rect.bottom, width: rect.width }
 
 -- ------------------------------------------------------------- 1手の進行
 
@@ -359,13 +411,13 @@ play move = do
       let
         after = Game.final events game
         turn = match <#> \one -> Match.advance { game: after, match: one }
-        news = joinWith " " (events >>= wordsIn text)
+        news = newsOf text (Array.drop (Array.length game.state.made) after.state.made)
       -- 動いている間に閉じられても、消した単語が残るようにする。対戦では、次の人の番から続ける
       case turn of
         Nothing -> H.raise (Progress { state: after.state, match: Nothing })
         Just (Next saved) -> H.raise (Progress { state: saved.game.state, match: Just saved.match })
         Just (Finished _ _) -> pure unit
-      H.modify_ _ { hint = Nothing }
+      H.modify_ _ { hint = Nothing, settledId = game.state.supply.nextId }
       -- 続けて消えた単語も、同じ1手の分はまとめて意味を出す。消えない手では、前の意味を残す
       let
         words = events >>= case _ of
@@ -411,6 +463,13 @@ wordsIn text = case _ of
   _ -> []
 
 -- ------------------------------------------------------------------- 対戦
+
+-- | 1手で作った単語のまとめ。多いときは、最初の単語と合計だけにして1行に収める。
+newsOf :: Config.Text -> Array WordMade -> String
+newsOf text made = case Array.head made of
+  Just { word } | Array.length made > 1 -> fill text.madeMany
+    [ Tuple "word" word, Tuple "count" (show (Array.length made)), Tuple "points" (show (sum (map _.points made))) ]
+  _ -> joinWith "" (wordsIn text (Cleared { made, ids: [] }))
 
 -- | 時計を進める要があるか。
 isTimed :: State -> Boolean
@@ -476,7 +535,7 @@ ponder game match player = for_ player.cpu \thought -> do
   let
     Tuple pause gen = pauseMs mind game match match.gen
     budget = maybe limits.budgetMs (\ms -> min limits.budgetMs (ms / 2)) (Match.left game match)
-    thinking = begin limits.replySpots mind game.state match { gen = gen }
+    thinking = begin limits mind game.state match { gen = gen }
   Tuple move after <- H.liftAff (reason limits.sliceMs (began + Int.toNumber budget) thinking)
   ended <- H.liftEffect clock
   wait (max 0 (pause - Int.round (ended - began)))
@@ -485,18 +544,24 @@ ponder game match player = for_ player.cpu \thought -> do
   case move of
     Nothing -> passTurn (nameIn _.passed (Just match))
     Just chosen -> do
+      -- 大きな盤面では、選んだマスを見えるところまで動かす
+      let show' = onView <<< revealCell game.state.board.size
       case chosen of
         Trace path -> for_ (Array.range 1 (Array.length path)) \count -> do
           H.modify_ \s -> s { gesture = s.gesture { selection = Array.take count path } }
+          show' (Array.drop (count - 1) path)
           wait showMs.letter
         Swap a b -> do
           H.modify_ \s -> s { gesture = s.gesture { selection = [ a, b ] } }
+          show' [ a ]
           wait showMs.choice
         Place id pos -> do
           H.modify_ _ { held = Just { id, at: Nothing }, hint = Just { cells: [ pos ], tile: Just id, letter: Nothing } }
+          show' [ pos ]
           wait showMs.choice
         Write letter pos -> do
           H.modify_ _ { writing = Just { pos, letter: Just letter } }
+          show' [ pos ]
           wait showMs.choice
       H.modify_ _ { gesture = Gesture.idle, held = Nothing, writing = Nothing }
       play chosen

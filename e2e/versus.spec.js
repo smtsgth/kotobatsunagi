@@ -27,6 +27,7 @@ test("CPU と1手ずつ交代し、それぞれに得点が入る", async ({ pag
   await open(page, cats);
   await startVersus(page);
   await expect(players(page)).toHaveText(["1番0点", "まつ0点"]);
+  await ready(page);
   await makeCat(page);
   await expect(players(page).nth(0)).toHaveText("1番40点");
   await expect(players(page).nth(1)).toHaveText(/^まつ[1-9]\d+点$/);
@@ -118,3 +119,13 @@ test("1手の時間が切れると、次の人に回る", async ({ page }) => {
   await expect(page.locator("#message")).toContainText("1番は時間切れです");
   await expect(players(page).nth(1)).toHaveAttribute("aria-current", "true");
 });
+
+for (const control of ["trace", "swap", "place"])
+  test(`いつもの大きさの盤面は、対戦でもスクロールせずに収まる(${control})`, async ({ page }) => {
+    await open(page, { ...cats, rules: withDefaults({ control }) });
+    await startVersus(page, { "2席": "人", "3席": "人", "4席": "人" });
+    const [shown, whole] = await page.locator("#view").evaluate((view) => [view.clientHeight, view.scrollHeight]);
+    expect(whole).toBeLessThanOrEqual(shown);
+    const { height } = page.viewportSize();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(height);
+  });

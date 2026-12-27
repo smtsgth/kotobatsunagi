@@ -32,8 +32,8 @@ import Core.Game (Move(..))
 import Core.Game as Game
 import Core.Match (Match, Player, current, left)
 import Core.Random (Gen, below, fromSeed)
-import Core.State (Setup, State, isNew, lengths)
-import Core.Versus (Thought)
+import Core.State (Setup, State, isNew, lengths, makes)
+import Core.Versus (Limits, Thought)
 import Core.Words (pathsFrom)
 import Data.Array ((!!))
 import Data.Array as Array
@@ -123,9 +123,9 @@ type View =
 -- ------------------------------------------------------------- 考える順
 
 -- | 番の人として考え始める。
-begin :: Int -> Mind -> State -> Match -> Thinking
-begin replySpots mind state match =
-  { mind, view, replySpots, gen, spots, quota, found: [], stage: Surveying }
+begin :: Limits -> Mind -> State -> Match -> Thinking
+begin limits mind state match =
+  { mind, view, replySpots: limits.replySpots, gen, spots, quota, found: [], stage: Surveying }
   where
   player = current match
   view =
@@ -142,7 +142,7 @@ begin replySpots mind state match =
   Tuple spots gen = shuffled (spotsOf mind.setup state) match.gen
   -- 疲れるほど、見渡す広さが減る。全く見なくなることはない
   sight = max 1 (mind.thought.sight - mind.thought.fatigue * view.turns)
-  quota = max 1 (Int.ceil (Int.toNumber (Array.length spots * sight) / 100.0))
+  quota = clamp 1 limits.surveySpots (Int.ceil (Int.toNumber (Array.length spots * sight) / 100.0))
 
 others :: Match -> Array Player
 others match = fromMaybe match.players (Array.deleteAt match.turn match.players)
@@ -159,7 +159,7 @@ step now = case now.stage of
   Surveying -> case Array.uncons now.spots of
     -- 決めた広さを見ても何も見つからなければ、見つかるまで続ける
     Just { head, tail } | now.quota > 0 || Array.null now.found -> Left now
-      { spots = tail, quota = now.quota - 1, found = now.found <> survey now.mind now.view.state head }
+      { spots = tail, quota = now.quota - 1, found = now.found <> survey false now.mind now.view.state head }
     _ -> Left (notice now)
   Weighing waiting ready -> case Array.uncons waiting of
     Just { head, tail } -> Left now { stage = Weighing tail (Array.snoc ready (foresee now head)) }
@@ -206,18 +206,22 @@ spotsOf setup state = case setup.settings.control of
   Config.Place -> gaps state.board
   _ -> map _.pos (placed state.board)
 
--- | 1つのマスからできる手を、すべて試す。
-survey :: Mind -> State -> Pos -> Array Candidate
-survey { setup } state spot = Array.mapMaybe attempt moves
+-- | 1つのマスからできる手を、すべて試す。scoring なら、置くだけで単語ができない手を先に除く。
+-- | 置く手は数が多いので、点になる手だけが要る先読みでは、除いておくとずっと速い。
+survey :: Boolean -> Mind -> State -> Pos -> Array Candidate
+survey scoring { setup } state spot = Array.mapMaybe attempt moves
   where
   free = freeLetters setup.settings
+
+  useful :: forall r. { letter :: String | r } -> Boolean
+  useful { letter } = not scoring || makes (isNew setup state) setup state.board spot letter
   moves = case setup.settings.control of
     Config.Trace -> (\path -> { move: Trace path, cells: path }) <$> pathsFrom (lengths setup) setup.dictionary (isNew setup state) state.board spot
     Config.Swap -> [ spot { column = spot.column + 1 }, spot { row = spot.row + 1 } ] <#> \other ->
       { move: Swap spot other, cells: [ spot, other ] }
-    Config.Place | free -> if state.supply.remaining == Limited 0 then [] else setup.tiles.tiles <#> \{ letter } -> { move: Write letter spot, cells: [ spot ] }
+    Config.Place | free -> if state.supply.remaining == Limited 0 then [] else Array.filter useful setup.tiles.tiles <#> \{ letter } -> { move: Write letter spot, cells: [ spot ] }
     -- 同じ文字の駒は、どれを置いても同じ
-    Config.Place -> Array.nubByEq (\a b -> a.letter == b.letter) state.hand <#> \{ id } -> { move: Place id spot, cells: [ spot ] }
+    Config.Place -> Array.filter useful (Array.nubByEq (\a b -> a.letter == b.letter) state.hand) <#> \{ id } -> { move: Place id spot, cells: [ spot ] }
 
   attempt { move, cells } = case Game.play move { setup, state } of
     Left _ -> Nothing
@@ -325,9 +329,9 @@ foresee { mind, view, replySpots } candidate = candidate { value = go 1 candidat
       -- ほかの人の手持ちは見えないので、どの文字も持っているかもしれないとし、持っている見込みを掛ける
       | hidden = setup.tiles.tiles >>= \{ letter, weight } ->
           if weight == 0 then []
-          else survey mind (state { hand = [ { id: state.supply.nextId, letter } ] }) spot <#> \{ gain, after } ->
+          else survey true mind (state { hand = [ { id: state.supply.nextId, letter } ] }) spot <#> \{ gain, after } ->
             { gain: Int.toNumber gain * holding weight, after: after { hand = state.hand } }
-      | otherwise = survey mind state spot <#> \{ gain, after } -> { gain: Int.toNumber gain, after }
+      | otherwise = survey true mind state spot <#> \{ gain, after } -> { gain: Int.toNumber gain, after }
 
   near pos = fromMaybe 0 (Array.head (Array.sort (map (\cell -> max (abs (cell.column - pos.column)) (abs (cell.row - pos.row))) candidate.cells)))
   best = maximumBy (comparing _.gain) <<< Array.filter (\one -> one.gain > 0.0)

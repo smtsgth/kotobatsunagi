@@ -17,9 +17,14 @@ body {
 /* ---------------------------------------------------------- プレイ画面 */
 /* 駒の大きさは、横幅と高さの両方に盤面が収まる値を、最小と最大の間で選ぶ */
 .play {
+  /* hand-room は2段以上の手持ちの高さ。1段なら駒は盤面と同じ大きさなので、段の数(stack)に入れる */
+  --hand-room: 0px;
+  --hand-height: 0px;
+  --hand-tile: 44px;
+  --pan-room: 0px;
   --tile-size: clamp(
     var(--min-tile),
-    min((100vw - var(--page-margin) * 2) / var(--columns), (100dvh - var(--chrome-height)) / var(--stack)),
+    min((100vw - var(--page-margin) * 2) / var(--columns), (100dvh - var(--chrome-height) - var(--hand-room)) / var(--stack)),
     var(--max-tile)
   );
   min-height: 100dvh;
@@ -30,6 +35,14 @@ body {
   gap: 12px;
 }
 .play.place { --chrome-height: var(--chrome-height-place); --word-height: var(--word-height-place); }
+.play.dealt { --hand-height: var(--tile-size); }
+.play.many { --most-rows: var(--hand-rows); --hand-room: calc(var(--hand-tile) * min(var(--hand-rows), var(--most-rows))); --hand-height: calc(var(--hand-room) + 16px); }
+/* 縦の短い画面では、盤面が隠れないように段を減らす */
+@media (max-height: 739px) {
+  .play.many { --most-rows: 2; }
+}
+/* 矢印のボタンの分だけ、枠を低くする */
+.play.wide:not(.place) { --pan-room: 24px; }
 .play > header {
   width: 100%;
   max-width: var(--content-width);
@@ -83,12 +96,26 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #word .meaning p:first-child { margin-top: auto; }
 #word .meaning p:last-child { margin-bottom: auto; }
 #message { margin: 0; min-height: 24px; text-align: center; }
-#left { margin: 0; min-height: 24px; }
+#left { min-height: 24px; display: flex; align-items: center; gap: 8px; }
+#left p { margin: 0; }
+.pan { width: 48px; padding: 0; }
 /* 背景の絵の上にじかに出る文字は、地の色でにじませて絵から浮かせる */
 .play > header, #message, #left, main > :not(h1, button, footer, .cover) {
   text-shadow: 0 0 2px var(--background), 0 0 4px var(--background), 0 0 6px var(--background), 0 0 8px var(--background);
 }
 /* ---------------------------------------------------------------- 盤面 */
+/* 盤面をのせる枠。余白は、盤面の縁と金具が切れないようにするため */
+#view {
+  --rim: 10px;
+  flex: none;
+  max-width: calc(100% + var(--rim) * 2);
+  max-height: calc(max(var(--tile-size) * 3, 100dvh - var(--chrome-height) - var(--hand-height) - var(--pan-room)) + var(--rim) * 2);
+  margin: calc(var(--rim) * -1);
+  padding: var(--rim);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.wide #view { width: calc(100% + var(--rim) * 2); margin-bottom: 0; display: grid; justify-content: safe center; }
 #board {
   position: relative;
   isolation: isolate;
@@ -97,6 +124,8 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 }
 /* なぞったり引きずったりしている間に、画面が動いたり文字が選ばれたりしないようにする */
 #board, #hand { cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* 置く操作では盤面をなぞらないので、大きな盤面は1本の指で動かせる */
+.place.wide #board { touch-action: pan-x pan-y; }
 #tiles { position: relative; width: 100%; height: 100%; overflow: hidden; }
 /* ------------------------------------------------------------------ 駒 */
 .tile, .hand-tile, .cell, .target { width: var(--tile-size); height: var(--tile-size); }
@@ -113,7 +142,8 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   border-width: 0 1px 1px 0;
 }
 /* 金の線で挟んだ縁。マスごとに下へ敷くので、凸凹の盤面でも外側にだけ見える */
-#cells { position: absolute; inset: 0; z-index: -1; }
+/* 見えなくなったマスは消えるので、指の出来事はマスではなく盤面で受ける */
+#cells { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .cell::before, .cell::after { content: ""; position: absolute; inset: -8px -9px -9px -8px; z-index: -2; background: var(--gold); border-radius: 3px; }
 .cell::after { inset: -6px -7px -7px -6px; z-index: -1; background: var(--board-rim); }
 /* 長方形の盤面の四隅に付ける金具 */
@@ -147,6 +177,8 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 /* 取り混ぜでは、駒ごとに違う柄にする */
 .mixed .tile, .mixed .hand-tile { --tile-face: var(--own-face); }
 .tile.vanishing > span { animation: vanish var(--vanish) forwards; }
+/* 残す設定で、単語になった駒 */
+.tile.joined > span { animation: join var(--vanish); background: var(--selected); color: var(--selected-ink); }
 #board.shaking .tile.selected > span { animation: shake var(--shake); }
 /* ヒントで光る駒 */
 .tile.hinted > span, .hand-tile.hinted > span { box-shadow: 0 0 0 4px var(--hint), 0 0 0 5px var(--selected), 0 0 12px 5px var(--hint); }
@@ -161,7 +193,7 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #line polyline { fill: none; stroke: var(--selected-edge); stroke-width: 0.07; stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
 /* 置く操作では、駒は落ちてこない */
-#app .place .tile { animation: none; }
+#app .place .tile, .tile.settled { animation: none; }
 /* -------------------------------------------------------------- ボタン */
 button {
   min-height: 48px;
@@ -184,6 +216,20 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   box-shadow: 0 0 0 1px var(--gold);
   border-radius: 6px;
 }
+/* 2段以上の手持ち。縦に詰めて並べ、収まらない分は横になぞって見る */
+.many #hand {
+  width: auto;
+  max-width: 100%;
+  height: var(--hand-height);
+  display: grid;
+  grid-auto-flow: column;
+  /* 枠の高さに入る段の数だけ、縦に並ぶ。高さの余りは、スクロールバーの分 */
+  grid-template-rows: repeat(auto-fill, var(--hand-tile));
+  align-content: start;
+  overflow-x: auto;
+  touch-action: pan-x;
+}
+.many .hand-tile { --tile-size: var(--hand-tile); }
 /* 好きな文字を選ぶ一覧。盤面を見ながら選べるよう、画面の半分だけに出す */
 #keys {
   position: fixed;
@@ -207,18 +253,19 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .tile.draft { animation: none; }
 .tile.draft > span { outline: 3px dashed var(--selected); outline-offset: -2px; }
 /* ---------------------------------------------------------------- 対戦 */
-.play.versus { --chrome-height: var(--chrome-height-versus); }
+/* 得点表の分だけ高さが要るので、間を詰め、意味の欄も低くして、盤面の大きさを保つ */
+.play.versus { --chrome-height: var(--chrome-height-versus); --word-height: var(--word-height-place); padding-block: 8px; gap: 8px; }
 .play.versus.place { --chrome-height: var(--chrome-height-versus-place); }
-.versus > header { flex-direction: column; align-items: stretch; gap: 4px; }
+.versus > header { flex-direction: column; align-items: stretch; gap: 2px; }
 .versus dl { display: flex; justify-content: space-between; gap: 12px; }
 .versus #time { font-size: 16px; line-height: 1.5; }
 /* できた単語と、次の人の番を2行で出す。行の数が変わっても盤面が動かないようにする */
-.versus #message { min-height: 48px; display: grid; align-content: center; white-space: pre-line; }
+.versus #message { min-height: 44px; line-height: 22px; display: grid; align-content: center; white-space: pre-line; }
 #players { margin: 0; padding: 0; display: flex; gap: 4px; list-style: none; }
 #players li {
   flex: 1 1 0;
   min-width: 0;
-  padding: 2px 4px;
+  padding: 0 4px;
   display: grid;
   border: 2px solid transparent;
   border-radius: 6px;
@@ -360,15 +407,17 @@ fieldset .face.various { display: grid; grid-template-columns: 1fr 1fr; gap: 2px
 .level input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--gold); cursor: pointer; }
 .level small { grid-column: 1 / -1; font-size: 13px; font-weight: 400; }
 .level input:focus-visible { outline: 3px solid var(--ink); }
+.group { display: grid; gap: 12px; }
 fieldset input:disabled { cursor: not-allowed; }
 fieldset input:disabled + span { border-style: dashed; opacity: 0.55; }
 fieldset input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
 /* ---------------------------------------------------------------- 動き */
-@keyframes enter { from { translate: 0 calc(var(--rows) * -100%); } }
+@keyframes enter { from { translate: 0 calc(min(var(--rows), 12) * -100%); } }
 @keyframes vanish { to { transform: scale(0.2); opacity: 0; } }
+@keyframes join { 50% { transform: scale(1.12); } }
 @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 /* 動きを減らす設定の端末では、落下や消える動きを出さない */
 @media (prefers-reduced-motion: reduce) {
   .tile { transition: none; animation: none; }
-  .tile.vanishing > span, #board.shaking .tile.selected > span { animation: none; }
+  .tile.vanishing > span, .tile.joined > span, #board.shaking .tile.selected > span { animation: none; }
 }
