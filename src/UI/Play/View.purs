@@ -193,24 +193,12 @@ render state =
             ]
         ]
     -- 置く操作では文字を選ばないので、場所を手持ちに回す
-    , only (control /= Config.Place) (HH.div [ HP.id "word" ] [ HH.text (joinWith "" (lettersOf selection)) ])
+    , only (control /= Config.Place) (HH.div [ HP.id "word" ] [ HH.text (joinWith "" (Array.mapMaybe (map _.letter <<< tileAt game.board) (selected state))) ])
     , HH.p [ HP.id "message", attr "role" "status" ] [ HH.text state.message ]
-    , HH.div
-        [ HP.id "board"
-        , HP.ref boardRef
-        -- 押した指を離した所に一覧が開いても、そのまま文字を選ばないよう、離し終えてから開く
-        , HE.handler (Web.EventType "click") PickCell
-        , classes (given isShaking "shaking" <> given isWhole "whole")
-        ]
-        [ HH.div [ HP.id "cells" ] (map (\pos -> HH.div [ classes [ "cell" ], HP.style (position pos) ] []) (cells game.board))
-        , HK.div [ HP.id "tiles" ] (map tile (Array.sortWith _.tile.id (placed game.board)))
-        , line
-        , HH.div_ target
-        , HH.div_ draft
-        ]
+    , boardView state
     , case control of
         Config.Place | free -> maybe (HH.text "") (keyboard state) state.writing
-        Config.Place -> HH.div [ HP.id "hand", HP.ref handRef ] (map handTile game.hand)
+        Config.Place -> HH.div [ HP.id "hand", HP.ref handRef ] (map (handTile state) game.hand)
         _ -> HH.p [ HP.id "left" ] [ HH.text leftText ]
     , HH.footer_
         [ HH.button [ HP.id "hint", classes (given noHints "spent"), HP.disabled (state.phase /= Idle || isJust state.hint || noHints), HE.onClick (const UseHint) ]
@@ -235,7 +223,7 @@ render state =
         _ -> HH.text ""
     ]
   where
-  { text, ui, setup, best, designs } = state.input
+  { text, ui, setup, best } = state.input
   { control } = setup.settings
   game = state.game.state
   size = game.board.size
@@ -246,26 +234,6 @@ render state =
   hintLabel = case game.hintsLeft of
     Limited count -> counted text.hint count
     Unlimited -> text.hintUnlimited
-
-  -- つないだ順が、色だけに頼らず分かるようにする
-  line = case control of
-    Config.Trace | Array.length selection > 1 -> svg "svg"
-      [ attr "viewBox" ("0 0 " <> show size.columns <> " " <> show size.rows), HP.id "line" ]
-      [ svg "polyline" [ attr "points" (joinWith " " (map centre selection)) ] [] ]
-    _ -> HH.text ""
-  svg name = HH.elementNS (HH.Namespace "http://www.w3.org/2000/svg") (HH.ElemName name)
-  centre { column, row } = show (Int.toNumber column + 0.5) <> "," <> show (Int.toNumber (size.rows - row) - 0.5)
-
-  isWhole = Array.length (cells game.board) == size.columns * size.rows
-  isShaking = case state.phase of
-    Shaking _ -> true
-    _ -> false
-
-  selection = case state.phase of
-    Shaking path -> path
-    _ -> state.gesture.selection
-
-  lettersOf = Array.mapMaybe (map _.letter <<< tileAt game.board)
 
   supplyText =
     if free then counted text.placesLeft state.movesLeft
@@ -293,25 +261,53 @@ render state =
     , Tuple "shake" (show ui.shakeMs <> "ms")
     ]
 
-  -- マスの場所。画面上の位置への計算は style.css でする
-  position pos = variables [ Tuple "column" (show pos.column), Tuple "row" (show pos.row) ]
+-- | 盤面。下から、マス、駒、つないだ線、ヒントの印、置く前の文字を重ねる。
+boardView :: forall slots m. State -> H.ComponentHTML Action slots m
+boardView state =
+  HH.div
+    [ HP.id "board"
+    , HP.ref boardRef
+    -- 押した指を離した所に一覧が開いても、そのまま文字を選ばないよう、離し終えてから開く
+    , HE.handler (Web.EventType "click") PickCell
+    , classes (given isShaking "shaking" <> given isWhole "whole")
+    ]
+    [ HH.div [ HP.id "cells" ] (map (\pos -> HH.div [ classes [ "cell" ], HP.style (position pos) ] []) (cells board))
+    , HK.div [ HP.id "tiles" ] (map tile (Array.sortWith _.tile.id (placed board)))
+    , line
+    , HH.div_ target
+    , HH.div_ draft
+    ]
+  where
+  { input: { designs, setup: { settings: { control } } }, game: { state: { board } } } = state
+  { size } = board
+  path = selected state
 
-  -- 柄を取り混ぜるときに、この駒に使う柄。同じ列に同じ柄が並ばないよう、ひと回りごとにずらす
-  -- 2 は、柄が5種類、列が5つのときに市松のように散らばるずらし方
-  face id = variables [ Tuple "own-face" (designFace ((id + id / designs * 2) `mod` designs)) ]
+  isWhole = Array.length (cells board) == size.columns * size.rows
+  isShaking = case state.phase of
+    Shaking _ -> true
+    _ -> false
+
+  -- つないだ順が、色だけに頼らず分かるようにする
+  line = case control of
+    Config.Trace | Array.length path > 1 -> svg "svg"
+      [ attr "viewBox" ("0 0 " <> show size.columns <> " " <> show size.rows), HP.id "line" ]
+      [ svg "polyline" [ attr "points" (joinWith " " (map centre path)) ] [] ]
+    _ -> HH.text ""
+  svg name = HH.elementNS (HH.Namespace "http://www.w3.org/2000/svg") (HH.ElemName name)
+  centre { column, row } = show (Int.toNumber column + 0.5) <> "," <> show (Int.toNumber (size.rows - row) - 0.5)
 
   -- 番号を鍵にして同じ駒の要素を使い回すと、場所が変わったときに CSS で滑らかに動く
   tile :: Placed -> Tuple String (H.ComponentHTML Action slots m)
   tile { tile: { id, letter }, pos } = Tuple (show id) $
     HH.div
-      [ classes ([ "tile" ] <> given selected "selected" <> given vanishing "vanishing" <> given hinted "hinted")
-      , HP.style (position pos <> ";" <> face id)
+      [ classes ([ "tile" ] <> given chosen "selected" <> given vanishing "vanishing" <> given hinted "hinted")
+      , HP.style (position pos <> ";" <> face designs id)
       , attr "data-column" (show pos.column)
       , attr "data-row" (show pos.row)
       ]
       [ HH.span_ [ HH.text letter ] ]
     where
-    selected = Array.elem pos selection || state.gesture.pressed == Just pos
+    chosen = Array.elem pos path || state.gesture.pressed == Just pos
     vanishing = case state.phase of
       Vanishing ids -> Array.elem id ids
       _ -> false
@@ -331,18 +327,33 @@ render state =
       ]
     Nothing -> []
 
-  -- 押したまま動かしている間は、手持ちの列から離れて指に付いてくる
-  handTile :: Tile -> H.ComponentHTML Action slots m
-  handTile { id, letter } =
-    HH.div
-      [ classes ([ "hand-tile" ] <> given isHeld "selected" <> given (isJust dragged) "dragged" <> given ((state.hint >>= _.tile) == Just id) "hinted")
-      , HP.style (face id <> maybe "" follow dragged)
-      ]
-      [ HH.span_ [ HH.text letter ] ]
-    where
-    isHeld = (_.id <$> state.held) == Just id
-    dragged = if isHeld then state.held >>= _.at else Nothing
-    follow point = ";left:" <> show point.x <> "px;top:" <> show point.y <> "px"
+-- | 線でつなぎ、色を変えて見せるマス。
+selected :: State -> Array Pos
+selected state = case state.phase of
+  Shaking path -> path
+  _ -> state.gesture.selection
+
+-- | マスの場所。画面上の位置への計算は style.css でする。
+position :: Pos -> String
+position pos = variables [ Tuple "column" (show pos.column), Tuple "row" (show pos.row) ]
+
+-- | 柄を取り混ぜるときに、番号 id の駒に使う柄。同じ列に同じ柄が並ばないよう、ひと回りごとにずらす。
+-- | 2 は、柄が5種類、列が5つのときに市松のように散らばるずらし方。
+face :: Int -> Int -> String
+face designs id = variables [ Tuple "own-face" (designFace ((id + id / designs * 2) `mod` designs)) ]
+
+-- | 手持ちの駒。押したまま動かしている間は、手持ちの列から離れて指に付いてくる。
+handTile :: forall slots m. State -> Tile -> H.ComponentHTML Action slots m
+handTile state { id, letter } =
+  HH.div
+    [ classes ([ "hand-tile" ] <> given isHeld "selected" <> given (isJust dragged) "dragged" <> given ((state.hint >>= _.tile) == Just id) "hinted")
+    , HP.style (face state.input.designs id <> maybe "" follow dragged)
+    ]
+    [ HH.span_ [ HH.text letter ] ]
+  where
+  isHeld = (_.id <$> state.held) == Just id
+  dragged = if isHeld then state.held >>= _.at else Nothing
+  follow point = ";left:" <> show point.x <> "px;top:" <> show point.y <> "px"
 
 -- | 好きな文字を選ぶ一覧。選んだマスを隠さないよう、下のほうのマスなら画面の上に開く。
 keyboard :: forall slots m. State -> Writing -> H.ComponentHTML Action slots m
