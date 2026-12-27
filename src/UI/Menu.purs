@@ -7,12 +7,13 @@ module UI.Menu
 
 import Prelude
 
-import App.Load (Loaded, Paint)
+import App.Load (Loaded, Paint, variables)
 import App.Prefs (Prefs, chosen, designMixed, effectStep, musicOff, musicStep)
-import Core.Config (Control(..), Rules, Settings, Text, allowed, minWordLength)
+import Core.Config (Control(..), Rules, Settings, Text, allowed, minWordLength, withId)
 import Data.Array as Array
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.String (joinWith)
+import Data.Tuple (Tuple(..))
 import Halogen.HTML as HH
 import Halogen.HTML.Properties as HP
 import UI.Panel (attr, button, choice, choiceWith, classes, level, picker)
@@ -133,7 +134,7 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
 
   tuneName id
     | id == musicOff = text.musicOff
-    | otherwise = maybe id _.name (Array.find (\tune -> tune.id == id) sound.tunes)
+    | otherwise = maybe id _.name (withId id sound.tunes)
 
   -- 背景と盤面の柄。名前だけでは選びにくいので、絵柄を見せる
   swatches :: String -> String -> Array Paint -> Maybe String -> (String -> action) -> HH.HTML slots action
@@ -159,7 +160,7 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
     , choose: \id -> change _ { design = Just id }
     , enabled: const true
     , note: ""
-    , look: \id -> case Array.find (\design -> design.id == id) loaded.designs of
+    , look: \id -> case withId id loaded.designs of
         Just { name, face } -> [ HH.span [ classes [ "face" ], tileFace face ] [], HH.b_ [ HH.text name ] ]
         Nothing ->
           [ HH.span [ classes [ "face", "various" ] ] (map (\{ face } -> HH.i [ tileFace face ] []) (Array.take 4 loaded.designs))
@@ -167,4 +168,4 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
           ]
     }
 
-  tileFace face = HP.style ("--tile-face:" <> face)
+  tileFace face = HP.style (variables [ Tuple "tile-face" face ])

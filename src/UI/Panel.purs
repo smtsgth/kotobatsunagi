@@ -9,7 +9,9 @@ module UI.Panel
   , given
   , howTo
   , level
+  , only
   , picker
+  , question
   ) where
 
 import Prelude
@@ -45,6 +47,15 @@ dialog :: forall slots action. Boolean -> Array (HH.HTML slots action) -> HH.HTM
 dialog hides content =
   HH.div [ classes ([ "cover" ] <> given hides "opaque") ]
     [ HH.div [ classes [ "panel" ], attr "role" "dialog" ] content ]
+
+-- | 条件に合うときだけ出す部品。
+only :: forall slots action. Boolean -> HH.HTML slots action -> HH.HTML slots action
+only ok content = if ok then content else HH.text ""
+
+-- | はいといいえで答える確認。dialog の中に入れる。
+question :: forall slots action. Text -> String -> action -> action -> Array (HH.HTML slots action)
+question text words yes no =
+  [ HH.p_ [ HH.text words ], HH.footer_ [ button "yes" yes text.yes, button "no" no text.no ] ]
 
 -- | 1つだけ選ぶ項目。選択肢の見た目は look が作り、kind は style.css での種類になる。
 -- | enabled が選べる値を決め、note はその理由など、下に添える文。

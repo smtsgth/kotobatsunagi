@@ -10,13 +10,12 @@ module Core.Mode.Trace
 import Prelude
 
 import Core.Board (Supply)
-import Core.State (Event(..), Rejection(..), Setup, State, collapse, deal, isEasy, isNew, judge, lengths)
+import Core.State (Event(..), Hint, Rejection(..), Setup, State, collapse, deal, isNew, judge, lengths, preferEasy)
 import Core.Words (Path, makeable, paths, validate)
 import Data.Array as Array
 import Data.Bifunctor (lmap)
 import Data.Either (Either)
-import Data.Foldable (oneOf)
-import Data.Maybe (Maybe)
+import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.String (joinWith)
 
@@ -37,9 +36,6 @@ words :: Setup -> State -> Set String
 words setup state = makeable (lengths setup) setup.dictionary (isNew setup state) state.board
 
 -- | 作れる単語の、最初の数文字の場所。答えをすべて見せないよう、数は rules.json の hintLetters で決める。
--- | やさしい語を先に選ぶ。
-hint :: Setup -> State -> Maybe Path
-hint setup state =
-  Array.take setup.rules.modes.trace.hintLetters <$> oneOf [ find (isEasy setup state), find (isNew setup state) ]
-  where
-  find accept = Array.head (paths (lengths setup) setup.dictionary accept state.board)
+hint :: Setup -> State -> Maybe Hint
+hint setup state = preferEasy setup state (\accept -> paths (lengths setup) setup.dictionary accept state.board)
+  <#> \path -> { cells: Array.take setup.rules.modes.trace.hintLetters path, tile: Nothing, letter: Nothing }

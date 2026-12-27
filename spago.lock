@@ -13,16 +13,14 @@
             "arrays",
             "bifunctors",
             "console",
+            "control",
             "datetime",
             "effect",
             "either",
-            "enums",
             "exceptions",
             "foldable-traversable",
             "foreign-object",
             "halogen",
-            "halogen-subscriptions",
-            "http-methods",
             "integers",
             "js-date",
             "js-uri",
@@ -33,12 +31,15 @@
             "now",
             "numbers",
             "ordered-collections",
+            "orders",
             "prelude",
             "random",
             "record",
             "strings",
+            "tailrec",
             "transformers",
             "tuples",
+            "validation",
             "web-dom",
             "web-events",
             "web-html",
@@ -2058,6 +2059,19 @@
       "version": "5.0.0",
       "integrity": "sha256-ttSJTQUnK8AK2eGOsfRxLUJEDPL6pnmExjbiOqfwC6I=",
       "dependencies": [
+        "prelude"
+      ]
+    },
+    "validation": {
+      "type": "registry",
+      "version": "6.0.1",
+      "integrity": "sha256-QeJmdBn68pI3OWAb8mA3ZYWrHBXH7pSsPTsc/oxIT3s=",
+      "dependencies": [
+        "bifunctors",
+        "control",
+        "either",
+        "foldable-traversable",
+        "newtype",
         "prelude"
       ]
     },

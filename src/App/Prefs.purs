@@ -15,7 +15,7 @@ module App.Prefs
 import Prelude
 
 import Control.Alt ((<|>))
-import Core.Config (Control, Settings)
+import Core.Config (Control, Settings, withId)
 import Core.Sound (Sound, Tune)
 import Data.Array as Array
 import Data.Int as Int
@@ -68,7 +68,7 @@ designMixed = "mixed"
 
 -- | 選んだもの。選んでいないときや、選んだものが一覧からなくなったときは、先頭にする。
 chosen :: forall r. Maybe String -> Array { id :: String | r } -> Maybe { id :: String | r }
-chosen id options = Array.find (\option -> Just option.id == id) options <|> Array.head options
+chosen id options = (id >>= (withId <@> options)) <|> Array.head options
 
 -- | 流す曲。空なら流さない。
 playlist :: Sound -> Prefs -> Array Tune

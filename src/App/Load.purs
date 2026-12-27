@@ -4,8 +4,9 @@ module App.Load
   ( Design
   , Loaded
   , Paint
-  , designName
+  , designFace
   , load
+  , variables
   ) where
 
 import Prelude
@@ -14,8 +15,8 @@ import Affjax.ResponseFormat as ResponseFormat
 import Affjax.StatusCode (StatusCode(..))
 import Affjax.Web as Affjax
 import Control.Monad.Except (ExceptT(..), runExceptT, withExceptT)
-import Core.Config (Config, parseConfig, readSources)
-import Core.Config as Config
+import Core.Config (Config)
+import Core.Config.Parse (describeError, parseConfig, readSources)
 import Core.Dictionary (Dictionary)
 import Core.Dictionary as Dictionary
 import Data.Array as Array
@@ -24,9 +25,10 @@ import Data.Either (Either(..))
 import Data.Maybe (maybe)
 import Data.Set (Set)
 import Data.Set as Set
-import Data.String (Pattern(..), split)
+import Data.String (joinWith)
 import Data.Traversable (traverse)
 import Data.TraversableWithIndex (traverseWithIndex)
+import Data.Tuple (Tuple(..))
 import Effect.Aff (Aff)
 import JSURI (encodeURIComponent)
 
@@ -51,11 +53,11 @@ type Design = { id :: String, name :: String, css :: String, face :: String }
 load :: Aff (Either (Array String) Loaded)
 load = runExceptT do
   sources <- readSources fetch
-  config <- except (lmap (map Config.describeError) (parseConfig sources))
+  config <- except (lmap (map describeError) (parseConfig sources))
   let path = config.dictionary.wordList
   source <- fetch path
   dictionary <- except (lmap (\e -> [ path <> " の " <> Dictionary.describeError e ]) (Dictionary.parse config.tiles source))
-  easy <- Set.fromFoldable <<< Array.filter (_ /= "") <<< split (Pattern "\n") <$> fetch config.dictionary.easyWordList
+  easy <- Set.fromFoldable <<< Dictionary.lines <$> fetch config.dictionary.easyWordList
   painted <- traverse paint config.backgrounds
   covered <- traverse cover config.surfaces
   designed <- traverseWithIndex draw config.designs
@@ -64,15 +66,15 @@ load = runExceptT do
   -- CSS の変数にして渡し、style.css で使う
   paint { id, name, color, panel, ink, button, image } = do
     picture <- maybe (pure "none") embed image
-    pure { id, name, css: "--background:" <> color <> ";--panel:" <> panel <> ";--ink:" <> ink <> ";--button-ink:" <> button <> ";--picture:" <> picture }
+    pure { id, name, css: variables [ Tuple "background" color, Tuple "panel" panel, Tuple "ink" ink, Tuple "button-ink" button, Tuple "picture" picture ] }
 
   cover { id, name, color, line, rim, image } = do
     picture <- embed image
-    pure { id, name, css: "--board:" <> color <> ";--board-line:" <> line <> ";--board-rim:" <> rim <> ";--board-picture:" <> picture }
+    pure { id, name, css: variables [ Tuple "board" color, Tuple "board-line" line, Tuple "board-rim" rim, Tuple "board-picture" picture ] }
 
   draw index { id, name, color, image } = do
     picture <- embed image
-    pure { id, name, css: "--" <> designName index <> ":" <> picture <> " center / 100% 100% " <> color, face: "var(--" <> designName index <> ")" }
+    pure { id, name, css: variables [ Tuple (designName index) (picture <> " center / 100% 100% " <> color) ], face: designFace index }
 
   -- 選んだ後は通信なしで使えるよう、絵柄は中身ごと埋め込む
   embed path = do
@@ -90,6 +92,14 @@ fetch path = withExceptT Array.singleton $ ExceptT $ Affjax.get ResponseFormat.s
     | status == 200 -> Right body
     | otherwise -> Left (path <> " を読み込めません(状態 " <> show status <> ")")
 
--- | 柄の番号から決まる、CSS の変数の名前。
+-- | CSS の変数を決める指定。
+variables :: Array (Tuple String String) -> String
+variables = joinWith ";" <<< map \(Tuple name value) -> "--" <> name <> ":" <> value
+
+-- 柄の番号から決まる、CSS の変数の名前
 designName :: Int -> String
 designName index = "design-" <> show index
+
+-- | その番号の柄で、駒の面を塗る指定。
+designFace :: Int -> String
+designFace index = "var(--" <> designName index <> ")"

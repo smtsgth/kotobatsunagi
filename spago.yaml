@@ -9,16 +9,14 @@ package:
     - arrays
     - bifunctors
     - console
+    - control
     - datetime
     - effect
     - either
-    - enums
     - exceptions
     - foldable-traversable
     - foreign-object
     - halogen
-    - halogen-subscriptions
-    - http-methods
     - integers
     - js-date
     - js-uri
@@ -29,12 +27,15 @@ package:
     - now
     - numbers
     - ordered-collections
+    - orders
     - prelude
     - random
     - record
     - strings
+    - tailrec
     - transformers
     - tuples
+    - validation
     - web-dom
     - web-events
     - web-html
@@ -42,8 +43,12 @@ package:
     - web-uievents
   build:
     strict: true
+    # 使っていない依存と、書き忘れた依存を誤りにする
+    pedanticPackages: true
   test:
     main: Test.Main
+    strict: true
+    pedanticPackages: true
     dependencies:
       - quickcheck
       - spec

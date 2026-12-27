@@ -12,22 +12,22 @@ module UI.Play
 
 import Prelude
 
-import Core.Board (tileAt, vacant)
+import Control.Monad.Rec.Class (forever)
+import Core.Board (Pos, tileAt, vacant)
 import Core.Config as Config
 import Core.Game (Game, Move(..))
 import Core.Game as Game
 import Core.Mode.Swap (swapped)
 import Core.Sound (Effects, Score)
 import Core.State (Event(..), Rejection(..))
-import Control.Monad.Rec.Class (forever)
 import Data.Array ((!!))
 import Data.Array as Array
+import Data.DateTime.Instant (unInstant)
 import Data.Either (Either(..))
 import Data.Foldable (foldl, for_)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.String (joinWith)
-import Data.DateTime.Instant (unInstant)
 import Data.Time.Duration (Milliseconds(..))
 import Data.Tuple (Tuple(..))
 import Effect.Aff (delay)
@@ -37,17 +37,17 @@ import Effect.Random (randomInt)
 import Halogen as H
 import Halogen.Query.Event (eventListener)
 import UI.Browser (isHidden, playEffect)
-import UI.Gesture (Box, Point, cellAt, cellsBetween)
+import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween)
 import UI.Gesture as Gesture
 import UI.Play.View (Action(..), End(..), Input, Output(..), Phase(..), Start(..), State, boardRef, handRef, handSize, render)
 import UI.Play.View (Input, Output(..), Start(..)) as View
-import UI.Text (fill, rejectionText)
+import UI.Text (fill, foundText, openingText, rejectionText)
 import Web.DOM.Element (getBoundingClientRect)
 import Web.Event.Event (Event, EventType(..)) as Web
 import Web.HTML (window)
 import Web.HTML.HTMLDocument as HTMLDocument
-import Web.HTML.Window as Window
 import Web.HTML.HTMLElement as HTMLElement
+import Web.HTML.Window as Window
 import Web.UIEvent.MouseEvent as MouseEvent
 
 component :: forall query m. MonadAff m => H.Component query Input Output m
@@ -69,12 +69,7 @@ initialState input@{ setup, text } =
   , keyPage: 0
   , lastPoint: Nothing
   , phase: next game movesLeft
-  , message: case setup.settings.control of
-      Config.Trace -> text.hintTrace
-      Config.Swap -> text.hintSwap
-      Config.Place
-        | Config.freeLetters setup.settings -> text.hintWrite
-        | otherwise -> text.hintPlace
+  , message: openingText text setup.settings
   , hint: Nothing
   , tickedAt: Nothing
   , pauseNext: false
@@ -125,7 +120,7 @@ handleAction = case _ of
       when over do
         H.modify_ letGo
         let selection = state.gesture.selection
-        if state.input.setup.settings.control == Config.Trace && Array.length selection > 1 then play (Trace selection)
+        if controlOf state == Config.Trace && Array.length selection > 1 then play (Trace selection)
         else conclude
 
   -- 時間のあるプレイだけ、画面を離れたら中断する
@@ -142,12 +137,7 @@ handleAction = case _ of
       H.modify_ _
         { game = found.game
         , hint = Just found.hint
-        , message = case setup.settings.control of
-            Config.Trace -> text.hintFound
-            Config.Swap -> text.hintSwapFound
-            Config.Place -> case found.hint.letter of
-              Just letter -> fill text.hintWriteFound [ Tuple "letter" letter ]
-              Nothing -> text.hintPlaceFound
+        , message = foundText text setup.settings found.hint
         }
       chime _.hint
       progress
@@ -170,61 +160,9 @@ handleAction = case _ of
     H.modify_ _ { writing = Nothing, keyPage = 0 }
     play (Write chosen pos)
 
-  Press event -> whenHolding \state -> withPointer event \pointer -> when (pointer.button == 0) do
-    cell <- boardCell state pointer.point
-    case state.input.setup.settings.control of
-      Config.Place -> do
-        let hand = handSize state.input.setup
-        slot <- locate handRef (cellAt wholeCell hand <@> pointer.point)
-        let
-          picked = slot >>= \{ column } -> state.game.state.hand !! column
-        H.modify_ _
-          { held = case picked of
-              Just { id } -> Just { id, at: Nothing }
-              Nothing | isJust cell -> state.held
-              Nothing -> Nothing
-          }
-      _ -> H.modify_ _ { gesture = Gesture.press (cell >>= occupied state) state.gesture }
-    H.modify_ _ { lastPoint = Just pointer.point }
-
-  Move event -> whenHolding \state -> withPointer event \pointer -> case state.lastPoint of
-    Nothing -> pure unit
-    Just from
-      -- 画面の外でボタンを離したとき
-      | pointer.buttons == 0 -> handleAction Cancel
-      | otherwise -> do
-          H.modify_ _ { lastPoint = Just pointer.point }
-          case state.input.setup.settings.control of
-            Config.Place -> H.modify_ _ { held = state.held <#> _ { at = Just pointer.point } }
-            control -> do
-              box <- locate boardRef Just
-              let
-                size = state.game.state.board.size
-                passed = fromMaybe [] (box <#> \b -> cellsBetween state.input.ui size b from pointer.point)
-                tiles = Array.mapMaybe (occupied state) passed
-              if control == Config.Trace then
-                H.modify_ _ { gesture = foldl (flip Gesture.move) state.gesture tiles }
-              else do
-                let
-                  step outcome pos = if isJust outcome.swap then outcome else Gesture.swapMove pos outcome.gesture
-                swapWith (foldl step { gesture: state.gesture, swap: Nothing } tiles)
-
-  Release event -> whenHolding \state -> do
-    H.modify_ _ { lastPoint = Nothing }
-    case state.input.setup.settings.control of
-      Config.Trace -> do
-        let outcome = Gesture.release state.gesture
-        H.modify_ _ { gesture = outcome.gesture }
-        for_ outcome.submit \path -> play (Trace path)
-      Config.Swap -> swapWith (Gesture.swapRelease state.gesture)
-      Config.Place -> withPointer event \pointer -> for_ state.held \held -> do
-        cell <- boardCell state pointer.point
-        case cell of
-          Just pos -> do
-            H.modify_ _ { held = Nothing }
-            play (Place held.id pos)
-          -- 手持ちの上で離したら選んだまま、盤面の外まで引きずったら手持ちに戻す
-          Nothing -> H.modify_ _ { held = Just held { at = Nothing } }
+  Press event -> pointed event press
+  Move event -> pointed event drag
+  Release event -> pointed event release
 
   Cancel -> H.modify_ \s -> s
     { gesture = Gesture.cancel s.gesture
@@ -248,22 +186,88 @@ handleAction = case _ of
   letGo = _ { gesture = Gesture.idle, held = Nothing, writing = Nothing, lastPoint = Nothing }
 
   -- 好きな文字を置くときは、なぞる操作も手持ちも使わない
-  whenHolding run = whenIdle \state -> when (not (Config.freeLetters state.input.setup.settings)) (run state)
+  pointed event run = whenIdle \state ->
+    when (not (Config.freeLetters state.input.setup.settings)) (withPointer event (run state))
 
-  occupied state pos = pos <$ tileAt state.game.state.board pos
+-- ------------------------------------------------------------- 指とマウスの動き
 
-  -- なぞる操作では斜めに動きやすいよう角を避け、置く操作ではマス全体で受ける
-  boardCell state point = locate boardRef (cellAt radius state.game.state.board.size <@> point)
-    where
-    radius = if state.input.setup.settings.control == Config.Place then wholeCell else state.input.ui.hitRadius
+-- | 押したとき。置く操作では手持ちの駒を選び、ほかの操作では選択を始める。
+press :: forall slots m. MonadAff m => State -> Pointer -> H.HalogenM State Action slots Output m Unit
+press state { point, button } = when (button == 0) do
+  cell <- boardCell state point
+  case controlOf state of
+    Config.Place -> do
+      slot <- locate handRef (cellAt wholeCell (handSize state.input.setup) <@> point)
+      H.modify_ _
+        { held = case slot >>= \{ column } -> state.game.state.hand !! column of
+            Just { id } -> Just { id, at: Nothing }
+            Nothing | isJust cell -> state.held
+            Nothing -> Nothing
+        }
+    _ -> H.modify_ _ { gesture = Gesture.press (cell >>= occupied state) state.gesture }
+  H.modify_ _ { lastPoint = Just point }
 
-  -- マスの中心から角までは約0.71なので、1 ならマスのどこでも当たる
-  wholeCell = 1.0
+-- | 押したまま動かしたとき。押していなければ何もしない。
+drag :: forall slots m. MonadAff m => State -> Pointer -> H.HalogenM State Action slots Output m Unit
+drag state { point, buttons } = for_ state.lastPoint \from ->
+  -- 画面の外でボタンを離したとき
+  if buttons == 0 then handleAction Cancel
+  else do
+    H.modify_ _ { lastPoint = Just point }
+    case controlOf state of
+      Config.Place -> H.modify_ _ { held = state.held <#> _ { at = Just point } }
+      Config.Trace -> do
+        tiles <- passed from
+        H.modify_ _ { gesture = foldl (flip Gesture.move) state.gesture tiles }
+      Config.Swap -> do
+        tiles <- passed from
+        swapWith (foldl step { gesture: state.gesture, swap: Nothing } tiles)
+  where
+  -- 前の位置から動く間に通った駒
+  passed from = Array.mapMaybe (occupied state) <<< fromMaybe [] <$>
+    locate boardRef (\box -> Just (cellsBetween state.input.ui state.game.state.board.size box from point))
+  step outcome pos = if isJust outcome.swap then outcome else Gesture.swapMove pos outcome.gesture
 
-  -- 選択を進め、入れ替える2つがそろっていれば1手として試す
-  swapWith { gesture, swap } = do
-    H.modify_ _ { gesture = gesture }
-    for_ swap \(Tuple a b) -> play (Swap a b)
+-- | 離したとき。選び終わっていれば、1手として試す。
+release :: forall slots m. MonadAff m => State -> Pointer -> H.HalogenM State Action slots Output m Unit
+release state { point } = do
+  H.modify_ _ { lastPoint = Nothing }
+  case controlOf state of
+    Config.Trace -> do
+      let outcome = Gesture.release state.gesture
+      H.modify_ _ { gesture = outcome.gesture }
+      for_ outcome.submit (play <<< Trace)
+    Config.Swap -> swapWith (Gesture.swapRelease state.gesture)
+    Config.Place -> for_ state.held \held -> boardCell state point >>= case _ of
+      Just pos -> do
+        H.modify_ _ { held = Nothing }
+        play (Place held.id pos)
+      -- 手持ちの上で離したら選んだまま、盤面の外まで引きずったら手持ちに戻す
+      Nothing -> H.modify_ _ { held = Just held { at = Nothing } }
+
+-- | 選択を進め、入れ替える2つがそろっていれば1手として試す。
+swapWith :: forall slots m. MonadAff m => Swapping -> H.HalogenM State Action slots Output m Unit
+swapWith { gesture, swap } = do
+  H.modify_ _ { gesture = gesture }
+  for_ swap \(Tuple a b) -> play (Swap a b)
+
+controlOf :: State -> Config.Control
+controlOf state = state.input.setup.settings.control
+
+-- | 駒のあるマスだけを残す。
+occupied :: State -> Pos -> Maybe Pos
+occupied state pos = pos <$ tileAt state.game.state.board pos
+
+-- | 指の位置にある盤面のマス。
+-- | なぞる操作では斜めに動きやすいよう角を避け、置く操作ではマス全体で受ける。
+boardCell :: forall slots m. MonadAff m => State -> Point -> H.HalogenM State Action slots Output m (Maybe Pos)
+boardCell state point = locate boardRef (cellAt radius state.game.state.board.size <@> point)
+  where
+  radius = if controlOf state == Config.Place then wholeCell else state.input.ui.hitRadius
+
+-- | マスの中心から角までは約0.71なので、1 ならマスのどこでも当たる。
+wholeCell :: Number
+wholeCell = 1.0
 
 -- | 駒が動いている間や中断中は、何もしない。
 whenIdle :: forall slots m. (State -> H.HalogenM State Action slots Output m Unit) -> H.HalogenM State Action slots Output m Unit
@@ -271,12 +275,14 @@ whenIdle run = do
   state <- H.get
   when (state.phase == Idle) (run state)
 
--- | 指やマウスの出来事から、位置とボタンを取り出す。button は押したボタン(0 が主ボタン)、
+-- | 指やマウスの位置とボタン。button は押したボタン(0 が主ボタン)、
 -- | buttons は今押しているボタンの組(0 なら離れている)。
+type Pointer = { point :: Point, button :: Int, buttons :: Int }
+
 withPointer
   :: forall slots m
    . Web.Event
-  -> ({ point :: Point, button :: Int, buttons :: Int } -> H.HalogenM State Action slots Output m Unit)
+  -> (Pointer -> H.HalogenM State Action slots Output m Unit)
   -> H.HalogenM State Action slots Output m Unit
 withPointer event run = for_ (MouseEvent.fromEvent event) \mouse -> run
   { point: { x: Int.toNumber (MouseEvent.clientX mouse), y: Int.toNumber (MouseEvent.clientY mouse) }
@@ -374,7 +380,7 @@ progress = H.gets _.game.state >>= H.raise <<< Progress
 chime :: forall slots m. MonadAff m => (Effects -> Score) -> H.HalogenM State Action slots Output m Unit
 chime choose = do
   { effects, volume } <- H.gets _.input
-  when (volume > 0.0) (H.liftEffect (playEffect volume (choose effects)))
+  H.liftEffect (playEffect volume (choose effects))
 
 -- | 動きを見せるために待つ。
 wait :: forall slots m. MonadAff m => Int -> H.HalogenM State Action slots Output m Unit

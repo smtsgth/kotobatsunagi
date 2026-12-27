@@ -1,7 +1,9 @@
 -- | プレイの状態と、どの操作でも同じ処理(始め方、単語の判定、得点、消した後の落下と補充)。
 -- | 操作ごとの違いは Core.Mode の下にある。
 module Core.State
-  ( Event(..)
+  ( Cleared
+  , Event(..)
+  , Hint
   , Rejection(..)
   , Setup
   , State
@@ -9,25 +11,28 @@ module Core.State
   , award
   , collapse
   , deal
+  , dealUntil
   , fresh
-  , isEasy
   , isNew
   , judge
+  , lined
   , lengths
+  , makes
   , newWord
   , points
+  , preferEasy
   ) where
 
 import Prelude
 
-import Core.Board (Board, Supply, Tile, empty, refill, remove, settle, tileAt)
+import Core.Board (Board, Pos, Supply, Tile, empty, refill, remove, settle, tileAt)
 import Core.Config (Amount(..), Rules, Score, Settings, Tiles, boardShape, minWordLength)
 import Core.Dictionary (Dictionary, contains)
-import Core.Words (Line, PathProblem, Range, longest)
+import Core.Words (Line, PathProblem, Range, everywhere, longest, through)
 import Data.Array as Array
 import Data.Either (Either(..), hush, isRight)
 import Data.Int as Int
-import Data.Maybe (Maybe)
+import Data.Maybe (Maybe(..), isJust)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String.CodePoints as String
@@ -43,6 +48,16 @@ type Setup =
 
 -- | 作った単語と、その得点。
 type WordMade = { word :: String, points :: Int }
+
+-- | 一度に消える分。1手で2語できることもある。ids は消える駒の番号。
+type Cleared = { made :: Array WordMade, ids :: Array Int }
+
+-- | ヒントで示すもの。
+-- |
+-- | - cells: 光らせるマス
+-- | - tile: 光らせる手持ちの駒の番号
+-- | - letter: 好きな文字を置くときに勧める文字
+type Hint = { cells :: Array Pos, tile :: Maybe Int, letter :: Maybe String }
 
 -- | プレイの途中の状態。このまま JSON にして端末に保存し、次に開いたときの続きに使う。
 -- | 項目の名前や型を変えると、保存してある途中のプレイは読めなくなる。
@@ -86,8 +101,8 @@ instance Show Rejection where
 data Event
   -- | 入れ替えた、または置いた直後の状態
   = Moved State
-  -- | 単語ができた。ids は消える駒の番号
-  | Cleared { made :: Array WordMade, ids :: Array Int }
+  -- | 単語ができた
+  | Cleared Cleared
   -- | 消えた後、落下や補充まで済んだ状態
   | Settled State
 
@@ -111,6 +126,19 @@ deal setup supply = fresh setup filled.board (filled.supply { remaining = supply
   blank = empty (boardShape setup.rules setup.settings)
   filled = refill setup.tiles.tiles blank (supply { remaining = Unlimited })
 
+-- | 条件に合う始まりの状態ができるまで、作り直す。
+-- | 文字や盤面の設定によっては見つからないので、dealAttempts 回で止め、最後のものを使う。
+dealUntil :: Setup -> (State -> Boolean) -> (Supply -> State) -> Supply -> State
+dealUntil setup accept build = attempt setup.rules.dealAttempts
+  where
+  attempt :: Int -> Supply -> State
+  attempt tries supply =
+    let
+      state = build supply
+    in
+      -- 進んだ乱数を引き継ぐので、次は違う盤面になる
+      if tries <= 1 || accept state then state else attempt (tries - 1) state.supply
+
 -- | 単語とみなす長さの範囲。
 lengths :: Setup -> Range
 lengths { rules, settings } = { min: minWordLength rules settings, max: rules.maxWordLength }
@@ -133,6 +161,21 @@ isNew setup state word = isRight (judge setup state word)
 -- | isNew のうち、やさしい語。ヒントで先に選ぶ。
 isEasy :: Setup -> State -> String -> Boolean
 isEasy setup state word = Set.member word setup.easy && isNew setup state word
+
+-- | ヒントに使うものを1つ選ぶ。search は、渡した条件に合う単語ができる手をすべて返す関数。
+-- | やさしい語ができる手を先に探す。探すのに時間がかかるので、見つかれば2度目は調べない。
+preferEasy :: forall a. Setup -> State -> ((String -> Boolean) -> Array a) -> Maybe a
+preferEasy setup state search = case Array.head (search (isEasy setup state)) of
+  Nothing -> Array.head (search (isNew setup state))
+  found -> found
+
+-- | 盤面のどこかに、今作れば得点になる単語が一直線に並んでいるか。
+lined :: Setup -> State -> Boolean
+lined setup state = isJust (newWord setup state (everywhere (lengths setup) state.board))
+
+-- | そのマスを通る並びに、accept が認める単語があるか。
+makes :: (String -> Boolean) -> Setup -> Board -> Pos -> Boolean
+makes accept setup board pos = Array.any (accept <<< _.word) (through (lengths setup) board pos)
 
 -- | 並びのうち、今作れば得点になる最も長い単語と、消える駒の番号。
 newWord :: Setup -> State -> Array Line -> Maybe { made :: WordMade, ids :: Array Int }

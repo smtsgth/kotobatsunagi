@@ -89,32 +89,18 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   isolation: isolate;
   width: calc(var(--tile-size) * var(--columns));
   height: calc(var(--tile-size) * var(--rows));
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
 }
+/* なぞったり引きずったりしている間に、画面が動いたり文字が選ばれたりしないようにする */
+#board, #hand { cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 #tiles { position: relative; width: 100%; height: 100%; overflow: hidden; }
 /* ------------------------------------------------------------------ 駒 */
+.tile, .hand-tile, .cell, .target { width: var(--tile-size); height: var(--tile-size); }
+.tile, .hand-tile { padding: 4px; }
 /* 左下のマスに置いてから、列と段の分だけずらす。段は下から数える */
-.tile {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: var(--tile-size);
-  height: var(--tile-size);
-  padding: 4px;
-  transform: translate(calc(var(--column) * 100%), calc(var(--row) * -100%));
-  transition: transform var(--fall) ease-in;
-  animation: enter var(--fall) ease-in;
-  pointer-events: none;
-}
+.tile, .cell, .target { position: absolute; left: 0; bottom: 0; }
+.tile, .target { transform: translate(calc(var(--column) * 100%), calc(var(--row) * -100%)); pointer-events: none; }
+.tile { transition: transform var(--fall) ease-in; animation: enter var(--fall) ease-in; }
 .cell {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: var(--tile-size);
-  height: var(--tile-size);
   /* transform を使うと、下の縁が隣のマスに重なる */
   margin: 0 0 calc(var(--tile-size) * var(--row)) calc(var(--tile-size) * var(--column));
   background: var(--board-picture) center / 100% 100% var(--board);
@@ -134,19 +120,25 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   border-image: url("./decor/corners.svg") 28;
   pointer-events: none;
 }
-.tile > span, .hand-tile > span {
-  width: 100%;
-  height: 100%;
+/* 盤面、手持ち、遊び方の図の駒 */
+.tile > span, .hand-tile > span, .figure i {
   display: grid;
   place-items: center;
   background: var(--tile-face);
   color: var(--tile-ink);
   border: 1px solid var(--tile-edge);
+}
+.tile > span, .hand-tile > span {
+  width: 100%;
+  height: 100%;
   border-bottom-width: 3px;
   border-radius: 5px;
   font: calc(var(--tile-size) * 0.48) / 1 var(--letter-font);
 }
-.tile.selected > span, .hand-tile.selected > span { background: var(--selected); color: var(--selected-ink); border: 4px solid var(--selected-edge); }
+.tile.selected > span, .hand-tile.selected > span, .figure i.marked { background: var(--selected); color: var(--selected-ink); }
+.tile.selected > span, .hand-tile.selected > span { border: 4px solid var(--selected-edge); }
+/* 押したまま動かしている手持ちの駒。指に付いてくる */
+.hand-tile.dragged { position: fixed; z-index: 1; transform: translate(-50%, -50%); pointer-events: none; }
 /* 取り混ぜでは、駒ごとに違う柄にする */
 .mixed .tile, .mixed .hand-tile { --tile-face: var(--own-face); }
 .tile.vanishing > span { animation: vanish var(--vanish) forwards; }
@@ -155,17 +147,10 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .tile.hinted > span, .hand-tile.hinted > span { box-shadow: 0 0 0 4px var(--hint), 0 0 0 5px var(--selected), 0 0 12px 5px var(--hint); }
 /* 置く操作のヒントで光る空きマス */
 .target {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: var(--tile-size);
-  height: var(--tile-size);
-  transform: translate(calc(var(--column) * 100%), calc(var(--row) * -100%));
   border: 5px solid var(--hint);
   /* 明るい盤面でも光っているマスが分かるように、濃い線で挟む */
   box-shadow: 0 0 0 1px var(--selected), inset 0 0 0 1px var(--selected);
   border-radius: 8px;
-  pointer-events: none;
 }
 /* つないだ順を示す線 */
 #line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -188,17 +173,12 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 /* ------------------------------------------------ 置く操作の手持ちと一覧 */
 #hand {
   width: calc(var(--tile-size) * var(--hand));
-  height: calc(var(--tile-size));
+  height: var(--tile-size);
   display: flex;
   background: var(--panel);
   box-shadow: 0 0 0 1px var(--gold);
   border-radius: 6px;
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
 }
-.hand-tile { width: var(--tile-size); height: var(--tile-size); padding: 4px; }
 /* 好きな文字を選ぶ一覧。盤面を見ながら選べるよう、画面の半分だけに出す */
 #keys {
   position: fixed;
@@ -260,23 +240,19 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
   width: 34px;
   height: 34px;
   margin: 1px;
-  display: grid;
-  place-items: center;
-  background: var(--tile-face);
-  color: var(--tile-ink);
-  border: 1px solid var(--tile-edge);
   border-radius: 4px;
   font: 18px/1 var(--letter-font);
 }
-.figure i.marked { background: var(--selected); color: var(--selected-ink); border: 2px solid var(--selected-edge); }
+.figure i.marked { border: 2px solid var(--selected-edge); }
 .figure i.gap { background: none; border: 2px dashed var(--tile-edge); }
 /* 重ねる画面の、中身をのせる板 */
 .panel {
+  --panel-padding: 20px;
   width: 100%;
   max-width: 400px;
   max-height: 100%;
   overflow: auto;
-  padding: 20px;
+  padding: var(--panel-padding);
   display: grid;
   gap: 16px;
   background: var(--panel);
@@ -286,7 +262,7 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 }
 .panel p { margin: 0; }
 /* 中身が長くても、閉じるボタンがいつも見えるようにする */
-.panel > footer { position: sticky; bottom: -20px; margin: 0 -20px -20px; padding: 8px 20px 20px; background: var(--panel); }
+.panel > footer { position: sticky; bottom: calc(var(--panel-padding) * -1); margin: 0 calc(var(--panel-padding) * -1) calc(var(--panel-padding) * -1); padding: 8px var(--panel-padding) var(--panel-padding); background: var(--panel); }
 #result { font-size: 40px; font-weight: 700; line-height: 1.1; }
 .panel ul { margin: 8px 0 0; padding: 0; max-height: 30dvh; overflow: auto; list-style: none; }
 .panel li { display: flex; justify-content: space-between; padding: 4px 8px; }

@@ -8,7 +8,7 @@ module Tools.Dict (main) where
 import Prelude
 
 import Core.Config (Config, letters)
-import Core.Dictionary (normalize)
+import Core.Dictionary (lines, normalize)
 import Data.Argonaut.Decode (decodeJson, parseJson, printJsonDecodeError)
 import Data.Array ((!!))
 import Data.Array as Array
@@ -66,11 +66,11 @@ readSource = do
 
 -- | # で始まる行と空行を除く。
 entries :: String -> Array String
-entries = Array.filter (\line -> line /= "" && String.take 1 line /= "#") <<< split (Pattern "\n")
+entries = Array.filter (\line -> String.take 1 line /= "#") <<< lines
 
 -- | 普通名詞の行から、読み(カタカナ)を取り出す。
 nounReadings :: Source -> String -> Array String
-nounReadings source = Array.nub <<< Array.mapMaybe reading <<< split (Pattern "\n")
+nounReadings source = Array.nub <<< Array.mapMaybe reading <<< lines
   where
   reading line =
     let

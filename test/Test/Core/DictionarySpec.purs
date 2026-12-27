@@ -2,7 +2,6 @@ module Test.Core.DictionarySpec (spec) where
 
 import Prelude
 
-import Core.Config (Tiles)
 import Core.Dictionary (DictionaryError(..), contains, hasPrefix, normalize, parse, words)
 import Data.Array as Array
 import Data.Either (Either(..))
@@ -11,8 +10,8 @@ import Data.String (Pattern(..), joinWith, stripPrefix)
 import Data.Tuple (Tuple(..))
 import Effect.Class (liftEffect)
 import Foreign.Object as Object
-import Test.Fixture (failLeft, shipped)
-import Test.QuickCheck (quickCheck, (<?>))
+import Test.Fixture (failLeft, shipped, tilesOf)
+import Test.QuickCheck ((<?>), quickCheck)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
 
@@ -54,6 +53,3 @@ spec = describe "Core.Dictionary" do
   it "正しい一覧をそのまま読む" do
     dictionary <- failLeft (parse (tilesOf [ "あ", "い" ]) "あい\nいあ")
     words dictionary `shouldEqual` [ "あい", "いあ" ]
-
-tilesOf :: Array String -> Tiles
-tilesOf letters = { tiles: map { letter: _, weight: 1 } letters, enlarge: Object.empty, keyboard: [] }

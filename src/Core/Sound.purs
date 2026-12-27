@@ -141,8 +141,8 @@ instrument id at json = do
   needed = Object.fromHomogeneous
     { string: [ "decay", "brightness", "pluck", "drive", "release" ]
     , wind: [ "attack", "release", "breath", "overtone", "thirdOvertone", "vibrato", "vibratoHz", "vibratoDelay", "vibratoRise", "scoop", "scoopTime", "puff", "puffTime" ]
-    , drum: [ "decay", "bend", "bendTime", "click", "clickTime" ]
-    , struck: [ "decay", "partials", "stretch", "click", "clickTime" ]
+    , drum: [ "decay", "bend", "bendTime", "click", "clickTime", "release" ]
+    , struck: [ "decay", "partials", "stretch", "click", "clickTime", "release" ]
     }
 
 -- | 1つの曲か効果音を読み、すべてのパートの音を時刻の順に混ぜる。

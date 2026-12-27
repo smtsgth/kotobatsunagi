@@ -8,9 +8,11 @@ module UI.Text
   , counted
   , entryText
   , figure
+  , foundText
   , fill
   , hintsText
   , minWordLengthText
+  , openingText
   , refillText
   , rejectionText
   , shapeText
@@ -20,9 +22,9 @@ module UI.Text
 
 import Prelude
 
-import Core.Config (Amount(..), BoardSize, Control(..), Rules, Settings, Text, blank, letters, minWordLength)
+import Core.Config (Amount(..), BoardSize, Control(..), Rules, Settings, Text, blank, freeLetters, letters, minWordLength, withId)
 import Core.Records (Entry)
-import Core.State (Rejection(..), Setup)
+import Core.State (Hint, Rejection(..), Setup)
 import Core.Words (PathProblem(..))
 import Data.Array as Array
 import Data.Foldable (foldl)
@@ -59,7 +61,7 @@ boardText text { columns, rows } =
 
 -- | 盤面の形の名前。Nothing は長方形。
 shapeText :: Text -> Rules -> Maybe String -> String
-shapeText text rules shape = maybe text.shapeRectangle _.name (shape >>= \id -> Array.find (\option -> option.id == id) rules.shapes)
+shapeText text rules shape = maybe text.shapeRectangle _.name (shape >>= (withId <@> rules.shapes))
 
 minWordLengthText :: Text -> Int -> String
 minWordLengthText text count = counted text.minWordLengthCount count
@@ -115,6 +117,20 @@ summary text rules settings = joinWith " / "
   , text.hints <> " " <> hintsText text settings.hints
   , text.minWordLength <> " " <> minWordLengthText text (minWordLength rules settings)
   ]
+
+-- | 始めたときに出す、操作のひとこと。
+openingText :: Text -> Settings -> String
+openingText text settings = case settings.control of
+  Trace -> text.hintTrace
+  Swap -> text.hintSwap
+  Place -> if freeLetters settings then text.hintWrite else text.hintPlace
+
+-- | ヒントを出したときのひとこと。
+foundText :: Text -> Settings -> Hint -> String
+foundText text settings { letter } = case settings.control of
+  Trace -> text.hintFound
+  Swap -> text.hintSwapFound
+  Place -> maybe text.hintPlaceFound (\one -> fill text.hintWriteFound [ Tuple "letter" one ]) letter
 
 -- | 手を受け付けなかった理由。
 rejectionText :: Text -> Setup -> Rejection -> String

@@ -9,8 +9,6 @@ import Prelude
 
 import Core.Board (gaps)
 import Core.Config (Amount(..), Control(..), controlNamed, freeLetters)
-import Core.Dictionary (parse)
-import Core.Dictionary as Dictionary
 import Core.Game (Game, Move)
 import Core.Game as Game
 import Core.Mode.Swap as Swap
@@ -19,7 +17,7 @@ import Core.State (isNew, lengths)
 import Core.Words (paths)
 import Data.Array ((!!))
 import Data.Array as Array
-import Data.Either (Either(..), either)
+import Data.Either (Either(..))
 import Data.Foldable (maximum, minimum, sum)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
@@ -29,7 +27,7 @@ import Effect (Effect)
 import Effect.Console (log)
 import Effect.Exception (throw)
 import Node.Process (argv)
-import Tools.Files (readConfig, readPublic)
+import Tools.Files (readConfig, readDictionary)
 
 -- | 1回のプレイの結果。ended は、手がなくなって終わったか。
 type Result = { moves :: Int, words :: Int, score :: Int, ended :: Boolean }
@@ -55,8 +53,7 @@ main = do
     size = args !! 4 >>= Int.fromString
     refill = args !! 5 >>= Int.fromString
   config <- readConfig
-  source <- readPublic config.dictionary.wordList
-  dictionary <- either (throw <<< Dictionary.describeError) pure (parse config.tiles source)
+  dictionary <- readDictionary config
   let
     setup =
       { rules: config.rules

@@ -9,7 +9,6 @@ module Core.Words
   , Path
   , PathProblem(..)
   , Range
-  , adjacent
   , everywhere
   , longest
   , makeable
@@ -20,13 +19,12 @@ module Core.Words
 
 import Prelude
 
-import Core.Board (Board, Pos, Tile, placed, tileAt)
+import Core.Board (Board, Pos, Tile, adjacent, placed, tileAt)
 import Core.Dictionary (Dictionary, hasPrefix)
 import Data.Array as Array
 import Data.Either (Either(..), note)
 import Data.Foldable (and, foldl)
 import Data.Maybe (Maybe(..))
-import Data.Ord (abs)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String (joinWith)
@@ -58,10 +56,6 @@ instance Show PathProblem where
     NotAdjacent -> "NotAdjacent"
     TooShort -> "TooShort"
     TooLong -> "TooLong"
-
--- | 縦、横、斜めの8方向で隣り合うか。同じマスは隣とみなさない。
-adjacent :: Pos -> Pos -> Boolean
-adjacent a b = a /= b && abs (a.column - b.column) <= 1 && abs (a.row - b.row) <= 1
 
 -- | 有効な経路なら、通った駒を順に返す。
 -- | 理由が2つ以上あるときは、上に書いたものを優先する。長さは、つなぎ方が正しいときだけ問題にする。

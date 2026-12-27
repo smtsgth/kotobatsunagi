@@ -7,12 +7,14 @@ module Core.Board
   , Placed
   , Supply
   , Tile
+  , adjacent
   , cells
   , draw
   , drawMany
   , empty
   , exists
   , gaps
+  , neighbours
   , placed
   , put
   , refill
@@ -31,6 +33,7 @@ import Data.Array ((!!))
 import Data.Array as Array
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing)
+import Data.Ord (abs)
 import Data.Tuple (Tuple(..))
 
 -- | 文字の駒。id は1回のプレイの中で重ならず、画面が同じ駒の動きを追うのに使う。
@@ -44,6 +47,14 @@ type Board = { size :: BoardSize, missing :: Array Pos, columns :: Array (Array 
 
 -- | これから出てくる駒の元。remaining は残りの数、nextId は次の駒の番号、gen は文字を決める乱数。
 type Supply = { remaining :: Amount, nextId :: Int, gen :: Gen }
+
+-- | 上下左右で隣り合うか。斜めは含まない。
+neighbours :: Pos -> Pos -> Boolean
+neighbours a b = abs (a.column - b.column) + abs (a.row - b.row) == 1
+
+-- | 縦、横、斜めの8方向で隣り合うか。同じマスは隣とみなさない。
+adjacent :: Pos -> Pos -> Boolean
+adjacent a b = a /= b && abs (a.column - b.column) <= 1 && abs (a.row - b.row) <= 1
 
 -- | 駒が1つもない盤面。
 empty :: BoardShape -> Board

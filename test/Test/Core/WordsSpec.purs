@@ -14,9 +14,8 @@ import Data.Maybe (Maybe(..))
 import Data.Set as Set
 import Data.String (joinWith)
 import Effect.Class (liftEffect)
-import Foreign.Object as Object
-import Test.Fixture (boardOf, failLeft)
-import Test.QuickCheck (quickCheck', (<?>))
+import Test.Fixture (at, boardOf, failLeft, tilesOf)
+import Test.QuickCheck ((<?>), quickCheck')
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
 
@@ -42,7 +41,6 @@ validating = describe "Core.Words の経路の検査" do
     check [] `shouldEqual` Left TooShort
     check [ at 0 0, at 0 1, at 1 1, at 2 1, at 2 0 ] `shouldEqual` Left TooLong
   where
-  at column row = { column, row }
   check path = map (map _.letter) (validate { min: 2, max: 4 } (boardOf [ "さ.ら", "いねこ", "ぬやま" ]) path)
 
 searching :: Spec Unit
@@ -61,11 +59,7 @@ searching = describe "Core.Words の探索" do
       (makeable range dictionary accept board == expected && viaPaths == expected) <?> show { seed, expected }
   where
   range = { min: 2, max: 4 }
-  tiles =
-    { tiles: [ { letter: "あ", weight: 1 }, { letter: "い", weight: 1 }, { letter: "う", weight: 1 } ]
-    , enlarge: Object.empty
-    , keyboard: []
-    }
+  tiles = tilesOf [ "あ", "い", "う" ]
 
 -- | 3×2 の盤面で、同じマスを使わない2〜4マスのすべての順。
 everyPath :: Array Path

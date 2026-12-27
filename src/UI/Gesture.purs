@@ -22,10 +22,9 @@ module UI.Gesture
 
 import Prelude
 
-import Core.Board (Pos)
+import Core.Board (Pos, adjacent, neighbours)
 import Core.Config (BoardSize)
-import Core.Mode.Swap (neighbours)
-import Core.Words (Path, adjacent)
+import Core.Words (Path)
 import Data.Array as Array
 import Data.Int as Int
 import Data.Maybe (Maybe(..))
