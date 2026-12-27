@@ -51,11 +51,13 @@
     }
   ],
   "modes": {
+    "trace": { "hintLetters": 2 },
     "swap": { "minWordLength": 3 },
     "place": { "minWordLength": 3, "handSize": 5, "filledRatio": 0.5, "lettersPerGap": 1 }
   },
   "maxWordLength": 8,
   "score": { "exponent": 2, "coefficient": 10 },
   "allowRepeatedWords": false,
-  "recordCount": 5
+  "recordCount": 5,
+  "dealAttempts": 2000
 }

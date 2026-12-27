@@ -1,4 +1,5 @@
--- | 設定ファイルと単語の一覧を読み込む。
+-- | 始めに1度だけ、設定ファイル、単語の一覧、絵柄を読み込む。
+-- | 誤りの文は、text.json を読めないときにも出すので、ここに直接書いてある。
 module App.Load
   ( Background
   , Design
@@ -12,7 +13,7 @@ import Affjax.ResponseFormat as ResponseFormat
 import Affjax.StatusCode (StatusCode(..))
 import Affjax.Web as Affjax
 import Control.Monad.Except (ExceptT(..), runExceptT, withExceptT)
-import Core.Config (Config, configPaths, parseConfig)
+import Core.Config (Config, parseConfig, readSources)
 import Core.Config as Config
 import Core.Dictionary (Dictionary)
 import Core.Dictionary as Dictionary
@@ -27,6 +28,7 @@ import Data.Traversable (traverse)
 import Effect.Aff (Aff)
 import JSURI (encodeURIComponent)
 
+-- | 遊ぶのに必要な、すべてのデータ。easy はヒントで先に選ぶやさしい語。
 type Loaded = { config :: Config, dictionary :: Dictionary, easy :: Set String, backgrounds :: Array Background, designs :: Array Design }
 
 -- | css は、背景をそのまま塗るための指定。
@@ -38,15 +40,8 @@ type Design = { id :: String, name :: String, face :: String }
 -- | 失敗したら、画面に出す文を返す。足りない値を黙って補うことはしない。
 load :: Aff (Either (Array String) Loaded)
 load = runExceptT do
-  rules <- fetch configPaths.rules
-  tiles <- fetch configPaths.tiles
-  ui <- fetch configPaths.ui
-  text <- fetch configPaths.text
-  info <- fetch configPaths.dictionary
-  backgrounds <- fetch configPaths.backgrounds
-  designs <- fetch configPaths.designs
-  sound <- fetch configPaths.sound
-  config <- except (lmap (map Config.describeError) (parseConfig { rules, tiles, ui, text, dictionary: info, backgrounds, designs, sound }))
+  sources <- readSources fetch
+  config <- except (lmap (map Config.describeError) (parseConfig sources))
   let path = config.dictionary.wordList
   source <- fetch path
   dictionary <- except (lmap (\e -> [ path <> " の " <> Dictionary.describeError e ]) (Dictionary.parse config.tiles source))
@@ -55,6 +50,7 @@ load = runExceptT do
   designed <- traverse draw config.designs
   pure { config, dictionary, easy, backgrounds: painted, designs: designed }
   where
+  -- CSS の変数にして渡し、style.css で使う
   paint { id, name, color, panel, image } = do
     picture <- maybe (pure "none") embed image
     pure { id, name, css: "--background:" <> color <> ";--panel:" <> panel <> ";--picture:" <> picture }
@@ -71,6 +67,7 @@ load = runExceptT do
   except :: forall a. Either (Array String) a -> ExceptT (Array String) Aff a
   except = ExceptT <<< pure
 
+-- | public/ から見た場所のファイルを読む。
 fetch :: String -> ExceptT (Array String) Aff String
 fetch path = withExceptT Array.singleton $ ExceptT $ Affjax.get ResponseFormat.string path <#> case _ of
   Left _ -> Left (path <> " を読み込めません")

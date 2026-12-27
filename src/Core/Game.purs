@@ -1,4 +1,7 @@
--- | 操作の種類に応じて、始め方、1手、終わり方を選ぶ。画面や時計のことは知らない。
+-- | ゲームの入口。操作の種類に応じて、始め方、1手、終わり方、ヒントを選ぶ。
+-- |
+-- | 画面や時計のことは知らない純粋な関数だけなので、UI.Play、Tools.Simulate、テストが同じものを使う。
+-- | 1手は、状態を直接変える代わりに「起きたことの一覧」(Event)を返す。画面は、それを順に見せる。
 module Core.Game
   ( Game
   , Hint
@@ -20,9 +23,9 @@ import Core.Config as Config
 import Core.Mode.Place as Place
 import Core.Mode.Swap as Swap
 import Core.Mode.Trace as Trace
-import Core.Path (Path)
 import Core.Random (fromSeed)
 import Core.State (Event(..), Rejection, Setup, State)
+import Core.Words (Path)
 import Data.Array as Array
 import Data.Either (Either)
 import Data.Foldable (foldl)
@@ -30,10 +33,14 @@ import Data.Maybe (Maybe(..))
 import Data.Set as Set
 import Data.Tuple (Tuple(..))
 
+-- | 変わらない決まりと、変わる状態の組。
 type Game = { setup :: Setup, state :: State }
 
+-- | 遊ぶ人の1手。
 data Move
+  -- | つないだマス
   = Trace Path
+  -- | 入れ替える2つのマス
   | Swap Pos Pos
   -- | 手持ちの駒の番号と、置くマス
   | Place Int Pos
@@ -42,6 +49,7 @@ data Move
 
 derive instance Eq Move
 
+-- | 種から始める。同じ設定と種なら、必ず同じ盤面と補充になる。
 start :: Setup -> Int -> Game
 start setup seed = { setup, state: begin setup.settings.control setup supply }
   where
@@ -53,6 +61,7 @@ start setup seed = { setup, state: begin setup.settings.control setup supply }
     Config.Swap -> Swap.start
     Config.Place -> Place.start
 
+-- | 1手を試す。受け付けられなければ理由を返し、状態は変えない。
 play :: Move -> Game -> Either Rejection (Array Event)
 play move { setup, state } = case move of
   Trace path -> Trace.play setup state path
@@ -100,5 +109,6 @@ hint game@{ setup, state } = case state.hintsLeft of
 tick :: Int -> Game -> Game
 tick elapsedMs game = game { state { timeLeftMs = map (\left -> max 0 (left - elapsedMs)) game.state.timeLeftMs } }
 
+-- | 制限時間を使い切ったか。
 timeUp :: Game -> Boolean
 timeUp game = game.state.timeLeftMs == Just 0

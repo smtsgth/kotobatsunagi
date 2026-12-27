@@ -1,19 +1,22 @@
 -- | 自動で何度も遊び、必ず終わるか、何手かかるか、何点になるかを測る。
--- | 使い方: npm run simulate -- <trace|swap|place> <回数> [最初の種]
+-- | 規則や確率を変えたときに、終わらなくなっていないか、点が偏っていないかを確かめるのに使う。
+-- |
+-- | 使い方: npm run simulate -- <trace|swap|place> <回数> [最初の種] [形] [大きさ] [補充の数]
+-- | 形は rules.json の shapes の id か rectangle、大きさは choices.board の番号(0から)
 module Tools.Simulate (main) where
 
 import Prelude
 
 import Core.Board (gaps)
-import Core.Config (Amount(..), Control(..), configPaths, describeError, freeLetters, parseConfig)
+import Core.Config (Amount(..), Control(..), controlNamed, describeError, freeLetters, parseConfig, readSources)
 import Core.Dictionary (parse)
 import Core.Dictionary as Dictionary
 import Core.Game (Game, Move)
 import Core.Game as Game
 import Core.Mode.Swap as Swap
 import Core.Random (Gen, below, fromSeed)
-import Core.Search (paths)
 import Core.State (isNew, lengths)
+import Core.Words (paths)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..), either)
@@ -30,32 +33,24 @@ import Node.Encoding (Encoding(..))
 import Node.FS.Sync (readTextFile)
 import Node.Process (argv)
 
+-- | 1回のプレイの結果。ended は、手がなくなって終わったか。
 type Result = { moves :: Int, words :: Int, score :: Int, ended :: Boolean }
 
 main :: Effect Unit
 main = do
   args <- Array.drop 2 <$> argv
-  control <- case args !! 0 of
-    Just "trace" -> pure Trace
-    Just "swap" -> pure Swap
-    Just "place" -> pure Place
-    _ -> throw "操作(trace、swap、place)を書いてください"
+  control <- case args !! 0 >>= controlNamed of
+    Just control -> pure control
+    Nothing -> throw "操作(trace、swap、place)を書いてください"
   let
     count = fromMaybe 100 (args !! 1 >>= Int.fromString)
     first = fromMaybe 1 (args !! 2 >>= Int.fromString)
     shape = args !! 3
     size = args !! 4 >>= Int.fromString
     refill = args !! 5 >>= Int.fromString
-  rules <- read configPaths.rules
-  tiles <- read configPaths.tiles
-  ui <- read configPaths.ui
-  text <- read configPaths.text
-  info <- read configPaths.dictionary
-  backgrounds <- read configPaths.backgrounds
-  designs <- read configPaths.designs
-  sound <- read configPaths.sound
+  sources <- readSources read
   config <- either (throw <<< joinWith "\n" <<< map describeError) pure
-    (parseConfig { rules, tiles, ui, text, dictionary: info, backgrounds, designs, sound })
+    (parseConfig sources)
   source <- read config.dictionary.wordList
   dictionary <- either (throw <<< Dictionary.describeError) pure (parse config.tiles source)
   let

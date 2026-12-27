@@ -1,4 +1,9 @@
--- | 置く操作。手持ちの駒を空きマスに置き、一直線に並んだ単語を消す。
+-- | 置く操作。空きマスに駒を置き、一直線に並んだ単語を消す。駒は落ちない。
+-- |
+-- | 遊び方は2通りある。どちらかは Core.Config の freeLetters で決まる。
+-- |
+-- | - 補充あり: 配られた手持ちから1つ選んで置き(play)、補充から手持ちに1つ足す。
+-- | - 補充なし: 手持ちはなく、好きな文字を選んで決まった数だけ置く(write)。
 module Core.Mode.Place
   ( hint
   , hintLetter
@@ -12,16 +17,15 @@ import Prelude
 
 import Core.Board (Board, Pos, Supply, draw, drawMany, empty, exists, gaps, put, remove, tileAt)
 import Core.Config (Amount(..), boardShape, freeLetters)
-import Core.Line (everywhere, longest, through)
 import Core.Random (Gen, below)
-import Core.State (Event(..), Rejection(..), Setup, State, award, fresh, isNew, judge, lengths)
+import Core.State (Event(..), Rejection(..), Setup, State, award, fresh, isEasy, isNew, judge, lengths)
+import Core.Words (everywhere, longest, through)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..), hush, note)
 import Data.Foldable (foldl)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
-import Data.Set as Set
 import Data.Tuple (Tuple(..))
 
 -- | 一部のマスにだけ、単語が並ばないように駒を置く。最初の手持ちも補充の数に含めない。
@@ -32,9 +36,11 @@ start setup supply =
   if freeLetters setup.settings then begun { supply = begun.supply { remaining = Limited limit } }
   else begun { hand = hand, supply = rest { remaining = supply.remaining } }
   where
+  -- 駒を1つも置いていない盤面と、最初に置く駒の数
   blank = empty (boardShape setup.rules setup.settings)
   filled = Int.floor (Int.toNumber (Array.length (gaps blank)) * setup.rules.modes.place.filledRatio)
 
+  -- 置き場所と文字を選び直しながら、単語が並ばない盤面を探す
   attempt :: Int -> Supply -> State
   attempt tries source =
     let
@@ -48,11 +54,12 @@ start setup supply =
   isWord :: forall r. Board -> { word :: String | r } -> Boolean
   isWord board line = isNew setup (fresh setup board supply) line.word
 
+  -- 好きな文字を置ける数。最初の空きマスの数から決める
   limit = Int.floor (Int.toNumber (Array.length (gaps begun.board)) * setup.rules.modes.place.lettersPerGap)
-  begun = attempt 2000 (supply { remaining = Unlimited })
+  begun = attempt setup.rules.dealAttempts (supply { remaining = Unlimited })
   Tuple hand rest = drawMany setup.rules.modes.place.handSize setup.tiles.tiles begun.supply
 
--- | 重ならないように、いくつか選ぶ。
+-- | 重ならないように、count 個を無作為に選ぶ。
 choose :: forall a. Int -> Array a -> Gen -> Tuple (Array a) Gen
 choose count items gen
   | count <= 0 || Array.null items = Tuple [] gen
@@ -63,7 +70,8 @@ choose count items gen
       in
         Tuple (maybe others (Array.cons <@> others) (items !! index)) last
 
--- | id は手持ちの駒の番号。
+-- | 手持ちの駒を置く。id は手持ちの駒の番号。
+-- | 横と縦の両方に単語が並んでも、消えるのは最も長い1語だけ。
 play :: Setup -> State -> Int -> Pos -> Either Rejection (Array Event)
 play setup state id pos = do
   tile <- note CannotPlace (Array.find (\t -> t.id == id) state.hand)
@@ -96,8 +104,10 @@ write setup state letter pos = do
       Unlimited -> Unlimited
     moved = state { board = board, supply = state.supply { nextId = state.supply.nextId + 1, remaining = remaining } }
     lines = through (lengths setup) board pos
+    -- 置いたマスを通る並びを、横(すべて同じ段)と縦に分ける
     { yes: across, no: down } = Array.partition (Array.all (\cell -> cell.row == pos.row) <<< _.path) lines
     found = foldl make { state: moved, made: [], ids: [] } [ across, down ]
+    -- 横で作った単語は、続けて調べる縦では使用済みになる
     make current candidates = fromMaybe current do
       line <- longest (Array.filter (isNew setup current.state <<< _.word) candidates)
       made <- hush (judge setup current.state line.word)
@@ -111,7 +121,7 @@ write setup state letter pos = do
     if Array.null made then [ Moved moved ]
     else [ Moved moved, Cleared { made, ids }, Settled found.state { board = remove ids board } ]
 
--- | 置ける駒の数。
+-- | あと何個置けるか。0 になったら終わり。
 movesLeft :: Setup -> State -> Int
 movesLeft setup state = min limit (Array.length (gaps state.board))
   where
@@ -121,9 +131,8 @@ movesLeft setup state = min limit (Array.length (gaps state.board))
 
 -- | 単語ができる、手持ちの駒の番号と置き場所。やさしい語ができるものを先に選ぶ。
 hint :: Setup -> State -> Maybe (Tuple Int Pos)
-hint setup state = Array.head (making easy <> making (isNew setup state))
+hint setup state = Array.head (making (isEasy setup state) <> making (isNew setup state))
   where
-  easy word = Set.member word setup.easy && isNew setup state word
   making accept = do
     tile <- state.hand
     pos <- gaps state.board
@@ -132,11 +141,11 @@ hint setup state = Array.head (making easy <> making (isNew setup state))
 
 -- | 単語ができる、文字と置き場所。やさしい語ができるものを先に選ぶ。
 hintLetter :: Setup -> State -> Maybe (Tuple String Pos)
-hintLetter setup state = case Array.head (making easy) of
+hintLetter setup state = case Array.head (making (isEasy setup state)) of
   Nothing -> Array.head (making (isNew setup state))
   found -> found
   where
-  easy word = Set.member word setup.easy && isNew setup state word
+  -- すべての空きマスにすべての文字を試すので時間がかかる。やさしい語があれば、2度目は調べない
   making accept = do
     pos <- gaps state.board
     { letter } <- setup.tiles.tiles

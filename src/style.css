@@ -1,31 +1,7 @@
-/* npm run font で作る。画面に出る文字だけが入っている */
-@font-face { font-family: "Zen Maru Gothic"; font-weight: 400; font-display: swap; src: url("./fonts/maru-500.woff2") format("woff2"); }
-@font-face { font-family: "Zen Maru Gothic"; font-weight: 700; font-display: swap; src: url("./fonts/maru-700.woff2") format("woff2"); }
-:root {
-  /* 背景の色と絵柄は config/backgrounds.json で上書きする */
-  color-scheme: dark;
-  --background: #7d1a22;
-  --panel: #591017;
-  --picture: none;
-  --ink: #fff3dc;
-  --wood: #c98d3d;
-  --wood-line: #8a5a1d;
-  --gold: #dcae4a;
-  --lacquer: #1d1210;
-  /* 駒の柄は config/designs.json で上書きする */
-  --tile-face: var(--tile);
-  --tile: #f4d99c;
-  --tile-edge: #b98238;
-  --tile-ink: #24150c;
-  --selected: #174a7c;
-  --selected-edge: #ffffff;
-  --hint: #7df9ff;
-  --page-margin: 16px;
-  --chrome-height: 312px;
-  /* letter-font は駒の文字、text-font はそれ以外の文字 */
-  --letter-font: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
-  --text-font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
-}
+/* 画面の部品の並べ方と動き。色と書体は theme.css、駒の柄と背景は config/ の JSON、飾りの絵は decor/ にある。
+   --columns、--column、--fall のように、ここで決めていない変数は UI/Play.purs と UI/App.purs が渡す。 */
+
+/* ---------------------------------------------------------------- 全体 */
 * { box-sizing: border-box; }
 #backdrop { position: fixed; inset: 0; z-index: -1; background: var(--picture) var(--background); }
 body {
@@ -34,6 +10,8 @@ body {
   color: var(--ink);
   font: 16px/1.5 var(--text-font);
 }
+/* ---------------------------------------------------------- プレイ画面 */
+/* 駒の大きさは、横幅と高さの両方に盤面が収まる値を、最小と最大の間で選ぶ */
 .play {
   --tile-size: clamp(
     var(--min-tile),
@@ -47,10 +25,10 @@ body {
   align-items: center;
   gap: 12px;
 }
-.play.place { --chrome-height: 248px; }
+.play.place { --chrome-height: var(--chrome-height-place); }
 .play > header {
   width: 100%;
-  max-width: 440px;
+  max-width: var(--content-width);
   display: flex;
   justify-content: space-between;
   align-items: end;
@@ -84,7 +62,7 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #score { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.2; }
 #word {
   width: 100%;
-  max-width: 440px;
+  max-width: var(--content-width);
   height: 52px;
   display: grid;
   place-items: center;
@@ -94,7 +72,10 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   font: 700 30px/1 var(--text-font);
 }
 #message { margin: 0; min-height: 24px; text-align: center; }
+/* ---------------------------------------------------------------- 盤面 */
 #board {
+  position: relative;
+  isolation: isolate;
   width: calc(var(--tile-size) * var(--columns));
   height: calc(var(--tile-size) * var(--rows));
   cursor: pointer;
@@ -103,6 +84,8 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   -webkit-user-select: none;
 }
 #tiles { position: relative; width: 100%; height: 100%; overflow: hidden; }
+/* ------------------------------------------------------------------ 駒 */
+/* 左下のマスに置いてから、列と段の分だけずらす。段は下から数える */
 .tile {
   position: absolute;
   left: 0;
@@ -152,11 +135,12 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   border-radius: 5px;
   font: calc(var(--tile-size) * 0.48) / 1 var(--letter-font);
 }
-.tile.selected > span, .hand-tile.selected > span { background: var(--selected); color: #fff; border: 4px solid var(--selected-edge); }
+.tile.selected > span, .hand-tile.selected > span { background: var(--selected); color: var(--selected-ink); border: 4px solid var(--selected-edge); }
 /* 取り混ぜでは、駒ごとに違う柄にする */
 .mixed .tile, .mixed .hand-tile { --tile-face: var(--own-face); }
 .tile.vanishing > span { animation: vanish var(--vanish) forwards; }
 #board.shaking .tile.selected > span { animation: shake var(--shake); }
+/* -------------------------------------------------------------- ボタン */
 button {
   min-height: 48px;
   padding: 0 12px;
@@ -168,12 +152,11 @@ button {
 }
 button:not(.key) { border-image: url("./decor/button.svg") 12 fill / 12px; }
 button.spent { opacity: 0.5; cursor: default; }
-button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #failure { max-width: 640px; margin: 0 auto; padding: 32px var(--page-margin); overflow-wrap: anywhere; }
 #app .place .tile { animation: none; }
 #best { margin: 0; min-height: 21px; font-size: 14px; }
 #time { font-size: 20px; font-weight: 700; line-height: 1.2; }
-#board { position: relative; isolation: isolate; }
 #line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #line polyline { fill: none; stroke: var(--selected-edge); stroke-width: 0.07; stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
 .tile.hinted > span, .hand-tile.hinted > span { box-shadow: 0 0 0 4px var(--hint), 0 0 12px 4px var(--hint); }
@@ -189,6 +172,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   pointer-events: none;
 }
 #left { margin: 0; min-height: 24px; }
+/* ------------------------------------------------ 置く操作の手持ちと一覧 */
 #hand {
   width: calc(var(--tile-size) * var(--hand));
   height: calc(var(--tile-size));
@@ -220,12 +204,13 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #keys > div { display: flex; justify-content: center; gap: 3px; }
 #keys > div > * { flex: 0 1 44px; min-height: 40px; }
 .key { padding: 0; border: 0; border-radius: 6px; background: var(--tile); color: var(--tile-ink); font: 20px/1 var(--letter-font); }
-.key.chosen { background: var(--selected); color: #fff; outline: 3px solid var(--selected-edge); outline-offset: -3px; }
+.key.chosen { background: var(--selected); color: var(--selected-ink); outline: 3px solid var(--selected-edge); outline-offset: -3px; }
 #keys footer { padding-top: 4px; }
 .tile.draft { animation: none; }
 .tile.draft > span { outline: 3px dashed var(--selected); outline-offset: -2px; }
+/* ------------------------------------------------------------ タイトル */
 main {
-  max-width: 440px;
+  max-width: var(--content-width);
   min-height: 100dvh;
   margin: 0 auto;
   padding: var(--page-margin);
@@ -238,6 +223,7 @@ main {
 }
 #summary { margin: 0; }
 footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+/* ---------------------------------------------------------- 重ねる画面 */
 .cover {
   position: fixed;
   inset: 0;
@@ -245,7 +231,7 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
   display: grid;
   place-items: center;
   padding: var(--page-margin);
-  background: rgb(0 0 0 / 0.55);
+  background: var(--shade);
 }
 /* 盤面を見て考えられないようにする */
 .cover.opaque { background: var(--picture) var(--background); }
@@ -268,7 +254,7 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
   border-radius: 4px;
   font: 18px/1 var(--letter-font);
 }
-.figure i.marked { background: var(--selected); color: #fff; border: 2px solid var(--selected-edge); }
+.figure i.marked { background: var(--selected); color: var(--selected-ink); border: 2px solid var(--selected-edge); }
 .figure i.gap { background: none; border: 2px dashed var(--tile-edge); }
 .panel {
   width: 100%;
@@ -289,6 +275,7 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 #result { font-size: 40px; font-weight: 700; line-height: 1.1; }
 .panel ul { margin: 8px 0 0; padding: 0; max-height: 30dvh; overflow: auto; list-style: none; }
 .panel li { display: flex; justify-content: space-between; padding: 4px 8px; }
+/* 選択肢。入力欄は透明にして重ね、見た目は隣の span に付ける */
 fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 8px; text-align: left; }
 legend { padding: 0 0 4px; font-weight: 700; }
 fieldset label { position: relative; }
@@ -311,23 +298,25 @@ fieldset .swatch {
   overflow: hidden;
 }
 .swatch b { width: 100%; padding: 2px 0; background: var(--panel); color: var(--ink); font: 13px/1.4 var(--text-font); text-align: center; }
-fieldset input:checked + .swatch { background: var(--picture) var(--background); border: 4px solid #fff; }
+fieldset input:checked + .swatch { background: var(--picture) var(--background); border: 4px solid var(--focus); }
 #background, #design { justify-content: center; }
 fieldset .face { width: 64px; height: 64px; padding: 0; justify-content: center; background: var(--tile-face); color: var(--tile-ink); border-color: var(--tile-edge); font: 30px/1 var(--letter-font); }
-fieldset input:checked + .face { background: var(--tile-face); color: var(--tile-ink); border: 4px solid #fff; font-weight: 400; }
+fieldset input:checked + .face { background: var(--tile-face); color: var(--tile-ink); border: 4px solid var(--focus); font-weight: 400; }
 fieldset .face:not(.various)::before { content: "あ" / ""; }
 fieldset .face.various { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; align-items: stretch; }
 .various i { background: var(--tile-face); }
 #design label { display: grid; justify-items: center; font-size: 13px; }
 .level { display: grid; grid-template-columns: 1fr auto; text-align: left; font-weight: 700; }
 .level input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--gold); cursor: pointer; }
-.level input:focus-visible { outline: 3px solid #fff; }
+.level input:focus-visible { outline: 3px solid var(--focus); }
 fieldset input:disabled { cursor: not-allowed; }
 fieldset input:disabled + span { border-style: dashed; opacity: 0.55; }
-fieldset input:focus-visible + span { outline: 3px solid #fff; outline-offset: 2px; }
+fieldset input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* ---------------------------------------------------------------- 動き */
 @keyframes enter { from { translate: 0 calc(var(--rows) * -100%); } }
 @keyframes vanish { to { transform: scale(0.2); opacity: 0; } }
 @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+/* 動きを減らす設定の端末では、落下や消える動きを出さない */
 @media (prefers-reduced-motion: reduce) {
   .tile { transition: none; animation: none; }
   .tile.vanishing > span, #board.shaking .tile.selected > span { animation: none; }

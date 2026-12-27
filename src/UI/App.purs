@@ -1,4 +1,8 @@
--- | タイトルとルールの設定。プレイ画面との行き来、重ねる画面、保存も受け持つ。
+-- | タイトルと、その上に重ねる画面(ルールの設定、遊び方、設定、確認)。
+-- |
+-- | プレイ画面(UI.Play)との行き来、端末への保存、曲と音量、背景と駒の柄も受け持つ。
+-- | 保存する値は Prefs(設定)、Records(記録)、Saved(途中のプレイ)の3つで、型は App.Storage と
+-- | Core.Records にある。
 module UI.App (component) where
 
 import Prelude
@@ -27,11 +31,12 @@ import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import Type.Proxy (Proxy(..))
-import UI.Panel (choice, dialog, howTo, level)
+import UI.Browser (followVisibility, playEffect, playMusic, setMusicVolume)
+import UI.Panel (attr, button, choice, classes, dialog, howTo, level)
 import UI.Play as Play
-import UI.Sound (followVisibility, playEffect, playMusic, setMusicVolume)
 import UI.Text (boardText, controlText, entryText, fill, hintsText, minWordLengthText, refillText, shapeText, summary, timeLimitText)
 
+-- | 下に出している画面。
 data Screen
   = Title
   | Playing Settings Play.Start
@@ -107,7 +112,7 @@ component = H.mkComponent
 
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
 render { loaded, prefs, settings, records, saved, screen, overlay } =
-  HH.div [ HP.id "app", HE.onClick (const FirstTouch), HP.style (joinWith ";" ([ maybe "" _.css background, "--tile-face:var(--design-" <> show design <> ")" ] <> faces)), HP.classes (if mixed then [ H.ClassName "mixed" ] else []) ] [ HH.div [ HP.id "backdrop" ] [], base, maybeOverlay ]
+  HH.div [ HP.id "app", HE.onClick (const FirstTouch), HP.style (joinWith ";" ([ maybe "" _.css background, "--tile-face:var(--design-" <> show design <> ")" ] <> faces)), classes (if mixed then [ "mixed" ] else []) ] [ HH.div [ HP.id "backdrop" ] [], base, maybeOverlay ]
   where
   { rules, text } = loaded.config
   { choices } = rules
@@ -116,6 +121,7 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
     Just chosen -> Just chosen
     Nothing -> Array.head loaded.backgrounds
 
+  -- 保存した柄がなくなっていれば、先頭の柄に戻す
   mixed = prefs.design == Just designMixed
   design = fromMaybe 0 (Array.findIndex (\option -> Just option.id == prefs.design) loaded.designs)
   faces = Array.mapWithIndex (\index { face } -> "--design-" <> show index <> ":" <> face) loaded.designs
@@ -137,8 +143,8 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
 
   title =
     HH.main_
-      [ HH.h1 [ HP.attr (HH.AttrName "aria-label") text.title ]
-          (map (\letter -> HH.span [ HP.attr (HH.AttrName "aria-hidden") "true" ] [ HH.text (singleton letter) ]) (toCharArray text.title))
+      [ HH.h1 [ attr "aria-label" text.title ]
+          (map (\letter -> HH.span [ attr "aria-hidden" "true" ] [ HH.text (singleton letter) ]) (toCharArray text.title))
       , HH.p [ HP.id "summary" ] [ HH.text (summary text rules settings) ]
       , case saved of
           Just game -> button "resume" (Resume game) text.resume
@@ -156,9 +162,6 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
               entries -> HH.ol_ (map (\entry -> HH.li_ [ HH.text (entryText text entry) ]) entries)
           ]
       ]
-
-  button :: forall slots. String -> Action -> String -> HH.HTML slots Action
-  button id action label = HH.button [ HP.id id, HE.onClick (const action) ] [ HH.text label ]
 
   maybeOverlay = case overlay of
     Nothing -> HH.text ""
@@ -213,7 +216,7 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
       , HH.fieldset [ HP.id "background" ]
           ([ HH.legend_ [ HH.text text.background ] ] <> map swatch loaded.backgrounds)
       , button "clear-records" (Open AskClear) text.clearRecords
-      , HH.p [ HP.attr (HH.AttrName "role") "status" ] [ HH.text (if cleared then text.cleared else "") ]
+      , HH.p [ attr "role" "status" ] [ HH.text (if cleared then text.cleared else "") ]
       , closing
       ]
     Just AskClear -> dialog true (question text.confirmClear ClearRecords (Open (EditPrefs false)))
@@ -227,9 +230,10 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
         , HP.checked ((_.id <$> background) == Just id)
         , HE.onChange (const (SetBackground id))
         ]
-    , HH.span [ HP.class_ (H.ClassName "swatch"), HP.style css ] [ HH.b_ [ HH.text name ] ]
+    , HH.span [ classes [ "swatch" ], HP.style css ] [ HH.b_ [ HH.text name ] ]
     ]
 
+  -- 駒の柄の選択肢。見本の「あ」は style.css で付ける
   faceOption id name index = HH.label_
     [ HH.input
         [ HP.type_ HP.InputRadio
@@ -237,9 +241,9 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
         , HP.checked (if mixed then id == designMixed else id /= designMixed && index == design)
         , HE.onChange (const (SetDesign id))
         ]
-    , if id == designMixed then HH.span [ HP.class_ (H.ClassName "face various") ]
+    , if id == designMixed then HH.span [ classes [ "face various" ] ]
         (Array.mapWithIndex (\at _ -> HH.i [ HP.style ("--tile-face:var(--design-" <> show at <> ")") ] []) (Array.take 4 loaded.designs))
-      else HH.span [ HP.class_ (H.ClassName "face"), HP.style ("--tile-face:var(--design-" <> show index <> ")") ] []
+      else HH.span [ classes [ "face" ], HP.style ("--tile-face:var(--design-" <> show index <> ")") ] []
     , HH.b_ [ HH.text name ]
     ]
 
@@ -334,6 +338,7 @@ handleAction = case _ of
     H.modify_ _ { settings = settings }
     changePrefs _ { settings = Just settings }
 
+  -- 以下は「設定」の画面。選ぶとすぐに効き、保存する
   SetSound sound -> changePrefs _ { sound = sound }
 
   -- ブラウザは、最初に触れられるまで音を出せない
@@ -388,9 +393,10 @@ handleAction = case _ of
     Play.OpenPrefs -> handleAction (Open (EditPrefs false))
     Play.ToTitle -> H.modify_ _ { screen = Title }
   where
+  -- 選んである曲を、今の音量で流し始める
   music = do
     { prefs, loaded: { config: { sound } } } <- H.get
-    H.liftEffect $ playMusic (musicVolume sound prefs) case prefs.music of
+    H.liftEffect $ playMusic sound.playback (musicVolume sound prefs) case prefs.music of
       Nothing -> sound.tunes
       Just id -> Array.filter (\tune -> tune.id == id) sound.tunes
 
@@ -402,19 +408,22 @@ handleAction = case _ of
   begin = do
     { prefs, settings } <- H.get
     if Array.elem settings.control prefs.seenHowTo then do
-      seed <- H.liftEffect (randomInt 0 2147483647)
+      seed <- H.liftEffect (randomInt 0 top)
       H.modify_ _ { screen = Playing settings (Play.New seed) }
     else H.modify_ _ { overlay = Just (HowTo true) }
 
+  -- 途中のプレイを捨てる
   forget = do
     H.liftEffect (Storage.remove Storage.game)
     H.modify_ _ { saved = Nothing }
 
+  -- 設定を変えて保存する
   changePrefs change = do
     prefs <- H.gets (change <<< _.prefs)
     H.modify_ _ { prefs = prefs }
     H.liftEffect (Storage.save Storage.prefs prefs)
 
+  -- プレイ画面からの知らせは、始めたときの設定と合わせて使う
   whilePlaying run = H.gets _.screen >>= case _ of
     Playing settings _ -> run settings
     Title -> pure unit
@@ -426,6 +435,8 @@ musicOff = "off"
 -- | 柄の id の代わりに保存する、駒ごとに違う柄にするという印。
 designMixed :: String
 designMixed = "mixed"
+
+-- 音量の段。選んでいなければ sound.json の初期値を使い、段の数が減っていれば収まるように丸める
 
 soundStep :: Sound -> Prefs -> Int
 soundStep sound prefs = clamp 0 sound.volumeSteps (fromMaybe sound.effectStep prefs.soundStep)
@@ -439,6 +450,7 @@ effectVolume sound prefs
   | prefs.sound = sound.effectVolume * Int.toNumber (soundStep sound prefs) / Int.toNumber sound.volumeSteps
   | otherwise = 0.0
 
+-- | 音楽の大きさ。
 musicVolume :: Sound -> Prefs -> Number
 musicVolume sound prefs = sound.musicVolume * Int.toNumber (musicStep sound prefs) / Int.toNumber sound.volumeSteps
 

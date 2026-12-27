@@ -3,15 +3,15 @@ module Test.Fixture
   ( boardOf
   , drawn
   , failLeft
-  , readSources
   , setupWith
   , shipped
+  , sources
   ) where
 
 import Prelude
 
 import Core.Board (Board, exists, tileAt)
-import Core.Config (Config, Sources, Tiles, configPaths, parseConfig)
+import Core.Config (Config, Sources, Tiles, parseConfig, readSources)
 import Core.Dictionary (parse)
 import Core.State (Setup)
 import Data.Array ((!!))
@@ -28,22 +28,12 @@ import Node.Encoding (Encoding(..))
 import Node.FS.Sync (readTextFile)
 
 -- | 同梱している設定ファイルの中身。
-readSources :: Aff Sources
-readSources = liftEffect ado
-  rules <- read configPaths.rules
-  tiles <- read configPaths.tiles
-  ui <- read configPaths.ui
-  text <- read configPaths.text
-  dictionary <- read configPaths.dictionary
-  backgrounds <- read configPaths.backgrounds
-  designs <- read configPaths.designs
-  sound <- read configPaths.sound
-  in { rules, tiles, ui, text, dictionary, backgrounds, designs, sound }
-  where
-  read path = readTextFile UTF8 ("public/" <> path)
+sources :: Aff Sources
+sources = readSources (\path -> liftEffect (readTextFile UTF8 ("public/" <> path)))
 
+-- | 同梱している設定。
 shipped :: Aff Config
-shipped = readSources >>= parseConfig >>> failLeft
+shipped = sources >>= parseConfig >>> failLeft
 
 failLeft :: forall m e a. MonadEffect m => Show e => Either e a -> m a
 failLeft = either (liftEffect <<< throw <<< show) pure

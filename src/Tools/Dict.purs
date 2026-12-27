@@ -1,11 +1,15 @@
 -- | SudachiDict の CSV から、判定用の単語の一覧を作る。
 -- | 使い方: npm run dict -- <small_lex.csv> <core_lex.csv>
+-- |
+-- | 普通名詞の読みをひらがなに直し、小さい文字を大きい文字に替え、長さが合い、駒の文字だけで
+-- | 書けるものを残す。CSV のどの列を見るかと、除外する語の場所は dict/source.json にある。
 module Tools.Dict (main) where
 
 import Prelude
 
-import Core.Config (Config, configPaths, describeError, parseConfig)
+import Core.Config (Config, describeError, parseConfig, readSources)
 import Core.Dictionary (normalize)
+import Data.Argonaut.Decode (decodeJson, parseJson, printJsonDecodeError)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Char (fromCharCode, toCharCode)
@@ -26,13 +30,22 @@ import Node.Encoding (Encoding(..))
 import Node.FS.Sync (readTextFile, writeTextFile)
 import Node.Process (argv)
 
+-- | dict/source.json の中身。column は CSV の列で、左端を 0 と数える。
+type Source =
+  { exclude :: String
+  , category :: { column :: Int, value :: String }
+  , kind :: { column :: Int, value :: String }
+  , readingColumn :: Int
+  }
+
 main :: Effect Unit
 main = do
   paths <- Array.drop 2 <$> argv
   when (Array.null paths) (throw "CSV の場所を書いてください")
   config <- readConfig
-  excluded <- Set.fromFoldable <<< entries <$> readTextFile UTF8 "dict/exclude.txt"
-  readings <- traverse (\path -> nounReadings <$> readTextFile UTF8 path) paths
+  source <- readSource
+  excluded <- Set.fromFoldable <<< entries <$> readTextFile UTF8 source.exclude
+  readings <- traverse (\path -> nounReadings source <$> readTextFile UTF8 path) paths
   let
     found = Set.fromFoldable (Array.mapMaybe (playable config) (join readings))
     words = Set.toUnfoldable (Set.difference found excluded) :: Array String
@@ -45,32 +58,32 @@ main = do
 
 readConfig :: Effect Config
 readConfig = do
-  rules <- read configPaths.rules
-  tiles <- read configPaths.tiles
-  ui <- read configPaths.ui
-  text <- read configPaths.text
-  dictionary <- read configPaths.dictionary
-  backgrounds <- read configPaths.backgrounds
-  designs <- read configPaths.designs
-  sound <- read configPaths.sound
-  either (throw <<< joinWith "\n" <<< map describeError) pure (parseConfig { rules, tiles, ui, text, dictionary, backgrounds, designs, sound })
+  sources <- readSources (\path -> readTextFile UTF8 ("public/" <> path))
+  either (throw <<< joinWith "\n" <<< map describeError) pure (parseConfig sources)
+
+readSource :: Effect Source
+readSource = do
+  text <- readTextFile UTF8 path
+  either (\problem -> throw (path <> ": " <> printJsonDecodeError problem)) pure (parseJson text >>= decodeJson)
   where
-  read path = readTextFile UTF8 ("public/" <> path)
+  path = "dict/source.json"
 
 -- | # で始まる行と空行を除く。
 entries :: String -> Array String
 entries = Array.filter (\line -> line /= "" && String.take 1 line /= "#") <<< split (Pattern "\n")
 
 -- | 普通名詞の行から、読み(カタカナ)を取り出す。
-nounReadings :: String -> Array String
-nounReadings = Array.nub <<< Array.mapMaybe reading <<< split (Pattern "\n")
+nounReadings :: Source -> String -> Array String
+nounReadings source = Array.nub <<< Array.mapMaybe reading <<< split (Pattern "\n")
   where
   reading line =
     let
       fields = split (Pattern ",") line
     in
-      if fields !! 5 == Just "名詞" && fields !! 6 == Just "普通名詞" then fields !! 11 else Nothing
+      if matches fields source.category && matches fields source.kind then fields !! source.readingColumn else Nothing
+  matches fields { column, value } = fields !! column == Just value
 
+-- | 文字に分ける。
 letters :: String -> Array String
 letters = map String.singleton <<< String.toCodePointArray
 
@@ -85,6 +98,7 @@ playable config reading = if fits && known then Just word else Nothing
   available = Set.fromFoldable (map _.letter config.tiles.tiles)
   known = Array.all (Set.member <@> available) (letters word)
 
+-- | カタカナをひらがなに直す。文字コードでは、カタカナはひらがなの 0x60 後ろに同じ順で並ぶ。
 hiragana :: String -> String
 hiragana = CodeUnits.fromCharArray <<< map convert <<< CodeUnits.toCharArray
   where

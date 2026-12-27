@@ -1,3 +1,4 @@
+-- | 始まり。設定を読み込み、画面を出す。index.html から呼ばれる。
 module Main (main) where
 
 import Prelude
@@ -21,6 +22,7 @@ main = HA.runHalogenAff do
     Right loaded -> void (runUI App.component loaded body)
 
 -- | 設定を読めないときは、ゲームを始めずに理由を出す。
+-- | text.json も読めていないかもしれないので、見出しはここに直接書く。
 failure :: forall query input output m. Array String -> H.Component query input output m
 failure problems = H.mkComponent
   { initialState: const unit

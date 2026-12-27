@@ -1,4 +1,12 @@
--- | 設定ファイルの型と検査。ファイルは読まず、受け取った文字列だけを調べる。
+-- | 設定ファイル(public/config/ の JSON)の型と検査。
+-- |
+-- | - 前半は、読み終えた設定の型。ゲームのほかの部分は、この型だけを見る。
+-- | - 中ほどは、JSON を調べて型に直す関数。項目が足りないとき、型が違うとき、組み合わせが
+-- |   おかしいときは、ファイル名と項目名つきの誤りを返す。足りない値を黙って補うことはしない。
+-- | - 最後は、選んだ設定から決まることを答える関数。
+-- |
+-- | ファイルの読み方はブラウザと Node.js で違うので、読む関数を受け取る(readSources)。
+-- | 項目を足すときは、型、その parse 関数、JSON、README の表の4か所を直す。
 module Core.Config
   ( Amount(..)
   , module Decode
@@ -25,6 +33,8 @@ module Core.Config
   , allowed
   , boardShape
   , configPaths
+  , controlName
+  , controlNamed
   , freeLetters
   , minWordLength
   , offers
@@ -36,6 +46,7 @@ module Core.Config
   , parseText
   , parseTiles
   , parseUi
+  , readSources
   ) where
 
 import Prelude
@@ -48,7 +59,7 @@ import Data.Argonaut.Core as Json
 import Data.Argonaut.Decode (class DecodeJson, JsonDecodeError(..), decodeJson)
 import Data.Argonaut.Encode (class EncodeJson, encodeJson)
 import Data.Array as Array
-import Data.Either (Either(..), either)
+import Data.Either (Either(..), either, note)
 import Data.Foldable (sum)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Ord (abs)
@@ -60,6 +71,9 @@ import Data.Tuple (Tuple(..))
 import Foreign.Object (Object)
 import Foreign.Object as Object
 
+-- ------------------------------------------------------------------ 設定の型
+
+-- | 補充やヒントの数。JSON では、数か "unlimited" で書く。
 data Amount = Limited Int | Unlimited
 
 derive instance Eq Amount
@@ -78,29 +92,33 @@ instance Show Amount where
   show (Limited n) = "(Limited " <> show n <> ")"
   show Unlimited = "Unlimited"
 
--- | 遊び方の操作。増やすと、対応が要る場所をコンパイラーが教える。
+-- | 遊び方の操作。増やすと、対応が要る場所をコンパイラーが教える(controlNamed の一覧だけは手で足す)。
+-- |
+-- | - Trace: 隣り合う駒をなぞる
+-- | - Swap: 隣の駒と入れ替え、並んだ単語を自動で判定する
+-- | - Place: 空きマスに駒を置く
 data Control = Trace | Swap | Place
 
 derive instance Eq Control
 
 instance EncodeJson Control where
-  encodeJson = encodeJson <<< case _ of
-    Trace -> "trace"
-    Swap -> "swap"
-    Place -> "place"
+  encodeJson = encodeJson <<< controlName
 
 instance DecodeJson Control where
-  decodeJson json = decodeJson json >>= case _ of
-    "trace" -> Right Trace
-    "swap" -> Right Swap
-    "place" -> Right Place
-    _ -> Left (UnexpectedValue json)
+  decodeJson json = decodeJson json >>= controlNamed >>> note (UnexpectedValue json)
 
 instance Show Control where
-  show = case _ of
-    Trace -> "Trace"
-    Swap -> "Swap"
-    Place -> "Place"
+  show = controlName
+
+-- | 設定ファイル、保存、CSS のクラス、コマンドの引数で使う名前。
+controlName :: Control -> String
+controlName = case _ of
+  Trace -> "trace"
+  Swap -> "swap"
+  Place -> "place"
+
+controlNamed :: String -> Maybe Control
+controlNamed name = Array.find (\control -> controlName control == name) [ Trace, Swap, Place ]
 
 type BoardSize = { columns :: Int, rows :: Int }
 
@@ -125,6 +143,7 @@ type Settings =
   , hints :: Amount
   }
 
+-- | ルールの設定の画面に並べる選択肢。
 type Choices =
   { control :: Array Control
   , timeLimitSeconds :: Array (Maybe Int)
@@ -135,14 +154,22 @@ type Choices =
   , hints :: Array Amount
   }
 
--- | 操作ごとの決まり。なぞる操作の最短は、遊ぶ人が選ぶので、ここにはない。
+-- | 操作ごとの決まり。なぞる操作の最短の長さは、遊ぶ人が選ぶので、ここにはない。
+-- |
+-- | - hintLetters: ヒントで光らせる、単語の最初の文字の数
+-- | - handSize: 手持ちの駒の数
+-- | - filledRatio: 始めに駒を置いておくマスの割合
+-- | - lettersPerGap: 好きな文字を置くときに置ける数。最初の空きマス1つ当たり
 type Modes =
-  { swap :: { minWordLength :: Int }
+  { trace :: { hintLetters :: Int }
+  , swap :: { minWordLength :: Int }
   , place :: { minWordLength :: Int, handSize :: Int, filledRatio :: Number, lettersPerGap :: Number }
   }
 
+-- | 得点は、文字数の exponent 乗に coefficient を掛けたもの。
 type Score = { exponent :: Int, coefficient :: Int }
 
+-- | rules.json の中身。
 type Rules =
   { defaults :: Settings
   , choices :: Choices
@@ -151,32 +178,49 @@ type Rules =
   , maxWordLength :: Int
   , score :: Score
   , allowRepeatedWords :: Boolean
+  -- | 設定の組み合わせごとに残す記録の数
   , recordCount :: Int
+  -- | 始めの盤面を作り直す回数の上限。条件に合う盤面が見つからなくても、ここで止める
+  , dealAttempts :: Int
   }
 
+-- | 駒の文字と、出やすさ。weight が2倍なら2倍出やすい。
 type TileWeight = { letter :: String, weight :: Int }
 
 -- | 好きな文字を選ぶ一覧の1枚。段ごとに文字を並べ、「・」は何も置かない。
 type KeyPage = { label :: String, rows :: Array String }
 
+-- | tiles.json の中身。enlarge は、小さい文字から、代わりに使う大きい文字への対応表。
 type Tiles =
-  { script :: String
-  , tiles :: Array TileWeight
+  { tiles :: Array TileWeight
   , enlarge :: Object String
   , keyboard :: Array KeyPage
   }
 
+-- | ui.json の中身。Ms は1000分の1秒、Px は画面上の長さ。
 type Ui =
+  -- | 入れ替えたり置いたりした後の間
   { moveMs :: Int
+  -- | 単語の駒が消える時間
   , vanishMs :: Int
+  -- | 上の駒が落ちる時間
   , fallMs :: Int
+  -- | 作れなかったときに震える時間
   , shakeMs :: Int
+  -- | 時計を進める間隔
   , tickMs :: Int
+  -- | 1回に進める時間の上限。端末が眠っていた間や、時計が直された分を数えない
+  , maxTickMs :: Int
   , minTilePx :: Int
   , maxTilePx :: Int
+  -- | なぞるときに反応する、マスの中心からの距離。マスの幅に対する比
   , hitRadius :: Number
+  -- | 速くなぞったときに、1マス当たり何点を調べるか
+  , tracePointsPerCell :: Int
   }
 
+-- | text.json の中身。画面に出す文言で、{ } の部分は UI.Text の fill が値に置き換える。
+-- | 項目名は JSON と同じにする。ここに足すだけで、足りなければ誤りになる。
 type Text =
   { title :: String
   , score :: String
@@ -298,9 +342,10 @@ type Text =
   , howToEndPlace :: String
   }
 
--- | 画面の背景。絵柄は color の上に敷き詰める。
+-- | 駒の柄。絵柄は color の上に、駒の大きさに合わせて広げる。
 type Design = { id :: String, name :: String, color :: String, image :: String }
 
+-- | 画面の背景。絵柄は color の上に敷き詰める。
 type Background =
   { id :: String
   , name :: String
@@ -310,14 +355,13 @@ type Background =
   , image :: Maybe String
   }
 
+-- | 単語の一覧の場所。判定に使うものと、ヒントで先に選ぶやさしい語。
 type DictionaryInfo =
   { wordList :: String
   , easyWordList :: String
-  , name :: String
-  , version :: String
-  , notice :: String
   }
 
+-- | すべての設定。
 type Config =
   { rules :: Rules
   , tiles :: Tiles
@@ -341,6 +385,7 @@ type Sources =
   , sound :: String
   }
 
+-- | public/ から見た、設定ファイルの場所。
 configPaths :: Sources
 configPaths =
   { rules: "config/rules.json"
@@ -352,6 +397,21 @@ configPaths =
   , designs: "config/designs.json"
   , sound: "config/sound.json"
   }
+
+-- | 渡された読み方で、すべての設定ファイルを読む。
+readSources :: forall m. Applicative m => (String -> m String) -> m Sources
+readSources read =
+  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, sound: _ }
+    <$> read configPaths.rules
+    <*> read configPaths.tiles
+    <*> read configPaths.ui
+    <*> read configPaths.text
+    <*> read configPaths.dictionary
+    <*> read configPaths.backgrounds
+    <*> read configPaths.designs
+    <*> read configPaths.sound
+
+-- ---------------------------------------------------------- JSON の検査と変換
 
 -- | すべてのファイルを調べ、誤りはファイルごとに最初の1件を集めて返す。
 parseConfig :: Sources -> Either (Array ConfigError) Config
@@ -374,6 +434,7 @@ parseConfig sources =
   errors :: forall a. Either ConfigError a -> Array ConfigError
   errors = either Array.singleton (const [])
 
+-- | 操作、選択肢、盤面の形、得点など、遊びの決まりを読む。
 parseRules :: String -> Either ConfigError Rules
 parseRules = parseFile configPaths.rules \at json -> do
   maxWordLength <- key "maxWordLength" (atLeast 1) at json
@@ -384,7 +445,9 @@ parseRules = parseFile configPaths.rules \at json -> do
   score <- key "score" scoreOf at json
   allowRepeatedWords <- key "allowRepeatedWords" boolean at json
   recordCount <- key "recordCount" (atLeast 1) at json
+  dealAttempts <- key "dealAttempts" (atLeast 1) at json
   let
+    -- 初期値が選択肢になければ、設定の画面で何も選ばれていないように見えてしまう
     offered :: forall a. Eq a => String -> a -> Array a -> Either ConfigError Unit
     offered name value options =
       check (Array.elem value options) (child (child at "defaults") name)
@@ -405,7 +468,7 @@ parseRules = parseFile configPaths.rules \at json -> do
   check (allowed defaults defaults.refill)
     (child (child at "defaults") "refill")
     "無制限にできるのは、timeLimitSeconds があるときだけです"
-  pure { defaults, choices, shapes, modes, maxWordLength, score, allowRepeatedWords, recordCount }
+  pure { defaults, choices, shapes, modes, maxWordLength, score, allowRepeatedWords, recordCount, dealAttempts }
   where
   settings maxWordLength at json = do
     control <- key "control" controlOf at json
@@ -427,17 +490,15 @@ parseRules = parseFile configPaths.rules \at json -> do
     hints <- key "hints" (array amount) at json
     pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints }
 
-  controlOf at json = string at json >>= case _ of
-    "trace" -> Right Trace
-    "swap" -> Right Swap
-    "place" -> Right Place
-    _ -> Left (ConfigError at (OutOfRange "\"trace\"、\"swap\"、\"place\" のどれかにしてください"))
+  controlOf at json = string at json >>= controlNamed >>>
+    note (ConfigError at (OutOfRange "\"trace\"、\"swap\"、\"place\" のどれかにしてください"))
 
   modesOf maxWordLength at json = do
     let minimumLength = key "minWordLength" (within 1 maxWordLength)
+    trace <- key "trace" (\a j -> { hintLetters: _ } <$> key "hintLetters" (atLeast 1) a j) at json
     swap <- key "swap" (\a j -> { minWordLength: _ } <$> minimumLength a j) at json
     place <- key "place" (placeOf minimumLength) at json
-    pure { swap, place }
+    pure { trace, swap, place }
 
   placeOf minimumLength at json = do
     minLength <- minimumLength at json
@@ -480,9 +541,9 @@ parseRules = parseFile configPaths.rules \at json -> do
     rows <- key "rows" (within 1 20) at json
     pure { columns, rows }
 
+-- | 駒の文字を読む。文字を選ぶ一覧に抜けや重なりがないことも確かめる。
 parseTiles :: String -> Either ConfigError Tiles
 parseTiles = parseFile configPaths.tiles \at json -> do
-  script <- key "script" string at json
   tiles <- key "tiles" (array tile) at json
   enlarge <- key "enlarge" letterMap at json
   keyboard <- key "keyboard" (array keyPage) at json
@@ -495,7 +556,7 @@ parseTiles = parseFile configPaths.tiles \at json -> do
     "weight が1以上の文字を、少なくとも1つ書いてください"
   check (Array.sort keys == Array.sort letters) (child at "keyboard")
     "tiles の文字を、1回ずつすべて並べてください"
-  pure { script, tiles, enlarge, keyboard }
+  pure { tiles, enlarge, keyboard }
   where
   keyPage at json = do
     label <- key "label" string at json
@@ -512,6 +573,7 @@ parseTiles = parseFile configPaths.tiles \at json -> do
     void $ traverse (\from -> oneLetter (child at from) (Json.fromString from)) (Object.keys entries)
     traverseWithIndex (\from -> oneLetter (child at from)) entries
 
+-- | 動きの時間と、駒の大きさを読む。
 parseUi :: String -> Either ConfigError Ui
 parseUi = parseFile configPaths.ui \at json -> do
   moveMs <- key "moveMs" (atLeast 0) at json
@@ -519,15 +581,19 @@ parseUi = parseFile configPaths.ui \at json -> do
   fallMs <- key "fallMs" (atLeast 0) at json
   shakeMs <- key "shakeMs" (atLeast 0) at json
   tickMs <- key "tickMs" (atLeast 1) at json
+  maxTickMs <- key "maxTickMs" (atLeast tickMs) at json
   minTilePx <- key "minTilePx" (atLeast 1) at json
   maxTilePx <- key "maxTilePx" (atLeast minTilePx) at json
   hitRadius <- key "hitRadius" number at json
   check (hitRadius > 0.0 && hitRadius <= 0.5) (child at "hitRadius") "0より大きく0.5以下にしてください"
-  pure { moveMs, vanishMs, fallMs, shakeMs, tickMs, minTilePx, maxTilePx, hitRadius }
+  tracePointsPerCell <- key "tracePointsPerCell" (atLeast 1) at json
+  pure { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, hitRadius, tracePointsPerCell }
 
+-- | 文言を読む。
 parseText :: String -> Either ConfigError Text
 parseText = parseFile configPaths.text strings
 
+-- | 背景の一覧を読む。先頭が初期値になる。
 parseBackgrounds :: String -> Either ConfigError (Array Background)
 parseBackgrounds = parseFile configPaths.backgrounds \at json -> do
   backgrounds <- array background at json
@@ -542,10 +608,10 @@ parseBackgrounds = parseFile configPaths.backgrounds \at json -> do
     image <- key "image" (nullable string) at json
     pure { id, name, color, panel, image }
 
+-- | 駒の柄の一覧を読む。先頭が初期値になる。
 parseDesigns :: String -> Either ConfigError (Array Design)
 parseDesigns = parseFile configPaths.designs \at json -> do
   designs <- array design at json
-  check (not (Array.null designs)) at "1つ以上要ります"
   distinct at designs
   pure designs
   where
@@ -556,20 +622,21 @@ parseDesigns = parseFile configPaths.designs \at json -> do
     image <- key "image" string at json
     pure { id, name, color, image }
 
+-- | 保存した id で選び直せるよう、id が重ならないことを確かめる。
 distinct :: forall r. Location -> Array { id :: String | r } -> Either ConfigError Unit
 distinct at options =
   check (Array.length (Array.nub ids) == Array.length ids) at "同じ id が2回以上あります"
   where
   ids = map _.id options
 
+-- | 単語の一覧の場所を読む。
 parseDictionaryInfo :: String -> Either ConfigError DictionaryInfo
 parseDictionaryInfo = parseFile configPaths.dictionary \at json -> do
   wordList <- key "wordList" string at json
   easyWordList <- key "easyWordList" string at json
-  name <- key "name" string at json
-  version <- key "version" string at json
-  notice <- key "notice" string at json
-  pure { wordList, easyWordList, name, version, notice }
+  pure { wordList, easyWordList }
+
+-- ------------------------------------------------------- 選んだ設定から決まること
 
 -- | 制限時間がないと終わらないので、補充の無制限は選べない。
 allowed :: Settings -> Amount -> Boolean
@@ -616,6 +683,7 @@ connected cells = not (Array.null cells) && Array.length (spread (Array.take 1 c
       if Array.length next == Array.length reached then reached else spread next
   beside a b = abs (a.column - b.column) + abs (a.row - b.row) == 1
 
+-- | 0以上の整数か "unlimited"。
 amount :: Decoder Amount
 amount at json
   | toString json == Just "unlimited" = Right Unlimited

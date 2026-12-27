@@ -1,3 +1,6 @@
+// ビルドした dist/ を実際のブラウザで動かし、操作、保存、音、設定を確かめる。
+// 遊びの決まりは test/ で確かめるので、ここでは画面と端末にかかわることを扱う。
+// 盤面は乱数で決まるため、設定ファイルの応答を差し替えて、どの駒でも単語になるようにしている。
 import { expect, test } from "@playwright/test";
 
 // 使う文字と単語を絞って、狙った単語を必ず作れるようにする
@@ -5,7 +8,6 @@ async function open(page, { letters, words, rules = (value) => value }) {
   await page.route("**/config/tiles.json", (route) =>
     route.fulfill({
       json: {
-        script: "ひらがな",
         tiles: letters.map((letter) => ({ letter, weight: 1 })),
         enlarge: {},
         keyboard: [{ label: "すべて", rows: [letters.join("")] }],

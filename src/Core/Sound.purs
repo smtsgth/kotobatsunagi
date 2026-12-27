@@ -1,8 +1,13 @@
--- | 楽器、効果音、曲の設定。譜面の文字列を、鳴らす時刻と高さの一覧に直す。
+-- | sound.json を読む。楽器、効果音、曲の設定と、譜面を音の一覧に直す処理。
+-- |
+-- | ここでは「いつ、どの高さで、どの楽器を鳴らすか」までを計算する。
+-- | 波形を作るのは UI/Synth.js、鳴らすのは UI/Browser.js。
+-- | 譜面の書き方は README の「音」にある。
 module Core.Sound
   ( Effects
   , Instrument
   , Note
+  , Playback
   , Score
   , Sound
   , Tune
@@ -36,6 +41,9 @@ type Note = { at :: Number, seconds :: Number, hertz :: Number, instrument :: In
 -- | 時刻の順に並べた音と、全体の長さ(秒)。
 type Score = { notes :: Array Note, seconds :: Number }
 
+-- | 効果音。鳴らす場面ごとに1つ。
+-- | start は開始、place は駒を動かしたとき、made は単語ができたとき、rejected は作れなかったとき、
+-- | hint はヒント、over は終わり。
 type Effects =
   { start :: Score
   , place :: Score
@@ -48,9 +56,25 @@ type Effects =
 -- | repeat は、順に流すときに続けて繰り返す回数。
 type Tune = { id :: String, name :: String, repeat :: Int, score :: Score }
 
+-- | 曲の流し方。単位は秒。
+-- |
+-- | - aheadSeconds: どこまで先の音を予約しておくか。checkSeconds より十分に長くする
+-- | - checkSeconds: 予約を足す間隔
+-- | - startSeconds: 曲を選んでから鳴り始めるまで
+-- | - changeSeconds: 音量を変えるときの滑らかさ
+-- | - fadeSeconds: 止めるときの消え方
+type Playback =
+  { aheadSeconds :: Number
+  , checkSeconds :: Number
+  , startSeconds :: Number
+  , changeSeconds :: Number
+  , fadeSeconds :: Number
+  }
+
 -- | musicVolume と effectVolume は、音量をいちばん上の段(volumeSteps)にしたときの大きさ。
 type Sound =
-  { volumeSteps :: Int
+  { playback :: Playback
+  , volumeSteps :: Int
   , musicVolume :: Number
   , musicStep :: Int
   , effectVolume :: Number
@@ -59,6 +83,7 @@ type Sound =
   , tunes :: Array Tune
   }
 
+-- | file は、誤りの説明に出すファイル名。
 parseSound :: String -> String -> Either ConfigError Sound
 parseSound file = parseFile file \at json -> do
   volumeSteps <- key "volumeSteps" (atLeast 1) at json
@@ -66,17 +91,33 @@ parseSound file = parseFile file \at json -> do
   musicStep <- key "musicStep" (within 0 volumeSteps) at json
   effectVolume <- key "effectVolume" volume at json
   effectStep <- key "effectStep" (within 0 volumeSteps) at json
+  playback <- key "playback" playbackOf at json
+  tuning <- key "tuningHz" positive at json
   instruments <- key "instruments" (\a j -> object a j >>= traverseWithIndex (\id -> instrument id (child a id))) at json
-  effects <- key "effects" (effectsOf (scoreOf instruments)) at json
-  tunes <- key "tunes" (array (tune (scoreOf instruments))) at json
+  effects <- key "effects" (effectsOf (scoreOf tuning instruments)) at json
+  tunes <- key "tunes" (array (tune (scoreOf tuning instruments))) at json
   let ids = map _.id tunes
   check (Array.length (Array.nub ids) == Array.length ids) (child at "tunes") "同じ id が2回以上あります"
-  pure { volumeSteps, musicVolume, musicStep, effectVolume, effectStep, effects, tunes }
+  pure { playback, volumeSteps, musicVolume, musicStep, effectVolume, effectStep, effects, tunes }
   where
   volume at json = do
     value <- number at json
     check (value >= 0.0 && value <= 1.0) at "0以上1以下にしてください"
     pure value
+
+  positive at json = do
+    value <- number at json
+    check (value > 0.0) at "0より大きくしてください"
+    pure value
+
+  playbackOf at json = do
+    aheadSeconds <- key "aheadSeconds" positive at json
+    checkSeconds <- key "checkSeconds" positive at json
+    startSeconds <- key "startSeconds" positive at json
+    changeSeconds <- key "changeSeconds" positive at json
+    fadeSeconds <- key "fadeSeconds" positive at json
+    check (aheadSeconds > checkSeconds) (child at "aheadSeconds") "checkSeconds より長くしてください"
+    pure { aheadSeconds, checkSeconds, startSeconds, changeSeconds, fadeSeconds }
 
   effectsOf score at json = do
     start <- key "start" score at json
@@ -94,6 +135,7 @@ parseSound file = parseFile file \at json -> do
     parsed <- score at json
     pure { id, name, repeat: times, score: parsed }
 
+-- | 楽器を1つ読む。kind ごとに決まった数値が、すべてそろっていることを確かめる。
 instrument :: String -> Decoder Instrument
 instrument id at json = do
   kind <- key "kind" string at json
@@ -105,19 +147,21 @@ instrument id at json = do
   pure { id, kind, gain, params }
   where
   needed = Object.fromHomogeneous
-    { string: [ "decay", "brightness", "pluck", "drive" ]
-    , wind: [ "attack", "release", "breath", "vibrato", "overtone" ]
-    , drum: [ "decay", "bend", "bendTime", "click" ]
-    , struck: [ "decay", "partials", "stretch", "click" ]
+    { string: [ "decay", "brightness", "pluck", "drive", "release" ]
+    , wind: [ "attack", "release", "breath", "overtone", "thirdOvertone", "vibrato", "vibratoHz", "vibratoDelay", "vibratoRise", "scoop", "scoopTime", "puff", "puffTime" ]
+    , drum: [ "decay", "bend", "bendTime", "click", "clickTime" ]
+    , struck: [ "decay", "partials", "stretch", "click", "clickTime" ]
     }
 
+-- | 1つの曲か効果音を読み、すべてのパートの音を時刻の順に混ぜる。
 -- | 短いパートは、最も長いパートの終わりまで繰り返す。
-scoreOf :: Object Instrument -> Decoder Score
-scoreOf instruments at json = do
+scoreOf :: Number -> Object Instrument -> Decoder Score
+scoreOf tuning instruments at json = do
   tempo <- key "tempo" (atLeast 1) at json
   parts <- key "parts" (array part) at json
   let
     beats = fromMaybe 0.0 (maximum (map _.beats parts))
+    -- 1拍の秒数。tempo は1分間の拍の数
     beat = 60.0 / Int.toNumber tempo
     fits one = let times = beats / one.beats in abs (times - round times) < 0.001
     sounding one = do
@@ -138,16 +182,17 @@ scoreOf instruments at json = do
     found <- maybe (Left (ConfigError (child partAt "instrument") (OutOfRange "instruments にある名前から選んでください"))) Right
       (Object.lookup id instruments)
     source <- key "notes" string partAt partJson
-    case readNotes source of
+    case readNotes tuning source of
       Left token -> Left (ConfigError (child partAt "notes") (OutOfRange ("「" <> token <> "」を音として読めません")))
       Right { notes, beats } -> Right { instrument: found, notes, beats }
 
+-- | 譜面に書いてあるままの音。単位は拍。
 type Written = { at :: Number, beats :: Number, hertz :: Number }
 
 -- | 「A4:2」は A4 を2拍、「A4+E5」は和音、「-」は休み。長さを省くと1拍。「|」は区切りで、意味はない。
 -- | 読めなければ、その部分を返す。
-readNotes :: String -> Either String { notes :: Array Written, beats :: Number }
-readNotes source = foldl step (Right { notes: [], beats: 0.0 }) tokens
+readNotes :: Number -> String -> Either String { notes :: Array Written, beats :: Number }
+readNotes tuning source = foldl step (Right { notes: [], beats: 0.0 }) tokens
   where
   tokens = Array.filter (\token -> token /= "" && token /= "|") (split (Pattern " ") source)
 
@@ -159,12 +204,13 @@ readNotes source = foldl step (Right { notes: [], beats: 0.0 }) tokens
         Just length | length > 0.0 -> Right (Tuple names length)
         _ -> Left token
       _ -> Left token
-    pitches <- if names == "-" then Right [] else maybe (Left token) Right (traverse pitch (split (Pattern "+") names))
+    pitches <- if names == "-" then Right [] else maybe (Left token) Right (traverse (pitch tuning) (split (Pattern "+") names))
     pure { notes: notes <> map { at: beats, beats: length, hertz: _ } pitches, beats: beats + length }
 
--- | 「C#4」「Eb5」のような音名を、A4 を 440Hz とした平均律の高さに直す。
-pitch :: String -> Maybe Number
-pitch name = do
+-- | 「C#4」「Eb5」のような音名を、A4 を tuning(Hz)とした平均律の高さに直す。
+-- | 半音上がるごとに2の12乗根を掛け、12回で1オクターブ(2倍)になる。
+pitch :: Number -> String -> Maybe Number
+pitch tuning name = do
   base <- Object.lookup (take 1 name) steps
   let
     shift = case charAt 1 name of
@@ -172,6 +218,7 @@ pitch name = do
       Just 'b' -> -1
       _ -> 0
   octave <- Int.fromString (drop (if shift == 0 then 1 else 2) name)
-  pure (440.0 * pow 2.0 (Int.toNumber (base + shift + 12 * (octave - 4) - 9) / 12.0))
+  pure (tuning * pow 2.0 (Int.toNumber (base + shift + 12 * (octave - 4) - 9) / 12.0))
   where
+  -- C から数えた半音の数
   steps = Object.fromHomogeneous { "C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11 }

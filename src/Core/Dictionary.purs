@@ -1,4 +1,7 @@
--- | 単語の一覧。並べ替え済みの配列を二分探索する。
+-- | 判定に使う単語の一覧。
+-- |
+-- | 約10万語あるので、読み込みを軽くするため、木や表を作らずに並べ替え済みの配列を二分探索する。
+-- | 小さい文字は、一覧を作る時点(Tools.Dict)で大きい文字に直してある。
 module Core.Dictionary
   ( Dictionary
   , DictionaryError(..)
@@ -22,6 +25,7 @@ import Data.String.CodePoints as String
 import Data.Tuple (Tuple(..))
 import Foreign.Object as Object
 
+-- | 文字コード順に並び、重複がないことを parse が確かめた一覧。
 newtype Dictionary = Dictionary (Array String)
 
 -- | 数は、一覧の何行目かを表す。
@@ -35,12 +39,14 @@ derive instance Eq DictionaryError
 instance Show DictionaryError where
   show = describeError
 
+-- | 画面とコンソールに出す説明。
 describeError :: DictionaryError -> String
 describeError = case _ of
   Empty -> "単語が1つもありません"
   OutOfOrder line -> show line <> "行目: 並び順が違うか、前の行と同じ単語です"
   UnknownLetter line -> show line <> "行目: 駒にない文字があります"
 
+-- | すべての単語。
 words :: Dictionary -> Array String
 words (Dictionary list) = list
 
@@ -50,6 +56,7 @@ normalize { enlarge } word = joinWith "" (map large (letters word))
   where
   large letter = fromMaybe letter (Object.lookup letter enlarge)
 
+-- | 文字に分ける。
 letters :: String -> Array String
 letters = map String.singleton <<< String.toCodePointArray
 
@@ -63,6 +70,7 @@ parse tiles source =
     _, _ -> Right (Dictionary list)
   where
   list = Array.filter (_ /= "") (split (Pattern "\n") source)
+  -- 前の行が次の行以上なら、並び順の誤りか重複。1つ目の組は1行目と2行目なので、行番号は2を足す
   outOfOrder = Array.zipWith (>=) list (Array.drop 1 list)
   known = Object.fromFoldable (map (\tile -> Tuple tile.letter unit) tiles.tiles)
   unknown word = Array.any (\letter -> not (Object.member letter known)) (letters word)
@@ -80,6 +88,7 @@ lowerBound list word = go 0 (Array.length list)
           if maybe false (_ < word) (list !! middle) then go (middle + 1) high
           else go low middle
 
+-- | 一覧にある単語か。
 contains :: Dictionary -> String -> Boolean
 contains (Dictionary list) word = list !! lowerBound list word == Just word
 

@@ -10,6 +10,7 @@
     "dev": "npm run font && spago build && vite",
     "build": "npm run font && spago build && vite build",
     "font": "node tools/font.mjs",
+    "icon": "node tools/icon.mjs",
     "test": "spago test",
     "e2e": "playwright test",
     "dict": "spago run -m Tools.Dict --",

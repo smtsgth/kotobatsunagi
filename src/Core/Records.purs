@@ -1,4 +1,4 @@
--- | 得点の記録。ルールの設定の組み合わせごとに分ける。
+-- | 得点の記録。条件が違う得点を比べないよう、ルールの設定の組み合わせごとに分ける。
 module Core.Records
   ( Entry
   , Records
@@ -22,10 +22,13 @@ import Data.String.CodePoints as String
 import Foreign.Object (Object)
 import Foreign.Object as Object
 
+-- | 1回のプレイの記録。words は作った単語の数、longest は最も長い単語。
 type Entry = { score :: Int, date :: String, words :: Int, longest :: String }
 
+-- | 設定を JSON にした文字列から、得点の高い順の記録を引く表。
 type Records = Object (Array Entry)
 
+-- | 記録を分ける鍵。項目を足したり名前を変えたりすると、保存してある記録に届かなくなる。
 -- | 操作によって最短の長さが決まるときは、選んだ値の違いで記録を分けない。
 keyOf :: Rules -> Settings -> String
 keyOf rules settings = stringify (caseJsonObject jsonNull (fromObject <<< dropShape <<< markFree) (encodeJson fixed))
@@ -36,9 +39,11 @@ keyOf rules settings = stringify (caseJsonObject jsonNull (fromObject <<< dropSh
   -- 形を選べるようにする前の記録も、長方形の記録として続ける
   dropShape = if settings.shape == Nothing then Object.delete "shape" else identity
 
+-- | その設定の記録。得点の高い順。
 for :: Rules -> Settings -> Records -> Array Entry
 for rules settings records = fromMaybe [] (Object.lookup (keyOf rules settings) records)
 
+-- | その設定の最高点。
 best :: Rules -> Settings -> Records -> Maybe Int
 best rules settings records = _.score <$> Array.head (for rules settings records)
 
@@ -48,6 +53,7 @@ insert rules settings entry records = Object.insert (keyOf rules settings) kept 
   where
   kept = Array.take rules.recordCount (Array.sortWith (Down <<< _.score) (Array.snoc (for rules settings records) entry))
 
+-- | 終わった状態から記録を作る。同じ長さなら、先に作った単語を残す。
 entryOf :: String -> State -> Entry
 entryOf date state =
   { score: state.score, date, words: Array.length state.made, longest: foldl longer "" (map _.word state.made) }
