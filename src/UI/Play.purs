@@ -1,4 +1,12 @@
 -- | プレイ画面と、終わった後の結果。
+-- |
+-- | 遊びの決まりは Core.Game が、指の動きの解釈は UI.Gesture が受け持ち、ここではその2つを
+-- | つないで、駒の動き、時計、効果音の順番を決める。
+-- |
+-- | 流れ: 指の動き(Press、Move、Release)→ 1手(Move)→ play → 起きたこと(Event)を
+-- | 順に見せる → conclude で、続けるか終わるかを決める。
+-- |
+-- | このファイルは、型、描画(render)、操作への応答(handleAction)、1手の進行(play 以下)の順に並ぶ。
 module UI.Play
   ( Input
   , Output(..)
@@ -9,7 +17,7 @@ module UI.Play
 import Prelude
 
 import Core.Board (Placed, Pos, Tile, cells, gaps, placed, tileAt)
-import Core.Config (Amount(..), BoardSize, Control, Text, Ui)
+import Core.Config (Amount(..), BoardSize, Text, Ui)
 import Core.Config as Config
 import Core.Game (Game, Hint, Move(..))
 import Core.Game as Game
@@ -39,12 +47,10 @@ import Halogen.HTML.Elements.Keyed as HK
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import Halogen.Query.Event (eventListener)
-import UI.Geometry (Box, Point, cellAt, cellsBetween)
-import UI.Gesture (Gesture)
+import UI.Browser (isHidden, playEffect)
+import UI.Gesture (Box, Gesture, Point, cellAt, cellsBetween)
 import UI.Gesture as Gesture
-import UI.Page (isHidden)
-import UI.Panel (dialog)
-import UI.Sound (playEffect)
+import UI.Panel (attr, button, classes, dialog)
 import UI.Text (clockText, fill, rejectionText, summary)
 import Web.DOM.Element (getBoundingClientRect)
 import Web.Event.Event (Event, EventType(..)) as Web
@@ -54,10 +60,16 @@ import Web.HTML.Window as Window
 import Web.HTML.HTMLElement as HTMLElement
 import Web.UIEvent.MouseEvent as MouseEvent
 
+-- --------------------------------------------------------------------- 型
+
+-- | 親(UI.App)から受け取るもの。volume は効果音の大きさで 0 なら鳴らさない。
+-- | designs は駒の柄の数、best はこの設定での最高点。
 type Input = { setup :: Setup, text :: Text, ui :: Ui, start :: Start, effects :: Effects, volume :: Number, designs :: Int, best :: Maybe Int }
 
+-- | 乱数の種から新しく始めるか、保存してある状態から続けるか。
 data Start = New Int | Resume S.State
 
+-- | 親に伝えること。Progress は状態が変わるたび、Ended は終わったときに1度だけ送る。
 -- | 保存と、上に重ねる画面は、呼び出した側が受け持つ。
 data Output
   = Progress S.State
@@ -69,8 +81,11 @@ data Output
 -- | Idle 以外の間は、駒の操作を受け付けない。
 data Phase
   = Idle
+  -- | 駒が動いている間
   | Moving
+  -- | 作れなかった経路を震わせている間
   | Shaking (Array Pos)
+  -- | 番号の駒が消えている間
   | Vanishing (Array Int)
   -- | 盤面を隠し、時計を止めている間
   | Paused
@@ -79,10 +94,12 @@ data Phase
 
 derive instance Eq Phase
 
+-- | 確かめてから行うこと。
 data Question = AskRestart | AskQuit
 
 derive instance Eq Question
 
+-- | 終わった理由。結果の見出しに使う。
 data End = NoMoves | ByPlayer | TimeUp
 
 derive instance Eq End
@@ -105,15 +122,19 @@ type State =
   , best :: Maybe Int
   , newBest :: Boolean
   , game :: Game
+  -- 残りの手の数。数えるのに時間がかかるので、1手ごとに1度だけ数えて覚えておく
   , movesLeft :: Int
   , gesture :: Gesture
   , held :: Maybe Held
   , writing :: Maybe Writing
+  -- 文字を選ぶ一覧の、何枚目を開いているか
   , keyPage :: Int
+  -- 押している間の、最後の指の位置。押していなければ Nothing
   , lastPoint :: Maybe Point
   , phase :: Phase
   , message :: String
   , hint :: Maybe Hint
+  -- 前に時計を進めた時刻(ミリ秒)
   , tickedAt :: Maybe Number
   -- 駒が動いている間に画面を離れたので、動き終えたら中断する
   , pauseNext :: Boolean
@@ -122,9 +143,12 @@ type State =
 data Action
   = Initialize
   | Receive Input
+  -- 時計を進める
   | Tick
+  -- 画面が見えなくなったか、また見えるようになった
   | Hidden
   | UseHint
+  -- 好きな文字を置く遊び方: マスを選ぶ、文字を選ぶ、一覧をめくる、やめる、置く
   | PickCell Web.Event
   | PickLetter String
   | TurnKeys Int
@@ -132,10 +156,12 @@ data Action
   | Confirm
   | Pause
   | Open Output
+  -- 指やマウスを押す、動かす、離す。途切れたら Cancel
   | Press Web.Event
   | Move Web.Event
   | Release Web.Event
   | Cancel
+  -- 中断と終わりの画面のボタン
   | Ask Question
   | Dismiss
   | Restart
@@ -183,11 +209,14 @@ initialState { setup, text, ui, start, effects, volume, designs, best } =
     Resume state -> { setup, state }
   movesLeft = Game.movesLeft game
 
+-- | 1手が済んだときに、続けられるか、終わりか。
 next :: Game -> Int -> Phase
 next game movesLeft
   | Game.timeUp game = Over TimeUp
   | movesLeft == 0 = Over NoMoves
   | otherwise = Idle
+
+-- 指の位置とマスを対応させるため、画面上の場所を調べる要素の名前
 
 boardRef :: H.RefLabel
 boardRef = H.RefLabel "board"
@@ -199,10 +228,12 @@ handRef = H.RefLabel "hand"
 handSize :: Setup -> BoardSize
 handSize setup = { columns: setup.rules.modes.place.handSize, rows: 1 }
 
+-- ------------------------------------------------------------------- 描画
+
 render :: forall slots m. State -> H.ComponentHTML Action slots m
 render state =
   HH.div
-    [ HP.classes (map H.ClassName [ "play", controlClass control ])
+    [ classes [ "play", Config.controlName control ]
     , HP.style variables
     , HE.handler (Web.EventType "pointerdown") Press
     , HE.handler (Web.EventType "pointermove") Move
@@ -225,15 +256,15 @@ render state =
     -- 置く操作では文字を選ばないので、場所を手持ちに回す
     , if control == Config.Place then HH.text ""
       else HH.div [ HP.id "word" ] [ HH.text (joinWith "" (letters selection)) ]
-    , HH.p [ HP.id "message", HP.attr (HH.AttrName "role") "status" ] [ HH.text state.message ]
+    , HH.p [ HP.id "message", attr "role" "status" ] [ HH.text state.message ]
     , HH.div
         [ HP.id "board"
         , HP.ref boardRef
         -- 押した指を離した所に一覧が開いても、そのまま文字を選ばないよう、離し終えてから開く
         , HE.handler (Web.EventType "click") PickCell
-        , HP.classes (map H.ClassName ((if isShaking then [ "shaking" ] else []) <> if isWhole then [ "whole" ] else []))
+        , classes (((if isShaking then [ "shaking" ] else []) <> if isWhole then [ "whole" ] else []))
         ]
-        [ HH.div [ HP.id "cells" ] (map (\pos -> HH.div [ HP.class_ (H.ClassName "cell"), HP.style (position pos) ] []) (cells game.board))
+        [ HH.div [ HP.id "cells" ] (map (\pos -> HH.div [ classes [ "cell" ], HP.style (position pos) ] []) (cells game.board))
         , HK.div [ HP.id "tiles" ] (map tile (Array.sortWith _.tile.id (placed game.board)))
         , line
         , HH.div_ target
@@ -244,27 +275,27 @@ render state =
         Config.Place -> HH.div [ HP.id "hand", HP.ref handRef ] (map handTile game.hand)
         _ -> HH.p [ HP.id "left" ] [ HH.text leftText ]
     , HH.footer_
-        [ HH.button [ HP.id "hint", HP.classes (if game.hintsLeft == Limited 0 then [ H.ClassName "spent" ] else []), HP.disabled (state.phase /= Idle || isJust state.hint || game.hintsLeft == Limited 0), HE.onClick (const UseHint) ]
+        [ HH.button [ HP.id "hint", classes (if game.hintsLeft == Limited 0 then [ "spent" ] else []), HP.disabled (state.phase /= Idle || isJust state.hint || game.hintsLeft == Limited 0), HE.onClick (const UseHint) ]
             [ HH.text hintLabel ]
         , HH.button [ HP.id "pause", HP.disabled (state.phase /= Idle), HE.onClick (const Pause) ] [ HH.text text.pause ]
         ]
     , case state.phase of
         Paused -> dialog true
           [ HH.h2_ [ HH.text text.menuHeading ]
-          , HH.div [ HP.class_ (H.ClassName "menu") ]
-              [ item "back" Dismiss text.backToPlay
-              , item "quit" (Ask AskQuit) text.quit
-              , item "restart" (Ask AskRestart) text.restart
-              , item "how-to" (Open OpenHowTo) text.howTo
-              , item "prefs" (Open OpenPrefs) text.prefs
-              , item "to-title" (Open ToTitle) text.toTitle
+          , HH.div [ classes [ "menu" ] ]
+              [ button "back" Dismiss text.backToPlay
+              , button "quit" (Ask AskQuit) text.quit
+              , button "restart" (Ask AskRestart) text.restart
+              , button "how-to" (Open OpenHowTo) text.howTo
+              , button "prefs" (Open OpenPrefs) text.prefs
+              , button "to-title" (Open ToTitle) text.toTitle
               ]
           ]
         Asking question -> dialog true
           [ HH.p_ [ HH.text (questionText question) ]
           , HH.footer_
-              [ HH.button [ HP.id "yes", HE.onClick (const (answer question)) ] [ HH.text text.yes ]
-              , HH.button [ HP.id "no", HE.onClick (const Pause) ] [ HH.text text.no ]
+              [ button "yes" (answer question) text.yes
+              , button "no" Pause text.no
               ]
           ]
         Over end -> dialog false (result end)
@@ -280,8 +311,6 @@ render state =
 
   scoreText points = fill text.score [ Tuple "points" (show points) ]
 
-  item id action label = HH.button [ HP.id id, HE.onClick (const action) ] [ HH.text label ]
-
   hintLabel = case game.hintsLeft of
     Limited count -> fill text.hint [ Tuple "count" (show count) ]
     Unlimited -> text.hintUnlimited
@@ -289,8 +318,8 @@ render state =
   -- つないだ順が、色だけに頼らず分かるようにする
   line = case control of
     Config.Trace | Array.length selection > 1 -> svg "svg"
-      [ HP.attr (HH.AttrName "viewBox") ("0 0 " <> show size.columns <> " " <> show size.rows), HP.id "line" ]
-      [ svg "polyline" [ HP.attr (HH.AttrName "points") (joinWith " " (map centre selection)) ] [] ]
+      [ attr "viewBox" ("0 0 " <> show size.columns <> " " <> show size.rows), HP.id "line" ]
+      [ svg "polyline" [ attr "points" (joinWith " " (map centre selection)) ] [] ]
     _ -> HH.text ""
   svg name = HH.elementNS (HH.Namespace "http://www.w3.org/2000/svg") (HH.ElemName name)
   centre { column, row } = show (Int.toNumber column + 0.5) <> "," <> show (Int.toNumber (size.rows - row) - 0.5)
@@ -307,15 +336,15 @@ render state =
     [ HH.h2_ [ HH.text (heading end) ]
     , HH.p [ HP.id "result" ] [ HH.text (scoreText game.score) ]
     , if state.newBest then HH.p [ HP.id "new-best" ] [ HH.text text.newBest ] else HH.text ""
-    , HH.p [ HP.class_ (H.ClassName "small") ] [ HH.text (text.usedRules <> ": " <> summary text setup.rules setup.settings) ]
+    , HH.p [ classes [ "small" ] ] [ HH.text (text.usedRules <> ": " <> summary text setup.rules setup.settings) ]
     , if Array.null game.made then HH.p_ [ HH.text text.resultNoWords ]
       else HH.section_
         [ HH.h3_ [ HH.text text.resultWords ]
         , HH.ul_ (map (\made -> HH.li_ [ HH.span_ [ HH.text made.word ], HH.span_ [ HH.text (scoreText made.points) ] ]) game.made)
         ]
     , HH.footer_
-        [ HH.button [ HP.id "again", HE.onClick (const Restart) ] [ HH.text text.again ]
-        , HH.button [ HP.id "to-title", HE.onClick (const Leave) ] [ HH.text text.toTitle ]
+        [ button "again" Restart text.again
+        , button "to-title" Leave text.toTitle
         ]
     ]
 
@@ -347,6 +376,7 @@ render state =
     Limited 0, Config.Swap -> fill text.swapsLeft [ Tuple "count" (show state.movesLeft) ]
     _, _ -> ""
 
+  -- 駒の大きさや動きの時間は、CSS の変数で style.css に渡す
   variables = joinWith ";"
     [ "--columns:" <> show size.columns
     , "--rows:" <> show size.rows
@@ -360,18 +390,21 @@ render state =
     , "--shake:" <> show ui.shakeMs <> "ms"
     ]
 
+  -- マスの場所。画面上の位置への計算は style.css でする
   position pos = "--column:" <> show pos.column <> ";--row:" <> show pos.row
 
   -- 柄を取り混ぜるときに、この駒に使う柄。同じ列に同じ柄が並ばないよう、ひと回りごとにずらす
+  -- 2 は、柄が5種類、列が5つのときに市松のように散らばるずらし方
   face id = "--own-face:var(--design-" <> show ((id + id / state.designs * 2) `mod` state.designs) <> ")"
 
+  -- 番号を鍵にして同じ駒の要素を使い回すと、場所が変わったときに CSS で滑らかに動く
   tile :: Placed -> Tuple String (H.ComponentHTML Action slots m)
   tile { tile: { id, letter }, pos } = Tuple (show id) $
     HH.div
-      [ HP.classes (map H.ClassName ([ "tile" ] <> selected <> vanishing <> hinted))
+      [ classes (([ "tile" ] <> selected <> vanishing <> hinted))
       , HP.style (position pos <> ";" <> face id)
-      , HP.attr (HH.AttrName "data-column") (show pos.column)
-      , HP.attr (HH.AttrName "data-row") (show pos.row)
+      , attr "data-column" (show pos.column)
+      , attr "data-row" (show pos.row)
       ]
       [ HH.span_ [ HH.text letter ] ]
     where
@@ -385,11 +418,12 @@ render state =
   target = case control, state.hint of
     Config.Place, Just { cells } -> map mark cells
     _, _ -> []
-  mark pos = HH.div [ HP.class_ (H.ClassName "target"), HP.style (position pos) ] []
+  mark pos = HH.div [ classes [ "target" ], HP.style (position pos) ] []
 
+  -- 置く前に、選んだ文字を仮に見せる
   draft = case state.writing of
     Just { pos, letter } ->
-      [ HH.div [ HP.classes (map H.ClassName [ "tile", "draft" ]), HP.style (position pos) ]
+      [ HH.div [ classes [ "tile", "draft" ], HP.style (position pos) ]
           [ HH.span_ [ HH.text (fromMaybe "" letter) ] ]
       ]
     Nothing -> []
@@ -398,12 +432,12 @@ render state =
   keys = case state.writing of
     Nothing -> HH.text ""
     Just { pos, letter } ->
-      HH.div [ HP.id "keys", HP.classes (if pos.row * 2 < size.rows then [ H.ClassName "above" ] else []) ]
+      HH.div [ HP.id "keys", classes (if pos.row * 2 < size.rows then [ "above" ] else []) ]
         ( map keyRow (maybe [] _.rows (setup.tiles.keyboard !! state.keyPage)) <>
             [ HH.footer_
                 ( Array.mapWithIndex turn setup.tiles.keyboard <>
-                    [ item "stop-writing" StopWriting text.close
-                    , HH.button [ HP.id "confirm", HP.disabled (letter == Nothing), HP.classes (if letter == Nothing then [ H.ClassName "spent" ] else []), HE.onClick (const Confirm) ]
+                    [ button "stop-writing" StopWriting text.close
+                    , HH.button [ HP.id "confirm", HP.disabled (letter == Nothing), classes (if letter == Nothing then [ "spent" ] else []), HE.onClick (const Confirm) ]
                         [ HH.text text.controlPlace ]
                     ]
                 )
@@ -413,15 +447,16 @@ render state =
       keyRow row = HH.div_ (map (key <<< singleton) (toCharArray row))
       key name
         | name == "・" = HH.i_ []
-        | otherwise = HH.button [ HP.class_ (H.ClassName (if letter == Just name then "key chosen" else "key")), HE.onClick (const (PickLetter name)) ] [ HH.text name ]
+        | otherwise = HH.button [ classes (if letter == Just name then [ "key", "chosen" ] else [ "key" ]), HE.onClick (const (PickLetter name)) ] [ HH.text name ]
       turn index { label }
         | index == state.keyPage = HH.text ""
-        | otherwise = HH.button [ HP.class_ (H.ClassName "turn"), HE.onClick (const (TurnKeys index)) ] [ HH.text label ]
+        | otherwise = HH.button [ classes [ "turn" ], HE.onClick (const (TurnKeys index)) ] [ HH.text label ]
 
+  -- 押したまま動かしている間は、手持ちの列から離れて指に付いてくる
   handTile :: Tile -> H.ComponentHTML Action slots m
   handTile { id, letter } =
     HH.div
-      [ HP.classes (map H.ClassName ([ "hand-tile" ] <> (if isHeld then [ "selected" ] else []) <> if (state.hint >>= _.tile) == Just id then [ "hinted" ] else []))
+      [ classes (([ "hand-tile" ] <> (if isHeld then [ "selected" ] else []) <> if (state.hint >>= _.tile) == Just id then [ "hinted" ] else []))
       , HP.style (face id <> maybe "" follow dragged)
       ]
       [ HH.span_ [ HH.text letter ] ]
@@ -431,11 +466,7 @@ render state =
     follow point = ";position:fixed;pointer-events:none;z-index:1;left:" <> show point.x <> "px;top:" <> show point.y
       <> "px;transform:translate(-50%,-50%)"
 
-controlClass :: Control -> String
-controlClass = case _ of
-  Config.Trace -> "trace"
-  Config.Swap -> "swap"
-  Config.Place -> "place"
+-- ------------------------------------------------------------- 操作への応答
 
 handleAction :: forall slots m. MonadAff m => Action -> H.HalogenM State Action slots Output m Unit
 handleAction = case _ of
@@ -460,15 +491,17 @@ handleAction = case _ of
     H.modify_ _ { tickedAt = Just at }
     when (state.phase == Idle) $ for_ state.tickedAt \before -> do
       -- 端末の時計が変わっても、大きく進めたり戻したりしない
-      let elapsed = clamp 0 (state.ui.tickMs * 10) (Int.round (at - before))
+      let elapsed = clamp 0 state.ui.maxTickMs (Int.round (at - before))
       H.modify_ _ { game = Game.tick elapsed state.game }
       over <- H.gets (Game.timeUp <<< _.game)
+      -- 時間が切れたとき、なぞっている途中の単語があれば、それまでを判定する
       when over do
         H.modify_ _ { gesture = Gesture.idle, held = Nothing, writing = Nothing, lastPoint = Nothing }
         let selection = state.gesture.selection
         if state.setup.settings.control == Config.Trace && Array.length selection > 1 then play (Trace selection)
         else conclude
 
+  -- 時間のあるプレイだけ、画面を離れたら中断する
   Hidden -> do
     hidden <- H.liftEffect isHidden
     { phase, setup } <- H.get
@@ -540,7 +573,7 @@ handleAction = case _ of
               box <- locate boardRef Just
               let
                 size = state.game.state.board.size
-                passed = fromMaybe [] (box <#> \b -> cellsBetween state.ui.hitRadius size b from pointer.point)
+                passed = fromMaybe [] (box <#> \b -> cellsBetween state.ui size b from pointer.point)
                 tiles = Array.mapMaybe (occupied state) passed
               if control == Config.Trace then
                 H.modify_ _ { gesture = foldl (flip Gesture.move) state.gesture tiles }
@@ -578,7 +611,7 @@ handleAction = case _ of
   Leave -> H.raise ToTitle
   Restart -> do
     { setup, text, ui, effects, volume, designs, best, tickedAt } <- H.get
-    seed <- H.liftEffect (randomInt 0 2147483647)
+    seed <- H.liftEffect (randomInt 0 top)
     H.put ((initialState { setup, text, ui, start: New seed, effects, volume, designs, best }) { tickedAt = tickedAt })
     chime _.start
     progress
@@ -593,17 +626,22 @@ handleAction = case _ of
     where
     radius = if state.setup.settings.control == Config.Place then wholeCell else state.ui.hitRadius
 
+  -- マスの中心から角までは約0.71なので、1 ならマスのどこでも当たる
   wholeCell = 1.0
 
+  -- 選択を進め、入れ替える2つがそろっていれば1手として試す
   swapWith { gesture, swap } = do
     H.modify_ _ { gesture = gesture }
     for_ swap \(Tuple a b) -> play (Swap a b)
 
+-- | 駒が動いている間や中断中は、何もしない。
 whenIdle :: forall slots m. (State -> H.HalogenM State Action slots Output m Unit) -> H.HalogenM State Action slots Output m Unit
 whenIdle run = do
   state <- H.get
   when (state.phase == Idle) (run state)
 
+-- | 指やマウスの出来事から、位置とボタンを取り出す。button は押したボタン(0 が主ボタン)、
+-- | buttons は今押しているボタンの組(0 なら離れている)。
 withPointer
   :: forall slots m
    . Web.Event
@@ -628,7 +666,10 @@ locate label use = H.getHTMLElementRef label >>= case _ of
     rect <- H.liftEffect (getBoundingClientRect (HTMLElement.toElement element))
     pure (use { left: rect.left, bottom: rect.bottom, width: rect.width })
 
+-- ------------------------------------------------------------- 1手の進行
+
 -- | 1手を試し、起きたことを順に見せる。
+-- | 見せている間は phase が Idle ではないので、次の操作は受け付けない。
 play :: forall slots m. MonadAff m => Move -> H.HalogenM State Action slots Output m Unit
 play move = do
   { game, setup, text, ui } <- H.get
@@ -686,6 +727,7 @@ conclude = do
     _ | pauseNext -> handleAction Pause
     phase -> H.modify_ _ { phase = phase }
 
+-- | 結果を出し、記録を残すよう親に伝える。
 finish :: forall slots m. MonadAff m => End -> H.HalogenM State Action slots Output m Unit
 finish end = do
   { game: { state }, best } <- H.get
@@ -693,13 +735,16 @@ finish end = do
   chime _.over
   H.raise (Ended state)
 
+-- | 途中の状態を保存するよう親に伝える。
 progress :: forall slots m. H.HalogenM State Action slots Output m Unit
 progress = H.gets _.game.state >>= H.raise <<< Progress
 
+-- | 効果音を鳴らす。
 chime :: forall slots m. MonadAff m => (Effects -> Score) -> H.HalogenM State Action slots Output m Unit
 chime choose = do
   { effects, volume } <- H.get
   when (volume > 0.0) (H.liftEffect (playEffect volume (choose effects)))
 
+-- | 動きを見せるために待つ。
 wait :: forall slots m. MonadAff m => Int -> H.HalogenM State Action slots Output m Unit
 wait ms = H.liftAff (delay (Milliseconds (Int.toNumber ms)))

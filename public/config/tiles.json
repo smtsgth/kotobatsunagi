@@ -1,5 +1,4 @@
 {
-  "script": "ひらがな",
   "tiles": [
     { "letter": "あ", "weight": 8809 },
     { "letter": "い", "weight": 29827 },

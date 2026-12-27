@@ -1,0 +1,37 @@
+/* npm run font で作る。画面に出る文字だけが入っている */
+@font-face { font-family: "Zen Maru Gothic"; font-weight: 400; font-display: swap; src: url("./fonts/maru-500.woff2") format("woff2"); }
+@font-face { font-family: "Zen Maru Gothic"; font-weight: 700; font-display: swap; src: url("./fonts/maru-700.woff2") format("woff2"); }
+/* 色、余白、書体。見た目の調整はまずここを見る */
+:root {
+  /* 背景の色と絵柄は config/backgrounds.json で上書きする */
+  color-scheme: dark;
+  --background: #7d1a22;
+  --panel: #591017;
+  --picture: none;
+  --ink: #fff3dc;
+  --wood: #c98d3d;
+  --wood-line: #8a5a1d;
+  --gold: #dcae4a;
+  --lacquer: #1d1210;
+  /* 駒の柄は config/designs.json で上書きする */
+  --tile-face: var(--tile);
+  --tile: #f4d99c;
+  --tile-edge: #b98238;
+  --tile-ink: #24150c;
+  --selected: #174a7c;
+  --selected-edge: #ffffff;
+  /* 選んだ駒の文字と、キーボードで選んでいる所の枠 */
+  --selected-ink: #ffffff;
+  --focus: #ffffff;
+  --hint: #7df9ff;
+  /* 重ねた画面の後ろを暗くする色 */
+  --shade: rgb(0 0 0 / 0.55);
+  /* chrome-height は、盤面以外の部品が縦に使う高さ。残りに盤面が収まるように駒の大きさを決める */
+  --page-margin: 16px;
+  --chrome-height: 312px;
+  --chrome-height-place: 248px;
+  --content-width: 440px;
+  /* letter-font は駒の文字、text-font はそれ以外の文字 */
+  --letter-font: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  --text-font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+}

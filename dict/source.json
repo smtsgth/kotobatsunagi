@@ -1,0 +1,6 @@
+{
+  "exclude": "dict/exclude.txt",
+  "category": { "column": 5, "value": "名詞" },
+  "kind": { "column": 6, "value": "普通名詞" },
+  "readingColumn": 11
+}

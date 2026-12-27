@@ -1,4 +1,5 @@
--- | 設定ファイルの文言を画面に出す文にする。
+-- | 設定ファイルの文言(text.json)と値から、画面に出す文を作る。
+-- | 言葉そのものは text.json にあり、ここには組み立て方だけを書く。
 module UI.Text
   ( Cell
   , boardText
@@ -19,9 +20,9 @@ module UI.Text
 import Prelude
 
 import Core.Config (Amount(..), BoardSize, Control(..), Rules, Settings, Text, minWordLength)
-import Core.Path (PathProblem(..))
 import Core.Records (Entry)
 import Core.State (Rejection(..), Setup)
+import Core.Words (PathProblem(..))
 import Data.Array as Array
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
@@ -30,8 +31,11 @@ import Data.String.CodeUnits (singleton, toCharArray)
 import Data.Tuple (Tuple(..))
 
 -- | 文言の {名前} を値に置き換える。
+-- | 例: fill "{count}語" [ Tuple "count" "3" ] は「3語」
 fill :: String -> Array (Tuple String String) -> String
 fill = foldl \text (Tuple name value) -> replaceAll (Pattern ("{" <> name <> "}")) (Replacement value) text
+
+-- 以下は、ルールの設定の値を言葉にする。設定の画面とルールの要約の両方で使う
 
 controlText :: Text -> Control -> String
 controlText text = case _ of
@@ -49,6 +53,7 @@ boardText :: Text -> BoardSize -> String
 boardText text { columns, rows } =
   fill text.boardSize [ Tuple "columns" (show columns), Tuple "rows" (show rows) ]
 
+-- | 盤面の形の名前。Nothing は長方形。
 shapeText :: Text -> Rules -> Maybe String -> String
 shapeText text rules shape = maybe text.shapeRectangle _.name (shape >>= \id -> Array.find (\option -> option.id == id) rules.shapes)
 
@@ -75,6 +80,7 @@ clockText text leftMs = fill text.timeLeft [ Tuple "minutes" (show (seconds / 60
   seconds = (leftMs + 999) / 1000
   padded n = if n < 10 then "0" <> show n else show n
 
+-- | 記録の1行。
 entryText :: Text -> Entry -> String
 entryText text entry = fill text.recordLine
   [ Tuple "points" (show entry.score)
@@ -83,6 +89,7 @@ entryText text entry = fill text.recordLine
   , Tuple "date" entry.date
   ]
 
+-- | 遊び方の図の1マス。letter が Nothing なら空き、marked は光っている駒。
 type Cell = { letter :: Maybe String, marked :: Boolean }
 
 -- | 遊び方の図。「/」で段を分け、「*」は直前の駒を光らせ、「・」は空きにする。
@@ -105,6 +112,7 @@ summary text rules settings = joinWith " / "
   , text.minWordLength <> " " <> minWordLengthText text (minWordLength rules settings)
   ]
 
+-- | 手を受け付けなかった理由。
 rejectionText :: Text -> Setup -> Rejection -> String
 rejectionText text setup = case _ of
   NotInDictionary word -> fill text.notInDictionary [ Tuple "word" word ]

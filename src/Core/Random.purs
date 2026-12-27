@@ -1,4 +1,7 @@
 -- | 種から同じ列を返す乱数(xorshift32)。
+-- |
+-- | 標準の乱数は途中の状態を取り出せない。続きから遊んでも同じ補充になり、テストで同じ盤面を
+-- | 作れるよう、状態を値として持ち回る。13、17、5 と 0x5bd1e995 は算法の一部で、調整する値ではない。
 module Core.Random
   ( Gen
   , below
@@ -17,6 +20,7 @@ import Data.Int.Bits (shl, xor, zshr)
 import Data.Maybe (Maybe(..))
 import Data.Tuple (Tuple(..))
 
+-- | 乱数の今の状態。0 になると 0 しか出なくなるので、fromSeed で避ける。
 newtype Gen = Gen Int
 
 derive newtype instance Eq Gen
@@ -34,6 +38,7 @@ fromSeed seed = advance 8 (Gen (if mixed == 0 then 1 else mixed))
   advance 0 gen = gen
   advance n gen = advance (n - 1) (step gen)
 
+-- | 状態を1つ進める。
 step :: Gen -> Gen
 step (Gen x0) = Gen x3
   where
@@ -41,7 +46,7 @@ step (Gen x0) = Gen x3
   x2 = x1 `xor` (x1 `zshr` 17)
   x3 = x2 `xor` (x2 `shl` 5)
 
--- | 0 以上 limit 未満の整数。
+-- | 0 以上 limit 未満の整数。符号を落とすために1ビットずらす。
 below :: Int -> Gen -> Tuple Int Gen
 below limit gen = Tuple ((x `zshr` 1) `mod` max 1 limit) next
   where
@@ -53,6 +58,7 @@ weighted tiles gen = Tuple (pick roll tiles) next
   where
   Tuple roll next = below (sum (map _.weight tiles)) gen
 
+  -- 重みの合計までの数を引き、先頭から重みを引いていって、尽きた所の文字を選ぶ
   pick :: Int -> Array TileWeight -> String
   pick rest items = case Array.uncons items of
     Nothing -> ""

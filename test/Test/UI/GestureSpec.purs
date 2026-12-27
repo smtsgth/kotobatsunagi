@@ -8,8 +8,7 @@ import Data.Maybe (Maybe(..))
 import Data.Tuple (Tuple(..))
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
-import UI.Geometry (cellAt, cellsBetween)
-import UI.Gesture (Gesture, Outcome, idle, move, press, release, swapMove, swapRelease)
+import UI.Gesture (Gesture, Outcome, cellAt, cellsBetween, idle, move, press, release, swapMove, swapRelease)
 
 spec :: Spec Unit
 spec = do
@@ -58,7 +57,7 @@ spec = do
       cellAt 0.44 size box { x: 30.0, y: 41.0 } `shouldEqual` Nothing
       cellAt 0.44 size box { x: 20.5, y: 20.5 } `shouldEqual` Nothing
     it "速く動かしても途中のマスを拾う" do
-      let cells = cellsBetween 0.44 size box { x: 10.0, y: 30.0 } { x: 50.0, y: 30.0 }
+      let cells = cellsBetween { hitRadius: 0.44, tracePointsPerCell: 5 } size box { x: 10.0, y: 30.0 } { x: 50.0, y: 30.0 }
       (foldl (flip move) (press (Just (at 0 0)) idle) cells).selection `shouldEqual` [ at 0 0, at 1 0, at 2 0 ]
   where
   size = { columns: 3, rows: 2 }

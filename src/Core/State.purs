@@ -1,4 +1,5 @@
--- | プレイの状態と、どの操作でも同じ、単語の判定と得点。
+-- | プレイの状態と、どの操作でも同じ処理(始め方、単語の判定、得点、消した後の落下と補充)。
+-- | 操作ごとの違いは Core.Mode の下にある。
 module Core.State
   ( Event(..)
   , Rejection(..)
@@ -6,7 +7,10 @@ module Core.State
   , State
   , WordMade
   , award
+  , collapse
+  , deal
   , fresh
+  , isEasy
   , isNew
   , judge
   , lengths
@@ -15,15 +19,16 @@ module Core.State
 
 import Prelude
 
-import Core.Board (Board, Supply, Tile)
-import Core.Config (Amount, Rules, Score, Settings, Tiles, minWordLength)
+import Core.Board (Board, Supply, Tile, empty, refill, remove, settle)
+import Core.Config (Amount(..), Rules, Score, Settings, Tiles, boardShape, minWordLength)
 import Core.Dictionary (Dictionary, contains)
-import Core.Path (PathProblem)
+import Core.Words (PathProblem, Range)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Int as Int
 import Data.Maybe (Maybe)
 import Data.Set (Set)
+import Data.Set as Set
 import Data.String.CodePoints as String
 
 -- | プレイの間は変わらないもの。easy は、ヒントで先に選ぶやさしい語。
@@ -35,25 +40,34 @@ type Setup =
   , easy :: Set String
   }
 
+-- | 作った単語と、その得点。
 type WordMade = { word :: String, points :: Int }
 
--- | hand は、置く操作だけが使う手持ちの駒。timeLeftMs は、制限時間がなければ Nothing。
+-- | プレイの途中の状態。このまま JSON にして端末に保存し、次に開いたときの続きに使う。
+-- | 項目の名前や型を変えると、保存してある途中のプレイは読めなくなる。
 type State =
   { board :: Board
   , supply :: Supply
+  -- | 手持ちの駒。置く操作だけが使い、ほかの操作では空
   , hand :: Array Tile
+  -- | 残り時間。制限時間がなければ Nothing
   , timeLeftMs :: Maybe Int
   , hintsLeft :: Amount
   , score :: Int
+  -- | 作った順に並べた単語
   , made :: Array WordMade
   }
 
+-- | 手を受け付けない理由。画面に出す文は UI.Text が決める。
 data Rejection
   = InvalidPath PathProblem
   | NotInDictionary String
   | AlreadyUsed String
+  -- | 入れ替えようとした2つが、上下左右の隣ではない
   | NotNeighbours
+  -- | 入れ替えても単語ができない
   | NoWord
+  -- | そのマスには置けない、または知らない駒
   | CannotPlace
 
 derive instance Eq Rejection
@@ -76,6 +90,7 @@ data Event
   -- | 消えた後、落下や補充まで済んだ状態
   | Settled State
 
+-- | 得点0、作った単語なしの状態。
 fresh :: Setup -> Board -> Supply -> State
 fresh { settings } board supply =
   { board
@@ -87,9 +102,19 @@ fresh { settings } board supply =
   , made: []
   }
 
-lengths :: Setup -> { min :: Int, max :: Int }
+-- | 欠けていないマスをすべて駒で埋めた、始まりの状態。
+-- | 最初に並べる駒は、補充の数に含めない。
+deal :: Setup -> Supply -> State
+deal setup supply = fresh setup filled.board (filled.supply { remaining = supply.remaining })
+  where
+  blank = empty (boardShape setup.rules setup.settings)
+  filled = refill setup.tiles.tiles blank (supply { remaining = Unlimited })
+
+-- | 単語とみなす長さの範囲。
+lengths :: Setup -> Range
 lengths { rules, settings } = { min: minWordLength rules settings, max: rules.maxWordLength }
 
+-- | 得点は、文字数の exponent 乗に coefficient を掛けたもの。
 points :: Score -> Int -> Int
 points score length = Int.pow length score.exponent * score.coefficient
 
@@ -100,10 +125,22 @@ judge setup state word
   | not setup.rules.allowRepeatedWords && Array.any (\made -> made.word == word) state.made = Left (AlreadyUsed word)
   | otherwise = Right { word, points: points setup.rules.score (String.length word) }
 
+-- | 今作れば得点になる単語か。
 isNew :: Setup -> State -> String -> Boolean
 isNew setup state word = case judge setup state word of
   Left _ -> false
   Right _ -> true
 
+-- | isNew のうち、やさしい語。ヒントで先に選ぶ。
+isEasy :: Setup -> State -> String -> Boolean
+isEasy setup state word = Set.member word setup.easy && isNew setup state word
+
+-- | 単語を記録に加え、得点を足す。盤面は変えない。
 award :: WordMade -> State -> State
 award made state = state { score = state.score + made.points, made = Array.snoc state.made made }
+
+-- | 単語の駒を消し、上の駒を落とし、空いた所を補充する。なぞる操作と自動判定で使う。
+collapse :: Setup -> WordMade -> Array Int -> State -> State
+collapse setup made ids state = award made state { board = filled.board, supply = filled.supply }
+  where
+  filled = refill setup.tiles.tiles (settle (remove ids state.board)) state.supply

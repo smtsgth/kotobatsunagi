@@ -15,7 +15,7 @@ import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Node.Encoding (Encoding(..))
 import Node.FS.Sync (readTextFile)
-import Test.Fixture (failLeft, readSources, shipped)
+import Test.Fixture (failLeft, shipped, sources)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (fail, shouldEqual, shouldSatisfy)
 
@@ -102,8 +102,8 @@ spec = describe "Core.Config" do
     rejects parseTiles _.tiles "\"letter\": \"あ\"" "\"letter\": \"ああ\"" "tiles.1番目.letter" isOutOfRange
 
   it "複数のファイルの誤りをまとめて返す" do
-    sources <- readSources
-    case parseConfig sources { rules = "{", text = "{}" } of
+    files <- sources
+    case parseConfig files { rules = "{", text = "{}" } of
       Left errors -> Array.length errors `shouldEqual` 2
       Right _ -> fail "誤りを見つけられなかった"
   where
@@ -130,7 +130,7 @@ spec = describe "Core.Config" do
     -> (Problem -> Boolean)
     -> Aff Unit
   rejects parser pick from to field expected = do
-    source <- pick <$> readSources
+    source <- pick <$> sources
     source `shouldSatisfy` contains (Pattern from)
     case parser (replace (Pattern from) (Replacement to) source) of
       Right _ -> fail "誤りを見つけられなかった"
