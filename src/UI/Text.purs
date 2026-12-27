@@ -7,6 +7,7 @@ module UI.Text
   , clockText
   , counted
   , entryText
+  , explanation
   , figure
   , foundText
   , hintsText
@@ -23,6 +24,7 @@ import Prelude
 
 import Core.Bundled (fill)
 import Core.Config (Amount(..), BoardSize, Control(..), Rules, Settings, Text, blank, freeLetters, letters, minWordLength, withId)
+import Core.Meanings (Glossary(..), lookup)
 import Core.Records (Entry)
 import Core.State (Hint, Rejection(..), Setup)
 import Core.Words (PathProblem(..))
@@ -89,6 +91,19 @@ entryText text entry = fill text.recordLine
   , Tuple "longest" entry.longest
   , Tuple "date" entry.date
   ]
+
+-- | 単語の意味。同じ読みの語が複数あれば、1つに1行ずつ返す。
+explanation :: Text -> Glossary -> String -> Array String
+explanation text glossary word = case glossary of
+  Loading -> [ text.meaningLoading ]
+  Unavailable -> [ text.meaningFailed ]
+  Ready meanings -> case lookup meanings word of
+    [] -> [ fill text.meaningNone [ Tuple "word" word ] ]
+    entries -> case Array.mapMaybe explained entries of
+      [] -> [ fill text.meaningFormsOnly [ Tuple "forms" (joinWith "、" (map _.form entries)) ] ]
+      known -> known
+  where
+  explained { form, meaning } = meaning <#> \words -> fill text.meaning [ Tuple "form" form, Tuple "meaning" words ]
 
 -- | 遊び方の図の1マス。letter が Nothing なら空き、marked は光っている駒。
 type Cell = { letter :: Maybe String, marked :: Boolean }

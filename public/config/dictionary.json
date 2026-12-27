@@ -1,4 +1,5 @@
 {
   "wordList": "dict/words.txt",
-  "easyWordList": "dict/easy.txt"
+  "easyWordList": "dict/easy.txt",
+  "meaningList": "dict/meanings.txt"
 }
