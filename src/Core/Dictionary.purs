@@ -9,6 +9,7 @@ module Core.Dictionary
   , describeError
   , hasPrefix
   , lines
+  , lowerBound
   , normalize
   , only
   , parse

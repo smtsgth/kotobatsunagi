@@ -29,7 +29,7 @@ body {
   align-items: center;
   gap: 12px;
 }
-.play.place { --chrome-height: var(--chrome-height-place); }
+.play.place { --chrome-height: var(--chrome-height-place); --word-height: var(--word-height-place); }
 .play > header {
   width: 100%;
   max-width: var(--content-width);
@@ -69,14 +69,19 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #word {
   width: 100%;
   max-width: var(--content-width);
-  height: 52px;
-  display: grid;
-  place-items: center;
+  height: var(--word-height);
   background: var(--panel);
   border: solid var(--gold);
   border-width: 1px 0;
-  font: 700 30px/1 var(--text-font);
 }
+#word p { margin: 0; }
+#word .spelled { height: 100%; display: grid; place-items: center; font: 700 30px/1 var(--text-font); }
+/* 作った単語の意味。欄に収まらない分は、中でスクロールする */
+#word .meaning { height: 100%; padding: 0 8px; display: flex; flex-direction: column; overflow-y: auto; font: 14px/21px var(--meaning-font); }
+#word .meaning:focus-visible { outline: 3px solid var(--ink); }
+/* 短いときは中央に置く。長いときに上が切れないよう、余白で寄せる */
+#word .meaning p:first-child { margin-top: auto; }
+#word .meaning p:last-child { margin-bottom: auto; }
 #message { margin: 0; min-height: 24px; text-align: center; }
 #left { margin: 0; min-height: 24px; }
 /* 背景の絵の上にじかに出る文字は、地の色でにじませて絵から浮かせる */
@@ -310,7 +315,8 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 .panel > footer { position: sticky; bottom: calc(var(--panel-padding) * -1); margin: 0 calc(var(--panel-padding) * -1) calc(var(--panel-padding) * -1); padding: 8px var(--panel-padding) var(--panel-padding); background: var(--panel); }
 #result { font-size: 40px; font-weight: 700; line-height: 1.1; }
 .panel ul { margin: 8px 0 0; padding: 0; max-height: 30dvh; overflow: auto; list-style: none; }
-.panel li { display: flex; justify-content: space-between; padding: 4px 8px; }
+.panel li { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 4px 8px; }
+.panel li p { flex: 0 0 100%; font: 13px/1.5 var(--meaning-font); text-align: left; }
 /* ------------------------------------------------------------ 選ぶ項目 */
 /* 種類は UI/Panel.purs の kind で決まる。words は言葉、swatches は背景と盤面の柄、faces は駒の柄。
    入力欄は透明にして重ね、見た目は隣の span に付ける */

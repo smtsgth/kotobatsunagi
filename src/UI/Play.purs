@@ -80,6 +80,7 @@ initialState input@{ setup, text } =
   , lastPoint: Nothing
   , phase: next begun.game movesLeft
   , message: openingText text setup.settings
+  , explained: []
   , hint: Nothing
   , tickedAt: Nothing
   , pauseNext: false
@@ -365,6 +366,11 @@ play move = do
         Just (Next saved) -> H.raise (Progress { state: saved.game.state, match: Just saved.match })
         Just (Finished _ _) -> pure unit
       H.modify_ _ { hint = Nothing }
+      -- 続けて消えた単語も、同じ1手の分はまとめて意味を出す。消えない手では、前の意味を残す
+      let
+        words = events >>= case _ of
+          Cleared cleared -> map _.word cleared.made
+          _ -> []
       for_ events case _ of
         Moved state -> do
           chime _.place
@@ -373,7 +379,7 @@ play move = do
           wait ui.moveMs
         event@(Cleared { ids }) -> do
           chime _.made
-          H.modify_ _ { phase = Vanishing ids, message = joinWith " " (wordsIn text event) }
+          H.modify_ _ { phase = Vanishing ids, explained = words, message = joinWith " " (wordsIn text event) }
           wait ui.vanishMs
         Settled state -> do
           H.modify_ _ { phase = Moving }

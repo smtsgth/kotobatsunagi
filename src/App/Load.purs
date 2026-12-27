@@ -1,4 +1,4 @@
--- | 始めに1度だけ、設定ファイル、単語の一覧、絵柄を読み込む。
+-- | 始めに1度だけ、設定ファイル、単語の一覧、絵柄を読み込む。大きい意味の一覧だけは、画面を出した後に読む。
 -- | 誤りの文は、text.json を読めないときにも出すので、ビルドで中に入れてある(Core.Bundled)。
 module App.Load
   ( Design
@@ -6,6 +6,7 @@ module App.Load
   , Paint
   , designFace
   , load
+  , loadMeanings
   , variables
   ) where
 
@@ -20,9 +21,11 @@ import Core.Config (Config)
 import Core.Config.Parse (describeError, parseConfig, readSources)
 import Core.Dictionary (Dictionary)
 import Core.Dictionary as Dictionary
+import Core.Meanings (Glossary(..))
+import Core.Meanings as Meanings
 import Data.Array as Array
 import Data.Bifunctor (lmap)
-import Data.Either (Either(..))
+import Data.Either (Either(..), either)
 import Data.Maybe (maybe)
 import Data.Set (Set)
 import Data.Set as Set
@@ -84,6 +87,10 @@ load = runExceptT do
 
   except :: forall a. Either (Array String) a -> ExceptT (Array String) Aff a
   except = ExceptT <<< pure
+
+-- | 作った単語の意味を読む。なくても遊べるので、失敗しても誤りにはしない。
+loadMeanings :: Config -> Aff Glossary
+loadMeanings config = either (const Unavailable) (Ready <<< Meanings.parse) <$> runExceptT (fetch config.dictionary.meaningList)
 
 -- | public/ から見た場所のファイルを読む。
 fetch :: String -> ExceptT (Array String) Aff String

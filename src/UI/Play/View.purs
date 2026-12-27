@@ -30,8 +30,9 @@ import Core.Config as Config
 import Core.Cpu (Mind)
 import Core.Game (Game)
 import Core.Match (Finish(..), Match, current, rank, winners)
+import Core.Meanings (Glossary)
 import Core.Sound (Effects)
-import Core.State (Hint, Setup)
+import Core.State (Hint, Setup, WordMade)
 import Core.State (State) as S
 import Core.Versus (Versus, VersusInfo)
 import Data.Array ((!!))
@@ -47,7 +48,7 @@ import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import UI.Gesture (Gesture, Point)
 import UI.Panel (attr, button, classes, dialog, given, only, question)
-import UI.Text (clockText, counted, summary)
+import UI.Text (clockText, counted, explanation, summary)
 import Web.Event.Event (Event, EventType(..)) as Web
 
 -- --------------------------------------------------------------------- 型
@@ -57,6 +58,7 @@ import Web.Event.Event (Event, EventType(..)) as Web
 type Input =
   { setup :: Setup
   , text :: Text
+  , glossary :: Glossary
   , ui :: Ui
   , versus :: VersusInfo
   , start :: Start
@@ -137,6 +139,8 @@ type State =
   , lastPoint :: Maybe Point
   , phase :: Phase
   , message :: String
+  -- 意味を出している単語。最後に単語ができた手の分
+  , explained :: Array String
   , hint :: Maybe Hint
   -- 前に時計を進めた時刻(ミリ秒)
   , tickedAt :: Maybe Number
@@ -215,10 +219,11 @@ render state =
             , HH.dd [ HP.id "refill" ] [ HH.text supplyText ]
             ]
         ]
-    -- 置く操作では文字を選ばないので、場所を手持ちに回す
-    , only (control /= Config.Place) (HH.div [ HP.id "word" ] [ HH.text (joinWith "" (Array.mapMaybe (map _.letter <<< tileAt game.board) (selected state))) ])
+    , only (not free) (wordView state)
     , HH.p [ HP.id "message", attr "role" "status" ] [ HH.text state.message ]
     , boardView state
+    -- 好きな文字を置くときは、文字の一覧が選んだマスに重ならないよう、盤面を上に寄せる
+    , only free (wordView state)
     , case control of
         Config.Place | free -> maybe (HH.text "") (keyboard state) (if state.phase == Idle then state.writing else Nothing)
         Config.Place -> HH.div [ HP.id "hand", HP.ref handRef ] (map (handTile state) game.hand)
@@ -290,6 +295,22 @@ scoreboard :: forall slots m. Text -> Match -> H.ComponentHTML Action slots m
 scoreboard text match = HH.ol [ HP.id "players" ] $ match.players # Array.mapWithIndex \index { name, score } ->
   HH.li (if index == match.turn then [ classes [ "now" ], attr "aria-current" "true" ] else [])
     [ HH.span_ [ HH.text name ], HH.b_ [ HH.text (scoreText text score) ] ]
+
+-- | つないでいる途中の文字か、作った単語の意味。同じ欄を使い分けて、盤面の場所を減らさない。
+wordView :: forall slots m. State -> H.ComponentHTML Action slots m
+wordView state =
+  -- 鍵を変えて要素を作り直し、新しい意味をいつも先頭から見せる
+  HK.div [ HP.id "word" ]
+    [ if spelled /= "" then Tuple "spelled" (HH.p [ classes [ "spelled" ] ] [ HH.text spelled ])
+      else Tuple (joinWith " " state.explained)
+        (HH.div [ classes [ "meaning" ], HP.tabIndex 0 ] (map (\line -> HH.p_ [ HH.text line ]) meaning))
+    ]
+  where
+  { text, glossary } = state.input
+  spelled = joinWith "" (Array.mapMaybe (map _.letter <<< tileAt state.game.state.board) (selected state))
+  meaning
+    | Array.null state.explained = [ text.meaningOpening ]
+    | otherwise = Array.nub (state.explained >>= explanation text glossary)
 
 -- | 盤面。下から、マス、駒、つないだ線、ヒントの印、置く前の文字を重ねる。
 boardView :: forall slots m. State -> H.ComponentHTML Action slots m
@@ -412,7 +433,7 @@ keyboard { input: { text, setup }, game, keyPage } { pos, letter } =
 
 -- | 終わったときの、得点と作った単語。
 resultPanel :: forall slots m. State -> End -> Array (H.ComponentHTML Action slots m)
-resultPanel { input: { text, setup }, game: { state: { score, made } }, newBest } end =
+resultPanel { input: { text, glossary, setup }, game: { state: { score, made } }, newBest } end =
   [ HH.h2_ [ HH.text heading ]
   , HH.p [ HP.id "result" ] [ HH.text (scoreText text score) ]
   , only newBest (HH.p [ HP.id "new-best" ] [ HH.text text.newBest ])
@@ -420,7 +441,7 @@ resultPanel { input: { text, setup }, game: { state: { score, made } }, newBest 
   , if Array.null made then HH.p_ [ HH.text text.resultNoWords ]
     else HH.section_
       [ HH.h3_ [ HH.text text.resultWords ]
-      , HH.ul_ (map (\one -> HH.li_ [ HH.span_ [ HH.text one.word ], HH.span_ [ HH.text (scoreText text one.points) ] ]) made)
+      , HH.ul_ (map (wordLine text glossary) made)
       ]
   , HH.footer_ [ button "again" Restart text.again, button "to-title" Leave text.toTitle ]
   ]
@@ -429,7 +450,7 @@ resultPanel { input: { text, setup }, game: { state: { score, made } }, newBest 
 
 -- | 対戦が終わったときの、勝った人、順位、それぞれが作った単語。
 rankingPanel :: forall slots m. State -> End -> Match -> Array (H.ComponentHTML Action slots m)
-rankingPanel { input: { text, setup } } end match =
+rankingPanel { input: { text, glossary, setup } } end match =
   [ HH.h2 [ HP.id "winner" ]
       [ HH.text case winners match of
           [ { name } ] -> fill text.winner [ Tuple "name" name ]
@@ -449,7 +470,7 @@ rankingPanel { input: { text, setup } } end match =
         , HH.b_ [ HH.text (scoreText text score) ]
         , HH.span_ [ HH.text (counted text.wordCount (Array.length made)) ]
         ]
-    , HH.ul_ (map (\one -> HH.li_ [ HH.span_ [ HH.text one.word ], HH.span_ [ HH.text (scoreText text one.points) ] ]) made)
+    , HH.ul_ (map (wordLine text glossary) made)
     ]
 
 -- | 終わった理由。
@@ -463,6 +484,13 @@ endText text = case _ of
     AllPassed -> text.allPassed
     GoalReached -> text.goalReached
     OutOfTime -> text.timeUpHeading
+
+-- | 作った単語の1行。得点と意味を添える。
+wordLine :: forall slots m. Text -> Glossary -> WordMade -> H.ComponentHTML Action slots m
+wordLine text glossary { word, points } = HH.li_
+  ( [ HH.span_ [ HH.text word ], HH.span_ [ HH.text (scoreText text points) ] ]
+      <> map (\words -> HH.p_ [ HH.text words ]) (explanation text glossary word)
+  )
 
 scoreText :: Text -> Int -> String
 scoreText text points = fill text.score [ Tuple "points" (show points) ]

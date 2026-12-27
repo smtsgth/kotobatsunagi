@@ -31,12 +31,17 @@
   --shade: rgb(0 0 0 / 0.55);
   /* chrome-height は、盤面以外の部品が縦に使う高さ。残りに盤面が収まるように駒の大きさを決める */
   --page-margin: 16px;
-  --chrome-height: 312px;
-  --chrome-height-place: 248px;
-  --chrome-height-versus: 360px;
-  --chrome-height-versus-place: 296px;
+  --chrome-height: 326px;
+  --chrome-height-place: 304px;
+  --chrome-height-versus: 374px;
+  --chrome-height-versus-place: 352px;
+  /* 作った単語の意味を出す欄の高さ。1行は21px */
+  --word-height: 66px;
+  --word-height-place: 44px;
   --content-width: 440px;
   /* letter-font は駒の文字、text-font はそれ以外の文字 */
   --letter-font: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  /* 意味には、同梱のフォントにない漢字が多く出るので、端末の書体でそろえる */
+  --meaning-font: "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
   --text-font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
 }

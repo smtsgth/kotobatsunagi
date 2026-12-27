@@ -10,6 +10,7 @@ import Test.Core.BundledSpec as BundledSpec
 import Test.Core.ConfigSpec as ConfigSpec
 import Test.Core.DictionarySpec as DictionarySpec
 import Test.Core.GameSpec as GameSpec
+import Test.Core.MeaningsSpec as MeaningsSpec
 import Test.Core.RecordsSpec as RecordsSpec
 import Test.Core.SoundSpec as SoundSpec
 import Test.Core.VersusSpec as VersusSpec
@@ -25,6 +26,7 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   SoundSpec.spec
   BoardSpec.spec
   DictionarySpec.spec
+  MeaningsSpec.spec
   WordsSpec.spec
   GameSpec.spec
   VersusSpec.spec

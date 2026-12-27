@@ -7,12 +7,13 @@ module UI.App (component) where
 
 import Prelude
 
-import App.Load (Loaded, variables)
+import App.Load (Loaded, loadMeanings, variables)
 import App.Prefs (Prefs)
 import App.Prefs as Prefs
 import App.Storage (Saved)
 import App.Storage as Storage
 import Core.Config (Settings, freeLetters, letters, offers)
+import Core.Meanings (Glossary(..))
 import Core.Records (Records)
 import Core.Records as Records
 import Core.Versus (Versus, offered)
@@ -62,6 +63,7 @@ data Overlay
 
 type State =
   { loaded :: Loaded
+  , glossary :: Glossary
   , prefs :: Prefs
   , settings :: Settings
   , versus :: Versus
@@ -102,6 +104,7 @@ component :: forall query output m. MonadAff m => H.Component query Loaded outpu
 component = H.mkComponent
   { initialState: \loaded ->
       { loaded
+      , glossary: Loading
       , prefs: Prefs.fresh
       , settings: loaded.config.rules.defaults
       , versus: loaded.config.versus.defaults
@@ -116,7 +119,7 @@ component = H.mkComponent
   }
 
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
-render { loaded, prefs, settings, versus, records, saved, screen, overlay } =
+render { loaded, glossary, prefs, settings, versus, records, saved, screen, overlay } =
   HH.div [ HP.id "app", HE.onClick (const FirstTouch), HP.style (joinWith ";" paints), classes (given mixed "mixed") ]
     [ HH.div [ HP.id "backdrop" ] [], base, maybeOverlay ]
   where
@@ -137,6 +140,7 @@ render { loaded, prefs, settings, versus, records, saved, screen, overlay } =
       HH.slot (Proxy :: Proxy "play") unit Play.component
         { setup: { rules, settings: chosen, tiles: loaded.config.tiles, dictionary: loaded.dictionary, easy: loaded.easy }
         , text
+        , glossary
         , ui: loaded.config.ui
         , versus: loaded.config.versus
         , start
@@ -219,7 +223,11 @@ handleAction :: forall output m. MonadAff m => Action -> H.HalogenM State Action
 handleAction = case _ of
   Initialize -> do
     H.liftEffect followVisibility
-    { rules, versus } <- H.gets _.loaded.config
+    config <- H.gets _.loaded.config
+    let { rules, versus } = config
+    void $ H.fork do
+      glossary <- H.liftAff (loadMeanings config)
+      H.modify_ _ { glossary = glossary }
     prefs <- H.liftEffect (Storage.load Storage.prefs)
     records <- H.liftEffect (Storage.load Storage.records)
     saved <- H.liftEffect (Storage.load Storage.game)

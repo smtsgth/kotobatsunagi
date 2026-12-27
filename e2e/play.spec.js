@@ -34,6 +34,29 @@ test("マウスでなぞって単語を消すと、得点が入り、駒が補�
   await expect(page.locator(".tile")).toHaveCount(30);
 });
 
+test("単語を作ると意味が出て、つなぐ間は文字に替わり、結果でも読める", async ({ page }) => {
+  await page.route("**/dict/meanings.txt", (route) => route.fulfill({ body: "ねこ 猫:身軽な動物/根粉:根の粉\n" }));
+  await openWithCats(page);
+  await expect(page.locator("#word")).toHaveText("作った単語の意味がここに出ます");
+  await makeCat(page);
+  await expect(page.locator("#word p")).toHaveText(["猫: 身軽な動物", "根粉: 根の粉"]);
+  await ready(page);
+  await hold(page, ...(await findCat(page)));
+  await expect(page.locator("#word")).toHaveText("ねこ");
+  await page.mouse.up();
+  await ready(page);
+  await press(page, "pause", "quit", "yes");
+  await expect(page.getByRole("dialog").locator("li p")).toHaveText(["猫: 身軽な動物", "根粉: 根の粉"]);
+});
+
+test("意味を読み込めなくても遊べる", async ({ page }) => {
+  await page.route("**/dict/meanings.txt", (route) => route.abort());
+  await openWithCats(page);
+  await makeCat(page);
+  await expect(page.locator("#score")).toHaveText("40点");
+  await expect(page.locator("#word")).toHaveText("意味を読み込めませんでした");
+});
+
 test("指でなぞって単語を消せる", async ({ page, isMobile }) => {
   test.skip(!isMobile, "タッチのある端末だけ");
   await openWithCats(page);
