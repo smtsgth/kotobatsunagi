@@ -20,6 +20,7 @@ import Core.Config (Amount(..), Background, Config, Design, DictionaryInfo, Hand
 import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, boolean, check, child, distinct, key, letters, nullable, number, object, oneLetter, oneOf, parseFile, satisfying, string, strings, within)
 import Core.Config.Decode (ConfigError(..), Problem(..), describeError) as Decode
 import Core.Sound (parseSound)
+import Core.Versus (parseVersus)
 import Data.Argonaut.Core (toNumber)
 import Data.Argonaut.Core as Json
 import Data.Argonaut.Decode (decodeJson)
@@ -46,6 +47,7 @@ type Sources =
   , designs :: String
   , surfaces :: String
   , sound :: String
+  , versus :: String
   }
 
 -- | public/ から見た、設定ファイルの場所。
@@ -60,12 +62,13 @@ configPaths =
   , designs: "config/designs.json"
   , surfaces: "config/surfaces.json"
   , sound: "config/sound.json"
+  , versus: "config/versus.json"
   }
 
 -- | 渡された読み方で、すべての設定ファイルを読む。
 readSources :: forall m. Applicative m => (String -> m String) -> m Sources
 readSources read =
-  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, surfaces: _, sound: _ }
+  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, surfaces: _, sound: _, versus: _ }
     <$> read configPaths.rules
     <*> read configPaths.tiles
     <*> read configPaths.ui
@@ -75,13 +78,14 @@ readSources read =
     <*> read configPaths.designs
     <*> read configPaths.surfaces
     <*> read configPaths.sound
+    <*> read configPaths.versus
 
 -- ---------------------------------------------------------- JSON の検査と変換
 
 -- | すべてのファイルを調べ、誤りはファイルごとに最初の1件を集めて返す。
 parseConfig :: Sources -> Either (Array ConfigError) Config
 parseConfig sources = toEither $
-  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, surfaces: _, sound: _ }
+  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, surfaces: _, sound: _, versus: _ }
     <$> collect (parseRules sources.rules)
     <*> collect (parseTiles sources.tiles)
     <*> collect (parseUi sources.ui)
@@ -91,6 +95,7 @@ parseConfig sources = toEither $
     <*> collect (parseDesigns sources.designs)
     <*> collect (parseSurfaces sources.surfaces)
     <*> collect (parseSound configPaths.sound sources.sound)
+    <*> collect (parseVersus configPaths.versus sources.versus)
   where
   -- V は、途中で止まる Either と違い、すべての誤りをつなげて残す
   collect :: forall a. Either ConfigError a -> V (Array ConfigError) a

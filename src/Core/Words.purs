@@ -15,6 +15,7 @@ module Core.Words
   , longest
   , makeable
   , paths
+  , pathsFrom
   , spelled
   , through
   , validate
@@ -92,6 +93,10 @@ makeable limit range dictionary accept board = go 0 Set.empty
 paths :: Range -> Dictionary -> (String -> Boolean) -> Board -> Array Path
 paths range dictionary accept board =
   placed board >>= \{ pos } -> map _.path (searchFrom range dictionary accept board pos)
+
+-- | そのマスから始まるつなぎ方だけ。CPU が、盤面を少しずつ調べるのに使う。
+pathsFrom :: Range -> Dictionary -> (String -> Boolean) -> Board -> Pos -> Array Path
+pathsFrom range dictionary accept board = map _.path <<< searchFrom range dictionary accept board
 
 -- | paths の最初の1つ。見つかった所で探すのをやめる。
 firstPath :: Range -> Dictionary -> (String -> Boolean) -> Board -> Maybe Path

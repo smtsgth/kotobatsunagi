@@ -11,6 +11,7 @@ module Core.Dictionary
   , lines
   , lowerBound
   , normalize
+  , only
   , parse
   , words
   ) where
@@ -53,6 +54,11 @@ describeError = case _ of
 -- | すべての単語。
 words :: Dictionary -> Array String
 words (Dictionary list) = list
+
+-- | 条件に合う単語だけの一覧。条件には、一覧の中の位置と単語を渡す。並び順は変わらない。
+only :: (Int -> String -> Boolean) -> Dictionary -> Dictionary
+only keep (Dictionary list) =
+  Dictionary (Array.catMaybes (Array.mapWithIndex (\index word -> if keep index word then Just word else Nothing) list))
 
 -- | 小さい文字を、対応表に従って大きい文字に直す。
 normalize :: Tiles -> String -> String

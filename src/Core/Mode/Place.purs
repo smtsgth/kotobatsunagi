@@ -5,7 +5,8 @@
 -- | - 手持ちを置く: 配られた手持ちから1つ選んで置き(play)、補充があれば手持ちに1つ足す。
 -- | - 好きな文字を置く: 手持ちはなく、好きな文字を選んで決まった数だけ置く(write)。
 module Core.Mode.Place
-  ( hint
+  ( dealHand
+  , hint
   , movesLeft
   , play
   , start
@@ -53,9 +54,13 @@ start setup supply =
 
   -- 好きな文字を置ける数。最初の空きマスの数から決める
   limit = Int.floor (Int.toNumber (Array.length (gaps begun.board)) * setup.rules.modes.place.lettersPerGap)
-  Tuple hand rest = case setup.settings.place.hand of
-    Drawn count -> drawMany count setup.tiles.tiles begun.supply
-    OneEach -> oneEach (map _.letter setup.tiles.tiles) begun.supply
+  Tuple hand rest = dealHand setup begun.supply
+
+-- | 1人分の手持ちを配る。
+dealHand :: Setup -> Supply -> Tuple (Array Tile) Supply
+dealHand setup = case setup.settings.place.hand of
+  Drawn count -> drawMany count setup.tiles.tiles
+  OneEach -> oneEach (map _.letter setup.tiles.tiles)
 
 -- | どの文字も1個ずつ。並びは tiles.json と同じ。
 oneEach :: Array String -> Supply -> Tuple (Array Tile) Supply

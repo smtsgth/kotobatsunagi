@@ -9,6 +9,7 @@ module UI.Panel
   , given
   , howTo
   , level
+  , levelWith
   , only
   , picker
   , question
@@ -109,24 +110,30 @@ choiceWith :: forall a slots action. Eq a => { enabled :: a -> Boolean, note :: 
 choiceWith { enabled, note } { name, label, options, describe, current, choose } = picker
   { name, label, kind: "words", options, current: Just current, choose, enabled, note, look: \value -> [ HH.span_ [ HH.text (describe value) ] ] }
 
--- | least から top までの段で数を選ぶつまみ。done は、つまみを離したときにすること。
-level
-  :: forall slots action
-   . { name :: String, label :: String, least :: Int, top :: Int, current :: Int, choose :: Int -> action, done :: Maybe action }
-  -> HH.HTML slots action
-level { name, label, least, top, current, choose, done } =
+-- | least から top まで、1つずつ選ぶつまみ。done は、つまみを離したときにすること。
+type Level action =
+  { name :: String, label :: String, least :: Int, top :: Int, current :: Int, choose :: Int -> action, done :: Maybe action }
+
+level :: forall slots action. Level action -> HH.HTML slots action
+level options = levelWith { step: 1, shown: show options.current, note: "" } options
+
+-- | step ごとに選ぶとき。shown は今の値の見せ方、note は下に添える文(なければ空)。
+levelWith :: forall slots action. { step :: Int, shown :: String, note :: String } -> Level action -> HH.HTML slots action
+levelWith { step, shown, note } { name, label, least, top, current, choose, done } =
   HH.label [ classes [ "level" ] ]
     [ HH.span_ [ HH.text label ]
-    , HH.span [ attr "aria-hidden" "true" ] [ HH.text (show current) ]
+    , HH.span [ attr "aria-hidden" "true" ] [ HH.text shown ]
     , HH.input
         [ HP.type_ HP.InputRange
         , HP.id name
         , HP.min (Int.toNumber least)
         , HP.max (Int.toNumber top)
+        , HP.step (HP.Step (Int.toNumber step))
         , HP.value (show current)
         , HE.onValueInput (choose <<< fromMaybe current <<< Int.fromString)
         , HE.handler' EventTypes.change (const done)
         ]
+    , only (note /= "") (HH.small_ [ HH.text note ])
     ]
 
 -- | 選んでいる操作の遊び方。

@@ -1,0 +1,193 @@
+{
+  "defaults": {
+    "seats": [
+      { "kind": "human", "name": "", "preset": "normal" },
+      { "kind": "cpu", "name": "まつ", "preset": "normal" },
+      { "kind": "none", "name": "たけ", "preset": "strong" },
+      { "kind": "none", "name": "うめ", "preset": "calm" }
+    ],
+    "shuffled": false,
+    "turnSeconds": null,
+    "goal": null
+  },
+  "choices": {
+    "turnSeconds": [null, 15, 30, 60],
+    "goal": [null, 300, 500, 1000, 2000]
+  },
+  "nameLength": 8,
+  "limits": { "budgetMs": 6000, "sliceMs": 12, "surveySpots": 150, "replySpots": 40 },
+  "showMs": { "letter": 180, "choice": 500 },
+  "groups": [
+    {
+      "id": "vocabulary",
+      "name": "語彙",
+      "params": [
+        { "id": "vocabulary", "name": "知っている単語", "note": "辞書の約10万語のうち、知っている割合", "min": 0, "max": 100, "step": 1, "scale": 1, "unit": "%" },
+        { "id": "easyWords", "name": "やさしい単語", "note": "よく使うやさしい語のうち、知っている割合", "min": 0, "max": 100, "step": 1, "scale": 1, "unit": "%" },
+        { "id": "shortest", "name": "最短の長さ", "note": "これより短い単語は作らない", "min": 1, "max": 8, "step": 1, "scale": 1, "unit": "文字" },
+        { "id": "longest", "name": "最長の長さ", "note": "これより長い単語は作らない", "min": 1, "max": 8, "step": 1, "scale": 1, "unit": "文字" }
+      ]
+    },
+    {
+      "id": "notice",
+      "name": "気づき",
+      "params": [
+        { "id": "sight", "name": "見渡す広さ", "note": "1手ごとに調べるマスの割合。何も見つからなければ、見つかるまで広げる", "min": 1, "max": 100, "step": 1, "scale": 1, "unit": "%" },
+        { "id": "miss", "name": "見落とし", "note": "作れる単語に気づかない割合", "min": 0, "max": 100, "step": 1, "scale": 1, "unit": "%" },
+        { "id": "longMiss", "name": "長い単語の見落とし", "note": "3文字を超えると、1文字ごとに増える見落とし", "min": 0, "max": 50, "step": 1, "scale": 1, "unit": "%" },
+        { "id": "fatigue", "name": "疲れ", "note": "1手ごとに狭くなる、見渡す広さ", "min": 0, "max": 20, "step": 1, "scale": 1, "unit": "%" }
+      ]
+    },
+    {
+      "id": "ahead",
+      "name": "先読み",
+      "params": [
+        { "id": "breadth", "name": "比べる手の数", "note": "先を読んで比べる手の数。好みに合う順に選ぶ", "min": 1, "max": 30, "step": 1, "scale": 1, "unit": "手" },
+        { "id": "depth", "name": "読む深さ", "note": "自分の手の後、何手先まで読むか", "min": 0, "max": 4, "step": 1, "scale": 1, "unit": "手" },
+        { "id": "endDepth", "name": "終盤の深読み", "note": "補充が尽きた後などに、さらに読む手の数", "min": 0, "max": 3, "step": 1, "scale": 1, "unit": "手" }
+      ]
+    },
+    {
+      "id": "taste",
+      "name": "手の好み",
+      "params": [
+        { "id": "points", "name": "得点", "note": "取れる点をどれだけ重んじるか", "min": 0, "max": 200, "step": 5, "scale": 1, "unit": "%" },
+        { "id": "length", "name": "長い単語", "note": "最短より1文字長くなるごとに足す点。負なら短い単語を好む", "min": -50, "max": 50, "step": 1, "scale": 1, "unit": "点" },
+        { "id": "combo", "name": "まとめて作る", "note": "1手で2語目からの、1語ごとに足す点(自動判定の連鎖、置くの横と縦)", "min": 0, "max": 100, "step": 5, "scale": 1, "unit": "点" },
+        { "id": "rare", "name": "珍しい文字", "note": "単語に使う文字が珍しいほど足す点", "min": -50, "max": 50, "step": 1, "scale": 1, "unit": "点" },
+        { "id": "low", "name": "下の段", "note": "1段下がるごとに足す点。負なら上の段を好む", "min": -20, "max": 20, "step": 1, "scale": 1, "unit": "点" },
+        { "id": "center", "name": "盤面の中央", "note": "中央から1マス離れるごとに引く点。負なら端を好む", "min": -20, "max": 20, "step": 1, "scale": 1, "unit": "点" },
+        { "id": "build", "name": "単語の種まき", "note": "置くだけの手で、単語の始まりになる並びの1文字ごとに足す点", "min": 0, "max": 50, "step": 1, "scale": 1, "unit": "点" }
+      ]
+    },
+    {
+      "id": "rivalry",
+      "name": "駆け引き",
+      "params": [
+        { "id": "guard", "name": "相手の点を防ぐ", "note": "先読みで、ほかの人が取れる点をどれだけ嫌うか", "min": 0, "max": 200, "step": 5, "scale": 1, "unit": "%" },
+        { "id": "plan", "name": "次の自分の点", "note": "先読みで、自分が次に取れる点をどれだけ重んじるか", "min": 0, "max": 200, "step": 5, "scale": 1, "unit": "%" },
+        { "id": "leader", "name": "強い相手を警戒", "note": "ほかの人の中で最も点の高い人の点を、さらに嫌う", "min": 0, "max": 200, "step": 5, "scale": 1, "unit": "%" },
+        { "id": "chase", "name": "追う強気", "note": "負けている間、得点をさらに重んじる", "min": 0, "max": 200, "step": 5, "scale": 1, "unit": "%" },
+        { "id": "protect", "name": "勝ちを守る", "note": "勝っている間、相手の点をさらに嫌う", "min": 0, "max": 200, "step": 5, "scale": 1, "unit": "%" },
+        { "id": "mercy", "name": "手加減", "note": "これだけ勝っていると、点の低い手を選ぶ。0なら手加減しない", "min": 0, "max": 500, "step": 10, "scale": 1, "unit": "点" }
+      ]
+    },
+    {
+      "id": "mood",
+      "name": "むら",
+      "params": [
+        { "id": "whim", "name": "気まぐれ", "note": "手の値打ちに、この点まで無作為に足し引きする", "min": 0, "max": 200, "step": 5, "scale": 1, "unit": "点" },
+        { "id": "slip", "name": "うっかり", "note": "気づいた手から無作為に選んでしまう割合", "min": 0, "max": 100, "step": 1, "scale": 1, "unit": "%" }
+      ]
+    },
+    {
+      "id": "time",
+      "name": "考える時間",
+      "params": [
+        { "id": "think", "name": "1手の時間", "note": "1手にかける時間", "min": 0, "max": 10000, "step": 100, "scale": 1000, "unit": "秒" },
+        { "id": "sway", "name": "時間のばらつき", "note": "1手の時間が、手ごとに前後する割合", "min": 0, "max": 100, "step": 5, "scale": 1, "unit": "%" },
+        { "id": "hurry", "name": "急ぎ", "note": "持ち時間が半分を切ったとき、早める割合", "min": 0, "max": 100, "step": 5, "scale": 1, "unit": "%" }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "id": "calm",
+      "name": "おっとり",
+      "note": "やさしい単語だけを知り、よく見落とす。差が開くと手加減する",
+      "values": {
+        "vocabulary": 2, "easyWords": 70, "shortest": 1, "longest": 3,
+        "sight": 20, "miss": 40, "longMiss": 20, "fatigue": 0,
+        "breadth": 6, "depth": 0, "endDepth": 0,
+        "points": 100, "length": 0, "combo": 10, "rare": 0, "low": 0, "center": 0, "build": 3,
+        "guard": 60, "plan": 40, "leader": 0, "chase": 0, "protect": 0, "mercy": 150,
+        "whim": 40, "slip": 20,
+        "think": 2000, "sway": 30, "hurry": 50
+      }
+    },
+    {
+      "id": "normal",
+      "name": "ふつう",
+      "note": "よくある単語を知り、目の前の点を取る",
+      "values": {
+        "vocabulary": 30, "easyWords": 100, "shortest": 1, "longest": 5,
+        "sight": 50, "miss": 15, "longMiss": 10, "fatigue": 0,
+        "breadth": 6, "depth": 0, "endDepth": 0,
+        "points": 100, "length": 0, "combo": 10, "rare": 0, "low": 0, "center": 0, "build": 8,
+        "guard": 60, "plan": 40, "leader": 0, "chase": 0, "protect": 0, "mercy": 0,
+        "whim": 20, "slip": 5,
+        "think": 1500, "sway": 30, "hurry": 50
+      }
+    },
+    {
+      "id": "strong",
+      "name": "手ごわい",
+      "note": "語彙が広く、相手の次の手も考える",
+      "values": {
+        "vocabulary": 70, "easyWords": 100, "shortest": 1, "longest": 7,
+        "sight": 85, "miss": 5, "longMiss": 4, "fatigue": 0,
+        "breadth": 8, "depth": 1, "endDepth": 1,
+        "points": 100, "length": 0, "combo": 20, "rare": 0, "low": 0, "center": 0, "build": 8,
+        "guard": 60, "plan": 40, "leader": 0, "chase": 0, "protect": 0, "mercy": 0,
+        "whim": 5, "slip": 1,
+        "think": 1500, "sway": 30, "hurry": 50
+      }
+    },
+    {
+      "id": "master",
+      "name": "名人",
+      "note": "すべての単語を知り、見落とさず、先まで読む",
+      "values": {
+        "vocabulary": 100, "easyWords": 100, "shortest": 1, "longest": 8,
+        "sight": 100, "miss": 0, "longMiss": 0, "fatigue": 0,
+        "breadth": 12, "depth": 2, "endDepth": 1,
+        "points": 100, "length": 0, "combo": 0, "rare": 0, "low": 0, "center": 0, "build": 8,
+        "guard": 80, "plan": 50, "leader": 20, "chase": 0, "protect": 0, "mercy": 0,
+        "whim": 0, "slip": 0,
+        "think": 1500, "sway": 20, "hurry": 50
+      }
+    },
+    {
+      "id": "greedy",
+      "name": "欲張り",
+      "note": "長い単語を狙い、相手のことは考えない",
+      "values": {
+        "vocabulary": 60, "easyWords": 100, "shortest": 1, "longest": 8,
+        "sight": 90, "miss": 10, "longMiss": 0, "fatigue": 0,
+        "breadth": 6, "depth": 0, "endDepth": 0,
+        "points": 100, "length": 25, "combo": 40, "rare": 10, "low": 0, "center": 0, "build": 8,
+        "guard": 60, "plan": 40, "leader": 0, "chase": 50, "protect": 0, "mercy": 0,
+        "whim": 10, "slip": 2,
+        "think": 1500, "sway": 30, "hurry": 50
+      }
+    },
+    {
+      "id": "tricky",
+      "name": "意地悪",
+      "note": "自分の点よりも、相手の点を減らす手を選ぶ",
+      "values": {
+        "vocabulary": 60, "easyWords": 100, "shortest": 1, "longest": 6,
+        "sight": 80, "miss": 5, "longMiss": 5, "fatigue": 0,
+        "breadth": 14, "depth": 1, "endDepth": 1,
+        "points": 70, "length": 0, "combo": 10, "rare": 0, "low": 0, "center": 0, "build": 0,
+        "guard": 160, "plan": 40, "leader": 80, "chase": 0, "protect": 40, "mercy": 0,
+        "whim": 10, "slip": 2,
+        "think": 1500, "sway": 30, "hurry": 50
+      }
+    },
+    {
+      "id": "fickle",
+      "name": "気まぐれ",
+      "note": "語彙は広いが、手に大きなむらがある",
+      "values": {
+        "vocabulary": 80, "easyWords": 100, "shortest": 1, "longest": 8,
+        "sight": 60, "miss": 20, "longMiss": 0, "fatigue": 2,
+        "breadth": 6, "depth": 0, "endDepth": 0,
+        "points": 100, "length": 0, "combo": 10, "rare": 0, "low": 0, "center": 0, "build": 8,
+        "guard": 60, "plan": 40, "leader": 0, "chase": 0, "protect": 0, "mercy": 0,
+        "whim": 120, "slip": 25,
+        "think": 1500, "sway": 100, "hurry": 50
+      }
+    }
+  ]
+}

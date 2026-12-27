@@ -13,6 +13,7 @@ import Test.Core.GameSpec as GameSpec
 import Test.Core.MeaningsSpec as MeaningsSpec
 import Test.Core.RecordsSpec as RecordsSpec
 import Test.Core.SoundSpec as SoundSpec
+import Test.Core.VersusSpec as VersusSpec
 import Test.Core.WordsSpec as WordsSpec
 import Test.Spec.Reporter.Console (consoleReporter)
 import Test.Spec.Runner.Node (runSpecAndExitProcess)
@@ -28,6 +29,7 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   MeaningsSpec.spec
   WordsSpec.spec
   GameSpec.spec
+  VersusSpec.spec
   RecordsSpec.spec
   PrefsSpec.spec
   StorageSpec.spec
