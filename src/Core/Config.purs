@@ -9,13 +9,16 @@ module Core.Config
   , Design
   , Surface
   , BoardShape
+  , BoardChoices
   , BoardSize
   , Choices
   , Config
   , Control(..)
   , DictionaryInfo
+  , Hand(..)
   , KeyPage
   , Modes
+  , PlaceSettings
   , Pos
   , Rules
   , Score
@@ -31,11 +34,13 @@ module Core.Config
   , controlName
   , controlNamed
   , controls
+  , fits
   , freeLetters
   , less
   , minWordLength
   , notOffered
   , offers
+  , refills
   , withId
   ) where
 
@@ -79,6 +84,28 @@ less = case _ of
   Limited count -> Limited (max 0 (count - 1))
   Unlimited -> Unlimited
 
+-- | 置く操作で、始めに持つ駒。JSON では、数か "all" で書く。
+-- |
+-- | - Drawn: 出やすさに合わせて引いた駒を、この数だけ
+-- | - OneEach: すべての文字を1個ずつ
+data Hand = Drawn Int | OneEach
+
+derive instance Eq Hand
+
+instance EncodeJson Hand where
+  encodeJson = case _ of
+    Drawn count -> encodeJson count
+    OneEach -> encodeJson "all"
+
+instance DecodeJson Hand where
+  decodeJson json
+    | toString json == Just "all" = Right OneEach
+    | otherwise = Drawn <$> decodeJson json
+
+instance Show Hand where
+  show (Drawn n) = "(Drawn " <> show n <> ")"
+  show OneEach = "OneEach"
+
 -- | 遊び方の操作。増やすと、対応が要る場所をコンパイラーが教える(controls の一覧だけは手で足す)。
 -- |
 -- | - Trace: 隣り合う駒をなぞる
@@ -118,7 +145,7 @@ type Pos = { column :: Int, row :: Int }
 -- | 長方形から missing のマスを除いた形。
 type BoardShape = { size :: BoardSize, missing :: Array Pos }
 
--- | 選べる形。同じ名前で、盤面の大きさごとに描く。
+-- | 選べる形。同じ名前で、いくつかの大きさに描く。描いていない大きさは boardShape が引き伸ばす。
 type Shape = { id :: String, name :: String, drawings :: Array BoardShape }
 
 -- | 遊ぶ人が選べるルール。1回のプレイの間は変わらない。
@@ -129,31 +156,45 @@ type Settings =
   , board :: BoardSize
   -- | Shape の id。Nothing は長方形
   , shape :: Maybe String
+  -- | なぞる操作の最短の長さ
   , minWordLength :: Int
   , hints :: Amount
+  -- | 単語になった駒を、消さずに盤面に残すか
+  , keep :: Boolean
+  , place :: PlaceSettings
   }
 
+-- | 置く操作だけの設定。ほかの操作の最短の長さとは、別に選ぶ。
+type PlaceSettings = { minWordLength :: Int, hand :: Hand }
+
 -- | ルールの設定の画面に並べる選択肢。
+-- | 手持ちは、並べた値(hands)のほかに、1個から mostHand 個までの好きな数を選べる。
 type Choices =
   { control :: Array Control
   , timeLimitSeconds :: Array (Maybe Int)
   , refill :: Array Amount
-  , board :: Array BoardSize
+  , board :: BoardChoices
   , shape :: Array (Maybe String)
   , minWordLength :: Array Int
   , hints :: Array Amount
+  , keep :: Array Boolean
+  , place :: { minWordLength :: Array Int, mostHand :: Int, hands :: Array Hand }
   }
 
--- | 操作ごとの決まり。なぞる操作の最短の長さは、遊ぶ人が選ぶので、ここにはない。
+-- | 盤面の大きさの選び方。縦と横を least から most まで1マスずつ選べ、
+-- | よく使う大きさは presets からすぐに選べる。
+type BoardChoices = { least :: Int, most :: Int, presets :: Array BoardSize }
+
+-- | 操作ごとの決まり。なぞる操作と置く操作の最短の長さは、遊ぶ人が選ぶので、ここにはない。
 -- |
 -- | - hintLetters: ヒントで光らせる、単語の最初の文字の数
--- | - handSize: 手持ちの駒の数
+-- | - maxChain: 1手で続けて消える回数の上限
 -- | - filledRatio: 始めに駒を置いておくマスの割合
 -- | - lettersPerGap: 好きな文字を置くときに置ける数。最初の空きマス1つ当たり
 type Modes =
   { trace :: { hintLetters :: Int }
-  , swap :: { minWordLength :: Int }
-  , place :: { minWordLength :: Int, handSize :: Int, filledRatio :: Number, lettersPerGap :: Number }
+  , swap :: { minWordLength :: Int, maxChain :: Int }
+  , place :: { filledRatio :: Number, lettersPerGap :: Number }
   }
 
 -- | 得点は、文字数の exponent 乗に coefficient を掛けたもの。
@@ -172,6 +213,8 @@ type Rules =
   , recordCount :: Int
   -- | 始めの盤面を作り直す回数の上限。条件に合う盤面が見つからなくても、ここで止める
   , dealAttempts :: Int
+  -- | 残りの手を数えるのを、ここで止める。大きな盤面で1手ごとに待たせないため
+  , countLimit :: Int
   }
 
 -- | 駒の文字と、出やすさ。weight が2倍なら2倍出やすい。
@@ -211,6 +254,13 @@ type Ui =
   , hitRadius :: Number
   -- | 速くなぞったときに、1マス当たり何点を調べるか
   , tracePointsPerCell :: Int
+  -- | 手持ちの1段に並べる数と、段の数の上限。収まらない分は横にスクロールする
+  , handColumns :: Int
+  , handRows :: Int
+  -- | 大きな盤面で、見えている範囲の外側にも描いておくマスの数
+  , spareCells :: Int
+  -- | 矢印のボタンで1度に動かす、見えている幅に対する割合
+  , panRatio :: Number
   }
 
 -- | text.json の中身。画面に出す文言で、{ } の部分は Core.Bundled の fill が値に置き換える。
@@ -233,7 +283,13 @@ type Text =
   , refillUnlimited :: String
   , placesLeft :: String
   , wordsLeft :: String
+  , wordsLeftMany :: String
   , swapsLeft :: String
+  , swapsLeftMany :: String
+  , panLeft :: String
+  , panRight :: String
+  , panUp :: String
+  , panDown :: String
   , hint :: String
   , hintUnlimited :: String
   , pause :: String
@@ -302,13 +358,24 @@ type Text =
   , refillUnlimitedChoice :: String
   , refillNeedsTime :: String
   , refillNoneForPlace :: String
+  , refillUnused :: String
   , board :: String
   , boardSize :: String
+  , boardColumns :: String
+  , boardRows :: String
   , shape :: String
   , shapeRectangle :: String
   , minWordLength :: String
   , minWordLengthCount :: String
   , minWordLengthFixed :: String
+  , keep :: String
+  , keepOff :: String
+  , keepOn :: String
+  , hand :: String
+  , handCount :: String
+  , handOneEach :: String
+  , handSize :: String
+  , handUnused :: String
   , hints :: String
   , hintsNone :: String
   , hintsCount :: String
@@ -336,8 +403,14 @@ type Text =
   , howToSwap :: String
   , howToPlace :: String
   , howToWrite :: String
+  , howToVanish :: String
+  , howToKeep :: String
+  , howToKeepTrace :: String
   , howToFall :: String
   , howToHand :: String
+  , howToHandOnly :: String
+  , howToPan :: String
+  , howToPanPlace :: String
   , howToSmall :: String
   , howToEnd :: String
   , howToEndPlace :: String
@@ -410,15 +483,37 @@ withId :: forall id r. Eq id => id -> Array { id :: id | r } -> Maybe { id :: id
 withId id = Array.find (\option -> option.id == id)
 
 -- | 選んだ大きさと形の盤面。
+-- | その大きさの絵がなければ、中に収まる最も大きな絵を、縦横それぞれに引き伸ばす。
 boardShape :: Rules -> Settings -> BoardShape
 boardShape rules { board, shape } = fromMaybe { size: board, missing: [] } do
   id <- shape
   { drawings } <- withId id rules.shapes
-  Array.find (\drawing -> drawing.size == board) drawings
+  drawing <- Array.last (Array.sortWith area (Array.filter (fits board) drawings))
+  pure { size: board, missing: Array.filter (lacks drawing) everyPos }
+  where
+  area { size } = size.columns * size.rows
+  everyPos = do
+    row <- Array.range 0 (board.rows - 1)
+    column <- Array.range 0 (board.columns - 1)
+    pure { column, row }
+
+  lacks { size, missing } { column, row } =
+    Array.elem { column: source size.columns board.columns column, row: source size.rows board.rows row } missing
+  -- 引き伸ばした後の index 番目のマスの中心が、元の絵では何番目のマスに当たるか
+  source drawn stretched index = (2 * index + 1) * drawn / (2 * stretched)
+
+-- | 絵が、その大きさの盤面に収まるか。
+fits :: BoardSize -> BoardShape -> Boolean
+fits board { size } = size.columns <= board.columns && size.rows <= board.rows
+
+-- | 駒の補充を使う遊び方か。落ちる駒がなければ、置く操作のほかでは盤面に空きができない。
+refills :: Settings -> Boolean
+refills settings = settings.control == Place || not settings.keep
 
 -- | 手持ちを使わず、好きな文字を選んで置く遊び方か。
+-- | 全文字を1個ずつ持つときは、補充がなくても、持っている駒を置く。
 freeLetters :: Settings -> Boolean
-freeLetters settings = settings.control == Place && settings.refill == Limited 0
+freeLetters settings = settings.control == Place && settings.refill == Limited 0 && settings.place.hand /= OneEach
 
 -- | 保存してあった設定が、今の選択肢にすべてあるか。
 offers :: Rules -> Settings -> Boolean
@@ -430,15 +525,21 @@ notOffered choices settings = Array.mapMaybe (\(Tuple name offered) -> if offere
   [ Tuple "control" (Array.elem settings.control choices.control)
   , Tuple "timeLimitSeconds" (Array.elem settings.timeLimitSeconds choices.timeLimitSeconds)
   , Tuple "refill" (Array.elem settings.refill choices.refill)
-  , Tuple "board" (Array.elem settings.board choices.board)
+  , Tuple "board" (between choices.board.least choices.board.most settings.board.columns && between choices.board.least choices.board.most settings.board.rows)
   , Tuple "shape" (Array.elem settings.shape choices.shape)
   , Tuple "minWordLength" (Array.elem settings.minWordLength choices.minWordLength)
   , Tuple "hints" (Array.elem settings.hints choices.hints)
+  , Tuple "keep" (Array.elem settings.keep choices.keep)
+  , Tuple "place" (Array.elem settings.place.minWordLength choices.place.minWordLength && handOffered)
   ]
+  where
+  handOffered = case settings.place.hand of
+    Drawn count -> between 1 choices.place.mostHand count
+    OneEach -> Array.elem OneEach choices.place.hands
 
 -- | その設定で単語とみなす、最短の長さ。
 minWordLength :: Rules -> Settings -> Int
 minWordLength rules settings = case settings.control of
   Trace -> settings.minWordLength
   Swap -> rules.modes.swap.minWordLength
-  Place -> rules.modes.place.minWordLength
+  Place -> settings.place.minWordLength

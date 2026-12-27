@@ -9,7 +9,7 @@ import Data.Tuple (Tuple(..))
 import Test.Fixture (at)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
-import UI.Gesture (Gesture, Outcome, cellAt, cellsBetween, idle, move, press, release, swapMove, swapRelease)
+import UI.Gesture (Gesture, Outcome, cellAt, cellsBetween, idle, move, press, release, swapMove, swapRelease, visible)
 
 spec :: Spec Unit
 spec = do
@@ -57,6 +57,13 @@ spec = do
       cellAt 0.44 size box { x: 30.0, y: 10.0 } `shouldEqual` Just (at 1 1)
       cellAt 0.44 size box { x: 30.0, y: 41.0 } `shouldEqual` Nothing
       cellAt 0.44 size box { x: 20.5, y: 20.5 } `shouldEqual` Nothing
+    it "枠の中に見えているマスの範囲を求め、盤面の外へははみ出さない" do
+      let
+        large = { columns: 64, rows: 64 }
+        -- 1マス10px の盤面を、左に100px、下の端が500pxになる所まで動かした状態
+        moved = { left: -100.0, bottom: 500.0, width: 640.0 }
+      visible large moved { left: 5.0, right: 95.0, top: 5.0, bottom: 95.0 } `shouldEqual` { left: 10, right: 19, bottom: 40, top: 49 }
+      visible large moved { left: -900.0, right: 900.0, top: -900.0, bottom: 900.0 } `shouldEqual` { left: 0, right: 63, bottom: 0, top: 63 }
     it "速く動かしても途中のマスを拾う" do
       let cells = cellsBetween { hitRadius: 0.44, tracePointsPerCell: 5 } size box { x: 10.0, y: 30.0 } { x: 50.0, y: 30.0 }
       (foldl (flip move) (press (Just (at 0 0)) idle) cells).selection `shouldEqual` [ at 0 0, at 1 0, at 2 0 ]

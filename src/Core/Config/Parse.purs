@@ -16,7 +16,7 @@ import Prelude
 
 import Core.Board (neighbours)
 import Core.Bundled (messages)
-import Core.Config (Amount(..), Background, Config, Design, DictionaryInfo, Pos, Rules, Surface, Text, Tiles, Ui, allowed, blank, controlName, controlNamed, controls, notOffered, withId)
+import Core.Config (Amount(..), Background, Config, Design, DictionaryInfo, Hand(..), Pos, Rules, Surface, Text, Tiles, Ui, allowed, blank, controlName, controlNamed, controls, fits, notOffered, withId)
 import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, boolean, check, child, distinct, key, letters, nullable, number, object, oneLetter, oneOf, parseFile, satisfying, string, strings, within)
 import Core.Config.Decode (ConfigError(..), Problem(..), describeError) as Decode
 import Core.Sound (parseSound)
@@ -108,19 +108,22 @@ parseRules = parseFile configPaths.rules \at json -> do
   allowRepeatedWords <- key "allowRepeatedWords" boolean at json
   recordCount <- key "recordCount" (atLeast 1) at json
   dealAttempts <- key "dealAttempts" (atLeast 1) at json
+  countLimit <- key "countLimit" (atLeast 1) at json
   -- 初期値が選択肢になければ、設定の画面で何も選ばれていないように見えてしまう
   for_ (notOffered choices defaults) \name ->
     check false (child (child at "defaults") name) messages.notInChoices
   check (Array.all (\id -> isJust (withId id shapes)) (Array.catMaybes choices.shape))
     (child (child at "choices") "shape")
     messages.unknownShape
-  check (Array.all (\{ drawings } -> Array.sort (map _.size drawings) == Array.sort choices.board) shapes)
+  -- 最も小さい盤面に収まる絵があれば、ほかの大きさは引き伸ばして作れる
+  let smallest = { columns: choices.board.least, rows: choices.board.least }
+  check (Array.all (\{ drawings } -> Array.any (fits smallest) drawings) shapes)
     (child at "shapes")
     messages.missingDrawing
   check (allowed defaults defaults.refill)
     (child (child at "defaults") "refill")
     messages.endless
-  pure { defaults, choices, shapes, modes, maxWordLength, score, allowRepeatedWords, recordCount, dealAttempts }
+  pure { defaults, choices, shapes, modes, maxWordLength, score, allowRepeatedWords, recordCount, dealAttempts, countLimit }
   where
   settings maxWordLength at json = do
     control <- key "control" controlOf at json
@@ -130,17 +133,43 @@ parseRules = parseFile configPaths.rules \at json -> do
     shape <- key "shape" (nullable string) at json
     shortest <- key "minWordLength" (within 1 maxWordLength) at json
     hints <- key "hints" amount at json
-    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints }
+    keep <- key "keep" boolean at json
+    place <- key "place" (placeSettings maxWordLength) at json
+    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, place }
+
+  placeSettings maxWordLength at json = do
+    shortest <- key "minWordLength" (within 1 maxWordLength) at json
+    hand <- key "hand" handOf at json
+    pure { minWordLength: shortest, hand }
 
   choicesOf maxWordLength at json = do
     control <- key "control" (array controlOf) at json
     timeLimitSeconds <- key "timeLimitSeconds" (array timeLimit) at json
     refill <- key "refill" (array amount) at json
-    board <- key "board" (array boardSize) at json
+    board <- key "board" boardChoices at json
     shape <- key "shape" (array (nullable string)) at json
     shortest <- key "minWordLength" (array (within 1 maxWordLength)) at json
     hints <- key "hints" (array amount) at json
-    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints }
+    keep <- key "keep" (array boolean) at json
+    place <- key "place" (placeChoices maxWordLength) at json
+    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, place }
+
+  boardChoices at json = do
+    least <- key "least" (within 1 mostCells) at json
+    most <- key "most" (within least mostCells) at json
+    let side = within least most
+    presets <- key "presets" (array (sizeOf side)) at json
+    pure { least, most, presets }
+
+  placeChoices maxWordLength at json = do
+    shortest <- key "minWordLength" (array (within 1 maxWordLength)) at json
+    mostHand <- key "mostHand" (atLeast 1) at json
+    hands <- key "hands" (array handOf) at json
+    pure { minWordLength: shortest, mostHand, hands }
+
+  handOf at json = case decodeJson json of
+    Right OneEach -> Right OneEach
+    _ -> Drawn <$> atLeast 1 at json
 
   timeLimit = nullable (atLeast 1)
 
@@ -148,18 +177,15 @@ parseRules = parseFile configPaths.rules \at json -> do
     note (ConfigError at (OutOfRange (oneOf (map controlName controls))))
 
   modesOf maxWordLength at json = do
-    let minimumLength = key "minWordLength" (within 1 maxWordLength)
     trace <- key "trace" (\a j -> { hintLetters: _ } <$> key "hintLetters" (atLeast 1) a j) at json
-    swap <- key "swap" (\a j -> { minWordLength: _ } <$> minimumLength a j) at json
-    place <- key "place" (placeOf minimumLength) at json
+    swap <- key "swap" (\a j -> { minWordLength: _, maxChain: _ } <$> key "minWordLength" (within 1 maxWordLength) a j <*> key "maxChain" (atLeast 1) a j) at json
+    place <- key "place" placeOf at json
     pure { trace, swap, place }
 
-  placeOf minimumLength at json = do
-    minLength <- minimumLength at json
-    handSize <- key "handSize" (within 1 10) at json
+  placeOf at json = do
     filledRatio <- key "filledRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) messages.ratio number) at json
     lettersPerGap <- key "lettersPerGap" (satisfying (_ > 0.0) messages.positive number) at json
-    pure { minWordLength: minLength, handSize, filledRatio, lettersPerGap }
+    pure { filledRatio, lettersPerGap }
 
   scoreOf at json = do
     exponent <- key "exponent" (within 0 5) at json
@@ -188,10 +214,15 @@ parseRules = parseFile configPaths.rules \at json -> do
     check (connected cells) at messages.disconnected
     pure { size, missing }
 
-  boardSize at json = do
-    columns <- key "columns" (within 1 20) at json
-    rows <- key "rows" (within 1 20) at json
+  boardSize = sizeOf (within 1 mostCells)
+
+  sizeOf side at json = do
+    columns <- key "columns" side at json
+    rows <- key "rows" side at json
     pure { columns, rows }
+
+  -- 選べる大きさは JSON で決める。ここは、画面が動かなくなるほどの書き間違いを防ぐための上限
+  mostCells = 100
 
 -- | 駒の文字を読む。文字を選ぶ一覧に抜けや重なりがないことも確かめる。
 parseTiles :: String -> Either ConfigError Tiles
@@ -238,7 +269,12 @@ parseUi = parseFile configPaths.ui \at json -> do
   maxTilePx <- key "maxTilePx" (atLeast minTilePx) at json
   hitRadius <- key "hitRadius" (satisfying (\radius -> radius > 0.0 && radius <= 0.5) messages.radius number) at json
   tracePointsPerCell <- key "tracePointsPerCell" (atLeast 1) at json
-  pure { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, hitRadius, tracePointsPerCell }
+  handColumns <- key "handColumns" (atLeast 1) at json
+  handRows <- key "handRows" (atLeast 1) at json
+  spareCells <- key "spareCells" (atLeast 0) at json
+  panRatio <- key "panRatio" (satisfying (_ > 0.0) messages.positive number) at json
+  pure
+    { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, panRatio }
 
 -- | 文言を読む。
 parseText :: String -> Either ConfigError Text

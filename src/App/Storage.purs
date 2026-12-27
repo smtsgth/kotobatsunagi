@@ -21,20 +21,21 @@ import Core.Bundled (constants)
 import Core.Config (Settings)
 import Core.Records (Records)
 import Core.State (State)
-import Data.Argonaut.Core (stringify)
+import Data.Argonaut.Core (Json, caseJsonObject, fromObject, stringify)
 import Data.Argonaut.Decode (class DecodeJson, decodeJson, parseJson)
 import Data.Argonaut.Encode (class EncodeJson, encodeJson)
 import Data.Either (either, hush)
 import Data.Maybe (Maybe(..))
 import Effect (Effect)
 import Effect.Exception (try)
+import Foreign.Object as Object
 import Web.HTML (window)
 import Web.HTML.Window (localStorage)
 import Web.Storage.Storage as Storage
 
--- | 保存する場所の名前と、そこに入る値の型。
+-- | 保存する場所の名前と、そこに入る値の型。upgrade は、前の版が書いた形を今の形に直す。
 newtype Slot :: Type -> Type
-newtype Slot a = Slot String
+newtype Slot a = Slot { name :: String, upgrade :: Json -> Json }
 
 -- | 途中のプレイ。始めたときのルールの設定も一緒に残す。
 type Saved = { settings :: Settings, state :: State }
@@ -42,23 +43,31 @@ type Saved = { settings :: Settings, state :: State }
 -- 名前は src/constants.json にある。題名を付ける前からのもので、保存を引き継ぐために変えない
 
 prefs :: Slot Prefs
-prefs = Slot constants.storage.prefs
+prefs = Slot { name: constants.storage.prefs, upgrade: withAdded }
 
 records :: Slot Records
-records = Slot constants.storage.records
+records = Slot { name: constants.storage.records, upgrade: identity }
 
 game :: Slot Saved
-game = Slot constants.storage.game
+game = Slot { name: constants.storage.game, upgrade: withAdded }
+
+-- | 後から足したルールの設定がない保存に、足す前の値を補う。
+withAdded :: Json -> Json
+withAdded = onObject (Object.update (Just <<< onObject (Object.union <@> before)) "settings")
+  where
+  -- 同じ名前の項目があれば、保存してあるほうを使う
+  before = caseJsonObject Object.empty identity (encodeJson constants.before)
+  onObject change json = caseJsonObject json (fromObject <<< change) json
 
 -- | 保存がないとき、読めないとき、形が古いときは Nothing。
 load :: forall a. DecodeJson a => Slot a -> Effect (Maybe a)
-load slot@(Slot name) = do
+load slot@(Slot { name }) = do
   source <- try (window >>= localStorage >>= Storage.getItem name)
   pure (either (const Nothing) (_ >>= decode slot) source)
 
 -- | 保存してある文字列を値に直す。
 decode :: forall a. DecodeJson a => Slot a -> String -> Maybe a
-decode _ text = hush (parseJson text >>= decodeJson)
+decode (Slot { upgrade }) text = hush (parseJson text >>= decodeJson <<< upgrade)
 
 -- | 値を、保存する文字列に直す。
 encode :: forall a. EncodeJson a => Slot a -> a -> String
@@ -66,8 +75,8 @@ encode _ = stringify <<< encodeJson
 
 -- | 保存する。容量が足りないときなどの失敗は無視する。
 save :: forall a. EncodeJson a => Slot a -> a -> Effect Unit
-save slot@(Slot name) value =
+save slot@(Slot { name }) value =
   void (try (window >>= localStorage >>= Storage.setItem name (encode slot value)))
 
 remove :: forall a. Slot a -> Effect Unit
-remove (Slot name) = void (try (window >>= localStorage >>= Storage.removeItem name))
+remove (Slot { name }) = void (try (window >>= localStorage >>= Storage.removeItem name))

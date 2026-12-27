@@ -2,8 +2,8 @@
 -- |
 -- | 遊び方は2通りある。どちらかは Core.Config の freeLetters で決まる。
 -- |
--- | - 補充あり: 配られた手持ちから1つ選んで置き(play)、補充から手持ちに1つ足す。
--- | - 補充なし: 手持ちはなく、好きな文字を選んで決まった数だけ置く(write)。
+-- | - 手持ちを置く: 配られた手持ちから1つ選んで置き(play)、補充があれば手持ちに1つ足す。
+-- | - 好きな文字を置く: 手持ちはなく、好きな文字を選んで決まった数だけ置く(write)。
 module Core.Mode.Place
   ( hint
   , movesLeft
@@ -14,17 +14,18 @@ module Core.Mode.Place
 
 import Prelude
 
-import Core.Board (Pos, Supply, draw, drawMany, empty, gaps, put, remove, vacant)
-import Core.Config (Amount(..), boardShape, freeLetters, less)
+import Core.Board (Pos, Supply, Tile, draw, drawMany, empty, gaps, put, vacant)
+import Core.Config (Amount(..), Hand(..), boardShape, freeLetters, less)
+import Core.Dictionary (contains)
 import Core.Random (Gen, below)
-import Core.State (Event(..), Hint, Rejection(..), Setup, State, award, dealUntil, fresh, lengths, lined, makes, newWord, preferEasy)
+import Core.State (Event(..), Hint, Rejection(..), Setup, State, award, fresh, lengths, makes, newWord, preferEasy, without)
 import Core.Words (through)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..), note)
 import Data.Foldable (foldl)
 import Data.Int as Int
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 
 -- | 一部のマスにだけ、単語が並ばないように駒を置く。最初の手持ちも補充の数に含めない。
@@ -38,28 +39,40 @@ start setup supply =
   blank = empty (boardShape setup.rules setup.settings)
   filled = Int.floor (Int.toNumber (Array.length (gaps blank)) * setup.rules.modes.place.filledRatio)
 
-  -- 置き場所と文字を無作為に決める
-  scatter source = fresh setup board left
-    where
-    Tuple cells gen = choose filled (gaps blank) source.gen
-    Tuple tiles left = drawMany filled setup.tiles.tiles (source { gen = gen })
-    board = foldl (\b (Tuple pos tile) -> put pos (Just tile) b) blank (Array.zip cells tiles)
+  -- マスを無作為な順に並べ、引いた駒を1つずつ、単語が並ばない最初のマスに置く。
+  -- どこに置いても単語が並ぶ駒は使わない。最短が2文字だと、置ける数が少し減ることがある
+  Tuple order gen = shuffled (gaps blank) supply.gen
+  Tuple tiles left = drawMany filled setup.tiles.tiles (supply { remaining = Unlimited, gen = gen })
+  begun = fresh setup (foldl settleIn { board: blank, open: order } tiles).board left
+
+  settleIn current tile = fromMaybe current do
+    index <- Array.findIndex (\pos -> not (makes (contains setup.dictionary) setup current.board pos tile.letter)) current.open
+    pos <- current.open !! index
+    open <- Array.deleteAt index current.open
+    pure { board: put pos (Just tile) current.board, open }
 
   -- 好きな文字を置ける数。最初の空きマスの数から決める
   limit = Int.floor (Int.toNumber (Array.length (gaps begun.board)) * setup.rules.modes.place.lettersPerGap)
-  begun = dealUntil setup (not <<< lined setup) scatter (supply { remaining = Unlimited })
-  Tuple hand rest = drawMany setup.rules.modes.place.handSize setup.tiles.tiles begun.supply
+  Tuple hand rest = case setup.settings.place.hand of
+    Drawn count -> drawMany count setup.tiles.tiles begun.supply
+    OneEach -> oneEach (map _.letter setup.tiles.tiles) begun.supply
 
--- | 重ならないように、count 個を無作為に選ぶ。
-choose :: forall a. Int -> Array a -> Gen -> Tuple (Array a) Gen
-choose count items gen
-  | count <= 0 || Array.null items = Tuple [] gen
-  | otherwise =
-      let
-        Tuple index next = below (Array.length items) gen
-        Tuple others last = choose (count - 1) (fromMaybe [] (Array.deleteAt index items)) next
-      in
-        Tuple (maybe others (Array.cons <@> others) (items !! index)) last
+-- | どの文字も1個ずつ。並びは tiles.json と同じ。
+oneEach :: Array String -> Supply -> Tuple (Array Tile) Supply
+oneEach letters supply = Tuple
+  (Array.mapWithIndex (\index letter -> { id: supply.nextId + index, letter }) letters)
+  (supply { nextId = supply.nextId + Array.length letters })
+
+-- | 無作為に並べ替える。1つずつに乱数を付け、その小さい順にする。
+shuffled :: forall a. Array a -> Gen -> Tuple (Array a) Gen
+shuffled items first = Tuple (map _.item (Array.sortWith _.key numbered.done)) numbered.gen
+  where
+  numbered = foldl number { done: [], gen: first } items
+  number { done, gen } item =
+    let
+      Tuple key next = below top gen
+    in
+      { done: Array.snoc done { key, item }, gen: next }
 
 -- | 手持ちの駒を置く。id は手持ちの駒の番号。
 -- | 横と縦の両方に単語が並んでも、消えるのは最も長い1語だけ。
@@ -75,7 +88,7 @@ play setup state id pos = do
       Just (Tuple next supply) -> state { board = board, hand = Array.snoc others next, supply = supply }
   pure case newWord setup moved (through (lengths setup) board pos) of
     Nothing -> [ Moved moved ]
-    Just { made, ids } -> [ Moved moved, Cleared { made: [ made ], ids }, Settled (award made moved { board = remove ids board }) ]
+    Just { made, ids } -> [ Moved moved, Cleared { made: [ made ], ids }, Settled (award made moved { board = without setup ids board }) ]
 
 -- | 好きな文字を置く。横と縦のそれぞれで、最も長い単語を1つずつ作れる。
 write :: Setup -> State -> String -> Pos -> Either Rejection (Array Event)
@@ -97,7 +110,7 @@ write setup state letter pos = do
     { made, ids } = found
   pure
     if Array.null made then [ Moved moved ]
-    else [ Moved moved, Cleared { made, ids }, Settled found.state { board = remove ids board } ]
+    else [ Moved moved, Cleared { made, ids }, Settled found.state { board = without setup ids board } ]
 
 -- | あと何個置けるか。0 になったら終わり。
 movesLeft :: Setup -> State -> Int
@@ -111,14 +124,11 @@ movesLeft setup state = min limit (Array.length (gaps state.board))
 hint :: Setup -> State -> Maybe Hint
 hint setup state = preferEasy setup state if freeLetters setup.settings then writing else placing
   where
-  writing accept = do
-    pos <- gaps state.board
-    { letter } <- setup.tiles.tiles
-    if fits accept { id: state.supply.nextId, letter } pos then [ { cells: [ pos ], tile: Nothing, letter: Just letter } ] else []
+  open = gaps state.board
 
-  placing accept = do
-    tile <- state.hand
-    pos <- gaps state.board
-    if fits accept tile pos then [ { cells: [ pos ], tile: Just tile.id, letter: Nothing } ] else []
+  -- 見つかった所で探すのをやめる
+  writing accept = open # Array.findMap \pos -> setup.tiles.tiles # Array.findMap \{ letter } ->
+    if makes accept setup state.board pos letter then Just { cells: [ pos ], tile: Nothing, letter: Just letter } else Nothing
 
-  fits accept tile pos = makes accept setup (put pos (Just tile) state.board) pos
+  placing accept = state.hand # Array.findMap \tile -> open # Array.findMap \pos ->
+    if makes accept setup state.board pos tile.letter then Just { cells: [ pos ], tile: Just tile.id, letter: Nothing } else Nothing

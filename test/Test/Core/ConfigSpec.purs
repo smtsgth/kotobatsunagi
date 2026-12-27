@@ -2,11 +2,12 @@ module Test.Core.ConfigSpec (spec) where
 
 import Prelude
 
-import Core.Config (Amount(..), offers)
+import Core.Config (Amount(..), Control(..), Hand(..), boardShape, offers)
 import Core.Config.Parse (ConfigError(..), Problem(..), Sources, parseConfig, parseRules, parseTiles)
 import Core.Dictionary as Dictionary
 import Data.Array as Array
 import Data.Either (Either(..))
+import Data.Foldable (for_)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), maybe)
 import Data.Number (pow)
@@ -15,7 +16,7 @@ import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Node.Encoding (Encoding(..))
 import Node.FS.Sync (readTextFile)
-import Test.Fixture (shipped, sources)
+import Test.Fixture (at, shipped, sources)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (fail, shouldEqual, shouldSatisfy)
 import Tools.Files (readDictionary, readPublic)
@@ -41,6 +42,28 @@ spec = describe "Core.Config" do
     offers rules endless `shouldEqual` false
     offers rules (endless { timeLimitSeconds = Just 60 }) `shouldEqual` true
     offers rules (rules.defaults { hints = Limited 99 }) `shouldEqual` false
+
+  it "盤面は縦横それぞれ4から64まで、手持ちは64個までと全文字1個ずつを選べる" do
+    { rules } <- shipped
+    let
+      sized columns rows = offers rules (rules.defaults { board = { columns, rows } })
+      holding hand = offers rules (rules.defaults { control = Place, place { hand = hand } })
+    map (sized 4) [ 3, 4, 64, 65 ] `shouldEqual` [ false, true, true, false ]
+    map (\columns -> sized columns 64) [ 3, 37, 64, 65 ] `shouldEqual` [ false, true, true, false ]
+    map holding [ Drawn 0, Drawn 1, Drawn 64, Drawn 65, OneEach ] `shouldEqual` [ false, true, true, false, true ]
+    offers rules (rules.defaults { control = Place, place { minWordLength = 2 } }) `shouldEqual` true
+
+  it "描いていない大きさの形は、引き伸ばして作る" do
+    { rules } <- shipped
+    let
+      missing shape columns rows = (boardShape rules (rules.defaults { shape = Just shape, board = { columns, rows } })).missing
+    -- 4×4の絵を、そのまま横に2倍、縦に2倍する
+    Array.sort (missing "convex" 8 4) `shouldEqual` Array.sort
+      [ at 0 3, at 1 3, at 6 3, at 7 3, at 0 2, at 1 2, at 6 2, at 7 2 ]
+    -- どの大きさでも、欠けができて、駒の入るマスのほうが多い
+    for_ (map _.id rules.shapes) \id -> for_ [ 4, 7, 20, 64 ] \columns -> for_ [ 4, 5, 33, 64 ] \rows -> do
+      let lost = Array.length (missing id columns rows)
+      (lost > 0 && lost * 2 < columns * rows) `shouldEqual` true
 
   it "単語の一覧に、除外する語が入っていない" do
     config <- shipped
@@ -73,7 +96,8 @@ spec = describe "Core.Config" do
     let convex = ".##./.##./####/####"
     rejects parseRules _.rules convex ".##./.##/####/####" "shapes.1番目.drawings.1番目" isOutOfRange
     rejects parseRules _.rules convex ".##./..../####/####" "shapes.1番目.drawings.1番目" isOutOfRange
-    rejects parseRules _.rules convex ".#./###/###" "shapes" isOutOfRange
+    -- 最も小さい盤面に収まる絵がなくなる
+    rejects parseRules _.rules convex ".##../.##../#####/#####" "shapes" isOutOfRange
     rejects parseRules _.rules "null, \"convex\"" "null, \"round\"" "choices.shape" isOutOfRange
 
   it "どの背景の色でも、文字が読める明暗の差がある" do

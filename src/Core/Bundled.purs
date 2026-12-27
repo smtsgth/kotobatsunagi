@@ -25,6 +25,8 @@ type Constants =
       , shifts :: { first :: Int, second :: Int, third :: Int }
       }
   , storage :: { prefs :: String, records :: String, game :: String }
+  -- | 後から足したルールの設定の、足す前の値。それまでの保存を読むのに使う
+  , before :: { keep :: Boolean, place :: { minWordLength :: Int, hand :: Int } }
   }
 
 -- | 項目名は messages.json と同じにする。過不足はテストで確かめる。{ } の部分は fill で値に置き換える。

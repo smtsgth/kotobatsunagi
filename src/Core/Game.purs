@@ -25,7 +25,6 @@ import Core.Mode.Trace as Trace
 import Core.Random (fromSeed)
 import Core.State (Event(..), Hint, Rejection, Setup, State)
 import Core.Words (Path)
-import Data.Array as Array
 import Data.Either (Either)
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..))
@@ -78,10 +77,11 @@ final events game = game { state = foldl next game.state events }
 
 -- | 残っている手の数。0 なら終わり。
 -- | なぞる操作では作れる単語、自動判定では単語ができる入れ替え、置く操作では置ける手持ちを数える。
+-- | なぞる操作と自動判定では、rules.json の countLimit を超えたら数えるのをやめ、それより大きな数を返す。
 movesLeft :: Game -> Int
 movesLeft { setup, state } = case setup.settings.control of
   Config.Trace -> Set.size (Trace.words setup state)
-  Config.Swap -> Array.length (Swap.swaps setup state)
+  Config.Swap -> Swap.countSwaps setup state
   Config.Place -> Place.movesLeft setup state
 
 -- | ヒントを1つ出し、残りの回数を減らす。出せるものがなければ減らさない。

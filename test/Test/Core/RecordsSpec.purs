@@ -2,7 +2,7 @@ module Test.Core.RecordsSpec (spec) where
 
 import Prelude
 
-import Core.Config (Amount(..), Control(..))
+import Core.Config (Amount(..), Control(..), Hand(..))
 import Core.Game (start)
 import Core.Records (Entry, best, entryOf, for, insert)
 import Data.Foldable (foldl)
@@ -47,6 +47,20 @@ spec = describe "Core.Records" do
       dealt = Object.fromFoldable (map (\name -> Tuple name [ entry 40 "a" ]) [ old, replace (Pattern "\"shape\":null,") (Replacement "") old ])
     for rules free dealt `shouldEqual` []
     for rules free (insert rules free (entry 90 "b") dealt) `shouldEqual` [ entry 90 "b" ]
+
+  it "手持ちを選べるようにする前の「置く」の記録を読める。手持ちや最短の長さが違えば分ける" do
+    { rules } <- shipped
+    let
+      old = """{"timeLimitSeconds":null,"refill":30,"minWordLength":3,"hints":3,"control":"place","board":{"rows":6,"columns":5}}"""
+      records = Object.singleton old [ entry 40 "a" ]
+      place = rules.defaults { control = Place }
+    best rules place records `shouldEqual` Just 40
+    best rules (place { place { hand = Drawn 64 } }) records `shouldEqual` Nothing
+    best rules (place { place { hand = OneEach } }) records `shouldEqual` Nothing
+    best rules (place { keep = true }) records `shouldEqual` Nothing
+    best rules (place { place { minWordLength = 2 } }) records `shouldEqual` Nothing
+    -- 「置く」だけの設定は、ほかの操作の記録を分けない
+    best rules (rules.defaults { place { hand = OneEach } }) (insert rules rules.defaults (entry 90 "b") Object.empty) `shouldEqual` Just 90
 
   it "最短の長さが固定の操作では、選んであった長さの違いで分けない" do
     { rules } <- shipped
