@@ -8,6 +8,13 @@ letterclear の単語の一覧 public/dict/words.txt は、SudachiDict core 2026
 SudachiDict は Apache License 2.0 で配布されている。ライセンスの全文は
 public/dict/LICENSE-2.0.txt、含まれる UniDic と NEologd の表示は public/dict/LEGAL にある。
 
+作った単語の意味 public/dict/meanings.txt は、次の3つを合わせたものです。
+- dict/meanings.txt: やさしい語の意味。このゲームのために書いた。
+- 日本語 WordNet 2.1 (https://github.com/bond-lab/wnja): 名詞の定義。読みと書き方が合う語に付け、
+  補足の部分を省いて短くした。著作権の表示とライセンスの全文は public/dict/LICENSE-wnja.txt にある。
+- SudachiDict core 20261015: 漢字などの書き方。ライセンスは上と同じ。
+加工の手順は tools/meanings.mjs にある。
+
 画面の文字には、Zen Maru Gothic (https://github.com/googlefonts/zen-marugothic) から必要な
 文字だけを取り出したフォントを使う。SIL Open Font License 1.1 で配布されていて、全文は
 public/OFL-1.1.txt にある。取り出す手順は tools/font.mjs にある。

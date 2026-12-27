@@ -35,6 +35,10 @@
 - 横は左から右、縦は上から下に読みます。なぞる操作では、つないだ順に読みます。
 - なぞる操作と自動判定では、消えた駒の上の駒が落ち、補充があれば上から新しい駒が入ります。
 
+### 単語の意味
+
+単語ができると、盤面の上の欄(好きな文字を置くときは下の欄)にその意味が出ます。判定は読みだけでするので、「はし」なら橋、箸、端のように、同じ読みの語を3つまで並べます。終わった後の「作った単語」の一覧でも、全部の意味を読めます。意味のデータがない語では、漢字などの書き方だけを出します。
+
 ### 選べるもの
 
 - **ルールの設定:** 操作、制限時間、駒の補充、盤面の大きさ、盤面の形(長方形、凸、凹、でこぼこ)、単語の最短の長さ、ヒントの回数。補充の「無制限」は、制限時間があるときだけ選べます。
@@ -61,6 +65,7 @@ npm run build    # dist/ に公開用のファイルを作る
 | `npm run format` | PureScript の整形。`npm run format:check` は確かめるだけ |
 | `npm run simulate -- trace 100` | 自動で100回遊び、手数と得点を測る |
 | `npm run dict -- small_lex.csv core_lex.csv` | 単語の一覧を作り直す |
+| `npm run meanings -- wnja-2.1.xml small_lex.csv core_lex.csv` | 単語の意味の一覧を作り直す |
 | `npm run font` | 画面の文字のフォントを作る。`dev` と `build` の中でも動く |
 | `npm run icon` | `favicon.svg` から PNG のアイコンを作り直す |
 
@@ -78,7 +83,7 @@ npm run build    # dist/ に公開用のファイルを作る
 | `src/messages.json` | 設定を読めないときに出す文 |
 | `src/constants.json` | 乱数の計算に使う数と、保存する場所の名前 |
 | `src/decor/` | 題名の木札と組紐、ボタン、盤面の金具の絵(SVG) |
-| `public/dict/`、`dict/` | 単語の一覧と、除外する語 |
+| `public/dict/`、`dict/` | 単語の一覧、除外する語、単語の意味 |
 
 `src/messages.json` と `src/constants.json` は、通信に失敗しても使えるよう、ビルドで中に入れます。**`src/constants.json` は、公開した後は変えないでください。** `random` を変えると途中のプレイの補充が変わり、`noise` を変えると音が変わり、`storage` を変えると、保存してある記録や設定が見つからなくなります。
 
@@ -159,7 +164,7 @@ npm run build    # dist/ に公開用のファイルを作る
 
 ### 書体
 
-駒の文字は明朝体、それ以外は丸ゴシックの Zen Maru Gothic です。フォントは大きいので、`tools/font.mjs` が `public/config/` にある文字だけを取り出し、`src/fonts/` に小さなものを作ります。ビルドした後の `dist/config/` だけを書き換えて新しい漢字を足すと、その字は端末の書体で出ます。
+単語の意味は、出てくる漢字が多いので、端末のゴシック体で出します。駒の文字は明朝体、それ以外は丸ゴシックの Zen Maru Gothic です。フォントは大きいので、`tools/font.mjs` が `public/config/` にある文字だけを取り出し、`src/fonts/` に小さなものを作ります。ビルドした後の `dist/config/` だけを書き換えて新しい漢字を足すと、その字は端末の書体で出ます。
 
 ## 仕組み
 
@@ -190,6 +195,7 @@ index.html ─ Main ────────────────────
 | `src/Core/Bundled.purs`、`Bundled.js` | ビルドで中に入れる `messages.json` と `constants.json` の型と読み込み |
 | `src/Core/Sound.purs` | 譜面を、鳴らす時刻と高さの一覧に直す |
 | `src/Core/Dictionary.purs` | 単語の一覧の読み込みと検索 |
+| `src/Core/Meanings.purs` | 作った単語の意味を引く。ファイルは大きいので、`UI.App` がタイトルを出した後に読む |
 | `src/Core/Random.purs` | 種から同じ列を返す乱数 |
 | `src/Core/Board.purs` | 盤面と、駒の削除、落下、補充 |
 | `src/Core/Words.purs` | 盤面から単語を読む。経路の検査、作れる単語の探索、一直線の並び |
@@ -209,7 +215,7 @@ index.html ─ Main ────────────────────
 | `src/UI/Synth.js` | 楽器の波形の計算 |
 | `src/theme.css`、`src/style.css` | 色と書体、部品の並べ方と動き |
 | `src/Tools/` | 単語の一覧の作成(`Dict`)と自動プレイ(`Simulate`)。`Files` はファイルの読み込みで、テストでも使う |
-| `tools/` | フォントとアイコンを作る |
+| `tools/` | フォント、アイコン、単語の意味の一覧を作る |
 | `test/`、`e2e/` | ルールのテストと、画面のテスト。どちらも、くり返し使う部品は `Fixture.purs` と `helpers.js` にある。`test/saved/` は、公開した版が実際に保存した文字列 |
 
 ### 変えるとき
@@ -246,11 +252,26 @@ main に入ると、GitHub Actions がテストとビルドをして、`dist/` �
 npm run dict -- small_lex.csv core_lex.csv
 ```
 
-最後に出る文字ごとの回数は、`tiles.json` の `weight` に使います。
+最後に出る文字ごとの回数は、`tiles.json` の `weight` に使います。続けて、次の意味の一覧も作り直します。
+
+### 単語の意味
+
+`public/dict/meanings.txt` は、1行に1語の「読み 書き方:意味/書き方:意味」です。次の順で決めます。
+
+1. `dict/meanings.txt` に手で書いた意味。やさしい語はすべてここにあります。
+2. [日本語 WordNet](https://github.com/bond-lab/wnja) 2.1 の名詞の定義。約2万4千語。英語の辞書からの訳が元なので、不自然なものや、ふつうの意味と違うものもあります。
+3. SudachiDict にある書き方だけ。約7万7千語。
+
+意味がおかしい語は、`dict/meanings.txt` に1行足すと、そちらが優先されます。CSV の列、並べる語の数、使わない定義の言葉は `dict/meanings.json` にあります。日本語 WordNet の `wnja-2.1.xml` は、[配布元](https://github.com/bond-lab/wnja/releases)の `wnja-2.1.tar.xz` に入っています。
+
+```sh
+npm run meanings -- wnja-2.1.xml small_lex.csv core_lex.csv
+```
 
 ## 使っている素材とライセンス
 
 - 単語の一覧: SudachiDict(Apache License 2.0)。加工の内容は [NOTICE](NOTICE) にあります。
+- 単語の意味: 日本語 WordNet(NICT、Francis Bond ほか。[ライセンス](public/dict/LICENSE-wnja.txt))と、このゲームのために書いたもの
 - 画面の書体: Zen Maru Gothic(SIL Open Font License 1.1)
 - 曲: 「さくらさくら」は日本古謡、ほかの9曲はこのゲームのために作ったもの
 - 絵と効果音: このゲームのために作ったもの

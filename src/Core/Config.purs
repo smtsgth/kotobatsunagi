@@ -250,6 +250,13 @@ type Text =
   , made :: String
   , notInDictionary :: String
   , alreadyUsed :: String
+  -- 作った単語の意味
+  , meaningOpening :: String
+  , meaning :: String
+  , meaningFormsOnly :: String
+  , meaningNone :: String
+  , meaningLoading :: String
+  , meaningFailed :: String
   , tooShort :: String
   , tooLong :: String
   , invalidPath :: String
@@ -372,10 +379,11 @@ type Background =
   , image :: Maybe String
   }
 
--- | 単語の一覧の場所。判定に使うものと、ヒントで先に選ぶやさしい語。
+-- | 単語の一覧の場所。判定に使うもの、ヒントで先に選ぶやさしい語、作った単語の意味。
 type DictionaryInfo =
   { wordList :: String
   , easyWordList :: String
+  , meaningList :: String
   }
 
 -- | すべての設定。

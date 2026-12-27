@@ -71,6 +71,7 @@ initialState input@{ setup, text } =
   , lastPoint: Nothing
   , phase: next game movesLeft
   , message: openingText text setup.settings
+  , explained: []
   , hint: Nothing
   , tickedAt: Nothing
   , pauseNext: false
@@ -337,6 +338,11 @@ play move = do
       -- 動いている間に閉じられても、消した単語が残るようにする
       H.raise (Progress (Game.final events game).state)
       H.modify_ _ { hint = Nothing }
+      -- 続けて消えた単語も、同じ1手の分はまとめて意味を出す。消えない手では、前の意味を残す
+      let
+        words = events >>= case _ of
+          Cleared cleared -> map _.word cleared.made
+          _ -> []
       for_ events case _ of
         Moved state -> do
           chime _.place
@@ -347,6 +353,7 @@ play move = do
           chime _.made
           H.modify_ _
             { phase = Vanishing ids
+            , explained = words
             , message = joinWith " " (made <#> \{ word, points } -> fill text.made [ Tuple "word" word, Tuple "points" (show points) ])
             }
           wait ui.vanishMs
