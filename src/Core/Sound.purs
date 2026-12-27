@@ -16,7 +16,7 @@ module Core.Sound
 
 import Prelude
 
-import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, check, child, key, number, object, parseFile, string, within)
+import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, check, child, distinct, key, number, object, parseFile, satisfying, string, within)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Foldable (foldl, maximum)
@@ -96,19 +96,11 @@ parseSound file = parseFile file \at json -> do
   instruments <- key "instruments" (\a j -> object a j >>= traverseWithIndex (\id -> instrument id (child a id))) at json
   effects <- key "effects" (effectsOf (scoreOf tuning instruments)) at json
   tunes <- key "tunes" (array (tune (scoreOf tuning instruments))) at json
-  let ids = map _.id tunes
-  check (Array.length (Array.nub ids) == Array.length ids) (child at "tunes") "同じ id が2回以上あります"
+  distinct (child at "tunes") tunes
   pure { playback, volumeSteps, musicVolume, musicStep, effectVolume, effectStep, effects, tunes }
   where
-  volume at json = do
-    value <- number at json
-    check (value >= 0.0 && value <= 1.0) at "0以上1以下にしてください"
-    pure value
-
-  positive at json = do
-    value <- number at json
-    check (value > 0.0) at "0より大きくしてください"
-    pure value
+  volume = satisfying (between 0.0 1.0) "0以上1以下にしてください" number
+  positive = satisfying (_ > 0.0) "0より大きくしてください" number
 
   playbackOf at json = do
     aheadSeconds <- key "aheadSeconds" positive at json

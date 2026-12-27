@@ -193,14 +193,17 @@ index.html ─ Main ────────────────────
 | `src/Core/Game.purs` | 操作に応じて `Mode` を呼び分ける入口 |
 | `src/Core/Records.purs` | 得点の記録 |
 | `src/App/Load.purs`、`Storage.purs` | ファイルの読み込みと、ブラウザへの保存 |
-| `src/UI/App.purs` | タイトルと、重ねる画面 |
-| `src/UI/Play.purs` | プレイ画面と結果 |
+| `src/App/Prefs.purs` | 「設定」で選んだ値と、そこから決まる音量、曲、柄 |
+| `src/UI/App.purs` | タイトル、画面の切り替え、保存 |
+| `src/UI/Menu.purs` | 「ルールの設定」と「設定」の中身 |
+| `src/UI/Play.purs` | プレイ画面の進行。操作への応答、時計、動きと効果音の順番 |
+| `src/UI/Play/View.purs` | プレイ画面と結果の見た目、画面が覚えておく値 |
 | `src/UI/Gesture.purs` | 指の位置と動きを、駒の選択に直す |
 | `src/UI/Panel.purs`、`Text.purs` | 画面の部品と、文の組み立て |
 | `src/UI/Browser.purs`、`Browser.js` | 音を鳴らすなど、JavaScript で補うブラウザの機能 |
 | `src/UI/Synth.js` | 楽器の波形の計算 |
 | `src/theme.css`、`src/style.css` | 色と書体、部品の並べ方と動き |
-| `src/Tools/` | 単語の一覧の作成(`Dict`)と自動プレイ(`Simulate`) |
+| `src/Tools/` | 単語の一覧の作成(`Dict`)と自動プレイ(`Simulate`)。`Files` はファイルの読み込みで、テストでも使う |
 | `tools/` | フォントとアイコンを作る |
 | `test/`、`e2e/` | ルールのテストと、画面のテスト |
 

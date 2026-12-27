@@ -19,17 +19,18 @@ module Core.Board
   , remove
   , settle
   , tileAt
+  , vacant
   ) where
 
 import Prelude
 
-import Core.Config (Amount(..), BoardShape, BoardSize, Pos, TileWeight)
+import Core.Config (Amount(..), BoardShape, BoardSize, Pos, TileWeight, less)
 import Core.Config (Pos) as Config
 import Core.Random (Gen, weighted)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Foldable (foldl)
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, isNothing)
 import Data.Tuple (Tuple(..))
 
 -- | 文字の駒。id は1回のプレイの中で重ならず、画面が同じ駒の動きを追うのに使う。
@@ -57,6 +58,10 @@ exists { size, missing } pos =
 tileAt :: Board -> Pos -> Maybe Tile
 tileAt board pos = join (board.columns !! pos.column >>= (_ !! pos.row))
 
+-- | 駒を置ける、空いているマスか。
+vacant :: Board -> Pos -> Boolean
+vacant board pos = exists board pos && isNothing (tileAt board pos)
+
 -- | そのマスを、渡した駒か空きにする。盤面の外なら何もしない。
 put :: Pos -> Maybe Tile -> Board -> Board
 put pos tile board = board
@@ -77,7 +82,7 @@ placed board = Array.mapMaybe (\pos -> { tile: _, pos } <$> tileAt board pos) (c
 
 -- | 空いているマス。並びは cells と同じ。
 gaps :: Board -> Array Pos
-gaps board = Array.filter (\pos -> tileAt board pos == Nothing) (cells board)
+gaps board = Array.filter (vacant board) (cells board)
 
 -- | 番号の駒を消して空きにする。まだ落とさない。
 remove :: Array Int -> Board -> Board
@@ -99,13 +104,10 @@ settle board = board { columns = Array.mapWithIndex fall board.columns }
 -- | 駒を1個引く。補充が尽きていれば Nothing。
 draw :: Array TileWeight -> Supply -> Maybe (Tuple Tile Supply)
 draw weights supply = case supply.remaining of
-  Limited n
-    | n <= 0 -> Nothing
-    | otherwise -> Just (next (Limited (n - 1)))
-  Unlimited -> Just (next Unlimited)
+  Limited 0 -> Nothing
+  _ -> Just (Tuple { id: supply.nextId, letter } { remaining: less supply.remaining, nextId: supply.nextId + 1, gen })
   where
   Tuple letter gen = weighted weights supply.gen
-  next remaining = Tuple { id: supply.nextId, letter } { remaining, nextId: supply.nextId + 1, gen }
 
 -- | count 個を続けて引く。補充が尽きたら、引けた分だけを返す。
 drawMany :: Int -> Array TileWeight -> Supply -> Tuple (Array Tile) Supply

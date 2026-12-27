@@ -14,17 +14,18 @@ module Core.State
   , isNew
   , judge
   , lengths
+  , newWord
   , points
   ) where
 
 import Prelude
 
-import Core.Board (Board, Supply, Tile, empty, refill, remove, settle)
+import Core.Board (Board, Supply, Tile, empty, refill, remove, settle, tileAt)
 import Core.Config (Amount(..), Rules, Score, Settings, Tiles, boardShape, minWordLength)
 import Core.Dictionary (Dictionary, contains)
-import Core.Words (PathProblem, Range)
+import Core.Words (Line, PathProblem, Range, longest)
 import Data.Array as Array
-import Data.Either (Either(..))
+import Data.Either (Either(..), hush, isRight)
 import Data.Int as Int
 import Data.Maybe (Maybe)
 import Data.Set (Set)
@@ -127,13 +128,18 @@ judge setup state word
 
 -- | 今作れば得点になる単語か。
 isNew :: Setup -> State -> String -> Boolean
-isNew setup state word = case judge setup state word of
-  Left _ -> false
-  Right _ -> true
+isNew setup state word = isRight (judge setup state word)
 
 -- | isNew のうち、やさしい語。ヒントで先に選ぶ。
 isEasy :: Setup -> State -> String -> Boolean
 isEasy setup state word = Set.member word setup.easy && isNew setup state word
+
+-- | 並びのうち、今作れば得点になる最も長い単語と、消える駒の番号。
+newWord :: Setup -> State -> Array Line -> Maybe { made :: WordMade, ids :: Array Int }
+newWord setup state lines = do
+  line <- longest (Array.filter (isNew setup state <<< _.word) lines)
+  made <- hush (judge setup state line.word)
+  pure { made, ids: Array.mapMaybe (map _.id <<< tileAt state.board) line.path }
 
 -- | 単語を記録に加え、得点を足す。盤面は変えない。
 award :: WordMade -> State -> State

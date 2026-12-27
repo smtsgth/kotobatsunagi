@@ -5,6 +5,7 @@ module UI.Text
   , boardText
   , controlText
   , clockText
+  , counted
   , entryText
   , figure
   , fill
@@ -19,7 +20,7 @@ module UI.Text
 
 import Prelude
 
-import Core.Config (Amount(..), BoardSize, Control(..), Rules, Settings, Text, minWordLength)
+import Core.Config (Amount(..), BoardSize, Control(..), Rules, Settings, Text, blank, letters, minWordLength)
 import Core.Records (Entry)
 import Core.State (Rejection(..), Setup)
 import Core.Words (PathProblem(..))
@@ -27,13 +28,16 @@ import Data.Array as Array
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.String (Pattern(..), Replacement(..), joinWith, replaceAll, split)
-import Data.String.CodeUnits (singleton, toCharArray)
 import Data.Tuple (Tuple(..))
 
 -- | 文言の {名前} を値に置き換える。
 -- | 例: fill "{count}語" [ Tuple "count" "3" ] は「3語」
 fill :: String -> Array (Tuple String String) -> String
 fill = foldl \text (Tuple name value) -> replaceAll (Pattern ("{" <> name <> "}")) (Replacement value) text
+
+-- | 文言の {count} を数に置き換える。
+counted :: String -> Int -> String
+counted text count = fill text [ Tuple "count" (show count) ]
 
 -- 以下は、ルールの設定の値を言葉にする。設定の画面とルールの要約の両方で使う
 
@@ -46,7 +50,7 @@ controlText text = case _ of
 refillText :: Text -> Amount -> String
 refillText text = case _ of
   Limited 0 -> text.refillNone
-  Limited count -> fill text.refillCount [ Tuple "count" (show count) ]
+  Limited count -> counted text.refillCount count
   Unlimited -> text.refillUnlimitedChoice
 
 boardText :: Text -> BoardSize -> String
@@ -58,7 +62,7 @@ shapeText :: Text -> Rules -> Maybe String -> String
 shapeText text rules shape = maybe text.shapeRectangle _.name (shape >>= \id -> Array.find (\option -> option.id == id) rules.shapes)
 
 minWordLengthText :: Text -> Int -> String
-minWordLengthText text count = fill text.minWordLengthCount [ Tuple "count" (show count) ]
+minWordLengthText text count = counted text.minWordLengthCount count
 
 timeLimitText :: Text -> Maybe Int -> String
 timeLimitText text = case _ of
@@ -70,7 +74,7 @@ timeLimitText text = case _ of
 hintsText :: Text -> Amount -> String
 hintsText text = case _ of
   Limited 0 -> text.hintsNone
-  Limited count -> fill text.hintsCount [ Tuple "count" (show count) ]
+  Limited count -> counted text.hintsCount count
   Unlimited -> text.hintsUnlimited
 
 -- | 残り時間。0秒と出ている間に遊べないよう、端数は切り上げる。
@@ -94,12 +98,12 @@ type Cell = { letter :: Maybe String, marked :: Boolean }
 
 -- | 遊び方の図。「/」で段を分け、「*」は直前の駒を光らせ、「・」は空きにする。
 figure :: String -> Array (Array Cell)
-figure source = foldl cell [] <<< toCharArray <$> split (Pattern "/") source
+figure source = foldl cell [] <<< letters <$> split (Pattern "/") source
   where
-  cell row = case _ of
-    '*' -> fromMaybe row (Array.modifyAt (Array.length row - 1) _ { marked = true } row)
-    '・' -> Array.snoc row { letter: Nothing, marked: false }
-    letter -> Array.snoc row { letter: Just (singleton letter), marked: false }
+  cell row letter
+    | letter == "*" = fromMaybe row (Array.modifyAt (Array.length row - 1) _ { marked = true } row)
+    | letter == blank = Array.snoc row { letter: Nothing, marked: false }
+    | otherwise = Array.snoc row { letter: Just letter, marked: false }
 
 -- | ルールの要点を1行にする。
 summary :: Text -> Rules -> Settings -> String
@@ -117,8 +121,8 @@ rejectionText :: Text -> Setup -> Rejection -> String
 rejectionText text setup = case _ of
   NotInDictionary word -> fill text.notInDictionary [ Tuple "word" word ]
   AlreadyUsed word -> fill text.alreadyUsed [ Tuple "word" word ]
-  InvalidPath TooShort -> fill text.tooShort [ Tuple "count" (show (minWordLength setup.rules setup.settings)) ]
-  InvalidPath TooLong -> fill text.tooLong [ Tuple "count" (show setup.rules.maxWordLength) ]
+  InvalidPath TooShort -> counted text.tooShort (minWordLength setup.rules setup.settings)
+  InvalidPath TooLong -> counted text.tooLong setup.rules.maxWordLength
   InvalidPath _ -> text.invalidPath
   NotNeighbours -> text.notNeighbours
   NoWord -> text.noWord

@@ -4,6 +4,7 @@ module App.Load
   ( Design
   , Loaded
   , Paint
+  , designName
   , load
   ) where
 
@@ -25,6 +26,7 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String (Pattern(..), split)
 import Data.Traversable (traverse)
+import Data.TraversableWithIndex (traverseWithIndex)
 import Effect.Aff (Aff)
 import JSURI (encodeURIComponent)
 
@@ -41,8 +43,9 @@ type Loaded =
 -- | 背景か盤面の柄。css は、色と絵柄を入れた CSS の変数。
 type Paint = { id :: String, name :: String, css :: String }
 
--- | face は、駒の面をそのまま塗るための指定。
-type Design = { id :: String, name :: String, face :: String }
+-- | 駒の柄。どの柄も選択肢や取り混ぜで同時に使うので、柄ごとに番号付きの変数にする。
+-- | css は変数を決める指定、face はその変数を使って駒の面を塗る指定。
+type Design = { id :: String, name :: String, css :: String, face :: String }
 
 -- | 失敗したら、画面に出す文を返す。足りない値を黙って補うことはしない。
 load :: Aff (Either (Array String) Loaded)
@@ -55,7 +58,7 @@ load = runExceptT do
   easy <- Set.fromFoldable <<< Array.filter (_ /= "") <<< split (Pattern "\n") <$> fetch config.dictionary.easyWordList
   painted <- traverse paint config.backgrounds
   covered <- traverse cover config.surfaces
-  designed <- traverse draw config.designs
+  designed <- traverseWithIndex draw config.designs
   pure { config, dictionary, easy, backgrounds: painted, surfaces: covered, designs: designed }
   where
   -- CSS の変数にして渡し、style.css で使う
@@ -67,9 +70,9 @@ load = runExceptT do
     picture <- embed image
     pure { id, name, css: "--board:" <> color <> ";--board-line:" <> line <> ";--board-rim:" <> rim <> ";--board-picture:" <> picture }
 
-  draw { id, name, color, image } = do
+  draw index { id, name, color, image } = do
     picture <- embed image
-    pure { id, name, face: picture <> " center / 100% 100% " <> color }
+    pure { id, name, css: "--" <> designName index <> ":" <> picture <> " center / 100% 100% " <> color, face: "var(--" <> designName index <> ")" }
 
   -- 選んだ後は通信なしで使えるよう、絵柄は中身ごと埋め込む
   embed path = do
@@ -86,3 +89,7 @@ fetch path = withExceptT Array.singleton $ ExceptT $ Affjax.get ResponseFormat.s
   Right { status: StatusCode status, body }
     | status == 200 -> Right body
     | otherwise -> Left (path <> " を読み込めません(状態 " <> show status <> ")")
+
+-- | 柄の番号から決まる、CSS の変数の名前。
+designName :: Int -> String
+designName index = "design-" <> show index

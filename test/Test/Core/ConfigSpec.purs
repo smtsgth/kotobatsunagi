@@ -18,18 +18,19 @@ import Node.FS.Sync (readTextFile)
 import Test.Fixture (failLeft, shipped, sources)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (fail, shouldEqual, shouldSatisfy)
+import Tools.Files (readPublic)
 
 spec :: Spec Unit
 spec = describe "Core.Config" do
   it "同梱の設定と単語の一覧をすべて読める" do
     config <- shipped
-    source <- liftEffect (readTextFile UTF8 ("public/" <> config.dictionary.wordList))
+    source <- liftEffect (readPublic config.dictionary.wordList)
     void (failLeft (parse config.tiles source))
 
   it "やさしい語は、すべて単語の一覧にある" do
     config <- shipped
-    source <- liftEffect (readTextFile UTF8 ("public/" <> config.dictionary.wordList))
-    easy <- liftEffect (readTextFile UTF8 ("public/" <> config.dictionary.easyWordList))
+    source <- liftEffect (readPublic config.dictionary.wordList)
+    easy <- liftEffect (readPublic config.dictionary.easyWordList)
     dictionary <- failLeft (parse config.tiles source)
     let list = Array.filter (_ /= "") (split (Pattern "\n") easy)
     Array.length list `shouldSatisfy` (_ > 0)
@@ -45,7 +46,7 @@ spec = describe "Core.Config" do
 
   it "単語の一覧に、除外する語が入っていない" do
     config <- shipped
-    source <- liftEffect (readTextFile UTF8 ("public/" <> config.dictionary.wordList))
+    source <- liftEffect (readPublic config.dictionary.wordList)
     excluded <- liftEffect (readTextFile UTF8 "dict/exclude.txt")
     dictionary <- failLeft (parse config.tiles source)
     Array.filter (Dictionary.contains dictionary) (split (Pattern "\n") excluded) `shouldEqual` []

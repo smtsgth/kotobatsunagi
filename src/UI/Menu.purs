@@ -1,0 +1,170 @@
+-- | タイトルとプレイ画面に重ねて出す、「ルールの設定」と「設定」の中身。
+-- | 選ぶと何が起きるかは、呼び出した側(UI.App)が関数で渡す。
+module UI.Menu
+  ( prefsPanel
+  , rulesPanel
+  ) where
+
+import Prelude
+
+import App.Load (Loaded, Paint)
+import App.Prefs (Prefs, chosen, designMixed, effectStep, musicOff, musicStep)
+import Core.Config (Control(..), Rules, Settings, Text, allowed, minWordLength)
+import Data.Array as Array
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.String (joinWith)
+import Halogen.HTML as HH
+import Halogen.HTML.Properties as HP
+import UI.Panel (attr, button, choice, choiceWith, classes, level, picker)
+import UI.Text (boardText, controlText, counted, hintsText, minWordLengthText, refillText, shapeText, timeLimitText)
+
+-- -------------------------------------------------------------- ルールの設定
+
+-- | 選択肢は rules.json の choices から作る。
+rulesPanel
+  :: forall slots action
+   . { text :: Text, rules :: Rules, settings :: Settings, choose :: Settings -> action, close :: action }
+  -> Array (HH.HTML slots action)
+rulesPanel { text, rules, settings, choose, close } =
+  [ HH.h2_ [ HH.text text.rulesHeading ]
+  , rule "control" text.control choices.control (controlText text) settings.control settings { control = _ }
+  , rule "time-limit" text.timeLimit choices.timeLimitSeconds (timeLimitText text) settings.timeLimitSeconds
+      (withinLimit <<< settings { timeLimitSeconds = _ })
+  , choiceWith { enabled: allowed settings, note: refillNote }
+      { name: "refill"
+      , label: text.refill
+      , options: choices.refill
+      , describe: refillText text
+      , current: settings.refill
+      , choose: choose <<< settings { refill = _ }
+      }
+  , rule "board" text.board choices.board (boardText text) settings.board settings { board = _ }
+  , rule "shape" text.shape choices.shape (shapeText text rules) settings.shape settings { shape = _ }
+  , case settings.control of
+      Trace -> rule "min-word-length" text.minWordLength choices.minWordLength (minWordLengthText text) settings.minWordLength
+        settings { minWordLength = _ }
+      _ -> HH.fieldset_
+        [ HH.legend_ [ HH.text text.minWordLength ]
+        , HH.p_ [ HH.text (counted text.minWordLengthFixed (minWordLength rules settings)) ]
+        ]
+  , rule "hints" text.hints choices.hints (hintsText text) settings.hints settings { hints = _ }
+  , HH.footer_ [ button "reset-rules" (choose rules.defaults) text.resetRules, button "close-rules" close text.closeRules ]
+  ]
+  where
+  { choices } = rules
+
+  -- set は、選んだ値を今の設定に入れる関数
+  rule :: forall a. Eq a => String -> String -> Array a -> (a -> String) -> a -> (a -> Settings) -> HH.HTML slots action
+  rule name label options describe current set =
+    choice { name, label, options, describe, current, choose: choose <<< set }
+
+  refillNote = joinWith " " $
+    (if Array.all (allowed settings) choices.refill then [] else [ text.refillNeedsTime ])
+      <> if settings.control == Place then [ text.refillNoneForPlace ] else []
+
+  -- 無制限のまま制限時間をなくしたら、補充を選べる値に戻す
+  withinLimit changed
+    | allowed changed changed.refill = changed
+    | allowed changed rules.defaults.refill = changed { refill = rules.defaults.refill }
+    | otherwise = changed { refill = fromMaybe changed.refill (Array.find (allowed changed) choices.refill) }
+
+-- ---------------------------------------------------------------------- 設定
+
+-- | 音、柄、背景、記録の消去。選ぶとすぐに効く。
+-- |
+-- | - change: 保存する値を変えるだけのもの
+-- | - music、musicStep: 流れている曲にもかかわるもの。music は曲の id か musicOff、Nothing は順に流す
+-- | - tryEffect: 効果音の音量のつまみを離したとき
+prefsPanel
+  :: forall slots action
+   . { loaded :: Loaded
+     , prefs :: Prefs
+     -- 記録を消した直後か
+     , cleared :: Boolean
+     , change :: (Prefs -> Prefs) -> action
+     , music :: Maybe String -> action
+     , musicStep :: Int -> action
+     , tryEffect :: action
+     , clear :: action
+     }
+  -> Array (HH.HTML slots action)
+prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, tryEffect, clear } =
+  [ HH.h2_ [ HH.text text.prefs ]
+  , choice
+      { name: "sound"
+      , label: text.sound
+      , options: [ true, false ]
+      , describe: if _ then text.soundOn else text.soundOff
+      , current: prefs.sound
+      , choose: \on -> change _ { sound = on }
+      }
+  , level
+      { name: "sound-volume"
+      , label: text.soundVolume
+      , top: sound.volumeSteps
+      , current: effectStep sound prefs
+      , choose: \step -> change _ { soundStep = Just step }
+      , done: Just tryEffect
+      }
+  , choice
+      { name: "music"
+      , label: text.music
+      , options: [ Just musicOff, Nothing ] <> map (Just <<< _.id) sound.tunes
+      , describe: maybe text.musicAll tuneName
+      , current: prefs.music
+      , choose: music
+      }
+  , level
+      { name: "music-volume"
+      , label: text.musicVolume
+      , top: sound.volumeSteps
+      , current: musicStep sound prefs
+      , choose: setMusicStep
+      , done: Nothing
+      }
+  , designs
+  , swatches "surface" text.surface loaded.surfaces prefs.surface \id -> change _ { surface = Just id }
+  , swatches "background" text.background loaded.backgrounds prefs.background \id -> change _ { background = Just id }
+  , button "clear-records" clear text.clearRecords
+  , HH.p [ attr "role" "status" ] [ HH.text (if cleared then text.cleared else "") ]
+  ]
+  where
+  { config: { text, sound } } = loaded
+
+  tuneName id
+    | id == musicOff = text.musicOff
+    | otherwise = maybe id _.name (Array.find (\tune -> tune.id == id) sound.tunes)
+
+  -- 背景と盤面の柄。名前だけでは選びにくいので、絵柄を見せる
+  swatches :: String -> String -> Array Paint -> Maybe String -> (String -> action) -> HH.HTML slots action
+  swatches name label options id choose = picker
+    { name
+    , label
+    , kind: "swatches"
+    , options
+    , current: chosen id options
+    , choose: choose <<< _.id
+    , enabled: const true
+    , note: ""
+    , look: \option -> [ HH.span [ HP.style option.css ] [ HH.b_ [ HH.text option.name ] ] ]
+    }
+
+  -- 駒の柄。最後に「取り混ぜ」を足す。見本の「あ」は style.css で付ける
+  designs = picker
+    { name: "design"
+    , label: text.design
+    , kind: "faces"
+    , options: map _.id loaded.designs <> [ designMixed ]
+    , current: if prefs.design == Just designMixed then prefs.design else _.id <$> chosen prefs.design loaded.designs
+    , choose: \id -> change _ { design = Just id }
+    , enabled: const true
+    , note: ""
+    , look: \id -> case Array.find (\design -> design.id == id) loaded.designs of
+        Just { name, face } -> [ HH.span [ classes [ "face" ], tileFace face ] [], HH.b_ [ HH.text name ] ]
+        Nothing ->
+          [ HH.span [ classes [ "face", "various" ] ] (map (\{ face } -> HH.i [ tileFace face ] []) (Array.take 4 loaded.designs))
+          , HH.b_ [ HH.text text.designMixed ]
+          ]
+    }
+
+  tileFace face = HP.style ("--tile-face:" <> face)

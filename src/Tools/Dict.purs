@@ -7,7 +7,7 @@ module Tools.Dict (main) where
 
 import Prelude
 
-import Core.Config (Config, describeError, parseConfig, readSources)
+import Core.Config (Config, letters)
 import Core.Dictionary (normalize)
 import Data.Argonaut.Decode (decodeJson, parseJson, printJsonDecodeError)
 import Data.Array ((!!))
@@ -29,6 +29,7 @@ import Effect.Exception (throw)
 import Node.Encoding (Encoding(..))
 import Node.FS.Sync (readTextFile, writeTextFile)
 import Node.Process (argv)
+import Tools.Files (readConfig)
 
 -- | dict/source.json の中身。column は CSV の列で、左端を 0 と数える。
 type Source =
@@ -56,11 +57,6 @@ main = do
   for_ config.tiles.tiles \{ letter } ->
     log ("    { \"letter\": \"" <> letter <> "\", \"weight\": " <> show (fromMaybe 0 (Map.lookup letter counts)) <> " },")
 
-readConfig :: Effect Config
-readConfig = do
-  sources <- readSources (\path -> readTextFile UTF8 ("public/" <> path))
-  either (throw <<< joinWith "\n" <<< map describeError) pure (parseConfig sources)
-
 readSource :: Effect Source
 readSource = do
   text <- readTextFile UTF8 path
@@ -82,10 +78,6 @@ nounReadings source = Array.nub <<< Array.mapMaybe reading <<< split (Pattern "\
     in
       if matches fields source.category && matches fields source.kind then fields !! source.readingColumn else Nothing
   matches fields { column, value } = fields !! column == Just value
-
--- | 文字に分ける。
-letters :: String -> Array String
-letters = map String.singleton <<< String.toCodePointArray
 
 -- | 駒の文字だけで書け、長さが合う読みを、駒の並びに直す。
 playable :: Config -> String -> Maybe String

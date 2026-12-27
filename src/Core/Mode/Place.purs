@@ -15,17 +15,17 @@ module Core.Mode.Place
 
 import Prelude
 
-import Core.Board (Board, Pos, Supply, draw, drawMany, empty, exists, gaps, put, remove, tileAt)
-import Core.Config (Amount(..), boardShape, freeLetters)
+import Core.Board (Board, Pos, Supply, Tile, draw, drawMany, empty, gaps, put, remove, vacant)
+import Core.Config (Amount(..), boardShape, freeLetters, less)
 import Core.Random (Gen, below)
-import Core.State (Event(..), Rejection(..), Setup, State, award, fresh, isEasy, isNew, judge, lengths)
-import Core.Words (everywhere, longest, through)
+import Core.State (Event(..), Rejection(..), Setup, State, award, fresh, isEasy, isNew, lengths, newWord)
+import Core.Words (everywhere, through)
 import Data.Array ((!!))
 import Data.Array as Array
-import Data.Either (Either(..), hush, note)
+import Data.Either (Either(..), note)
 import Data.Foldable (foldl)
 import Data.Int as Int
-import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
 
 -- | 一部のマスにだけ、単語が並ばないように駒を置く。最初の手持ちも補充の数に含めない。
@@ -75,47 +75,34 @@ choose count items gen
 play :: Setup -> State -> Int -> Pos -> Either Rejection (Array Event)
 play setup state id pos = do
   tile <- note CannotPlace (Array.find (\t -> t.id == id) state.hand)
-  when (isJust (tileAt state.board pos) || not (exists state.board pos)) (Left CannotPlace)
+  unless (vacant state.board pos) (Left CannotPlace)
   let
     others = Array.filter (\t -> t.id /= id) state.hand
     board = put pos (Just tile) state.board
     moved = case draw setup.tiles.tiles state.supply of
       Nothing -> state { board = board, hand = others }
       Just (Tuple next supply) -> state { board = board, hand = Array.snoc others next, supply = supply }
-  pure case longest (Array.filter (isNew setup state <<< _.word) (through (lengths setup) board pos)) of
+  pure case newWord setup moved (through (lengths setup) board pos) of
     Nothing -> [ Moved moved ]
-    Just line -> case judge setup state line.word of
-      Left _ -> [ Moved moved ]
-      Right made ->
-        let
-          ids = map _.id (Array.mapMaybe (tileAt board) line.path)
-        in
-          [ Moved moved, Cleared { made: [ made ], ids }, Settled (award made moved { board = remove ids board }) ]
+    Just { made, ids } -> [ Moved moved, Cleared { made: [ made ], ids }, Settled (award made moved { board = remove ids board }) ]
 
 -- | 好きな文字を置く。横と縦のそれぞれで、最も長い単語を1つずつ作れる。
 write :: Setup -> State -> String -> Pos -> Either Rejection (Array Event)
 write setup state letter pos = do
   let known = Array.any (\tile -> tile.letter == letter) setup.tiles.tiles
-  when (not known || isJust (tileAt state.board pos) || not (exists state.board pos)) (Left CannotPlace)
+  unless (known && vacant state.board pos) (Left CannotPlace)
   let
     board = put pos (Just { id: state.supply.nextId, letter }) state.board
-    remaining = case state.supply.remaining of
-      Limited count -> Limited (max 0 (count - 1))
-      Unlimited -> Unlimited
-    moved = state { board = board, supply = state.supply { nextId = state.supply.nextId + 1, remaining = remaining } }
+    moved = state { board = board, supply = state.supply { nextId = state.supply.nextId + 1, remaining = less state.supply.remaining } }
     lines = through (lengths setup) board pos
     -- 置いたマスを通る並びを、横(すべて同じ段)と縦に分ける
     { yes: across, no: down } = Array.partition (Array.all (\cell -> cell.row == pos.row) <<< _.path) lines
     found = foldl make { state: moved, made: [], ids: [] } [ across, down ]
     -- 横で作った単語は、続けて調べる縦では使用済みになる
-    make current candidates = fromMaybe current do
-      line <- longest (Array.filter (isNew setup current.state <<< _.word) candidates)
-      made <- hush (judge setup current.state line.word)
-      pure
-        { state: award made current.state
-        , made: Array.snoc current.made made
-        , ids: Array.union current.ids (map _.id (Array.mapMaybe (tileAt board) line.path))
-        }
+    make current candidates = case newWord setup current.state candidates of
+      Nothing -> current
+      Just { made, ids } ->
+        { state: award made current.state, made: Array.snoc current.made made, ids: Array.union current.ids ids }
     { made, ids } = found
   pure
     if Array.null made then [ Moved moved ]
@@ -136,8 +123,7 @@ hint setup state = Array.head (making (isEasy setup state) <> making (isNew setu
   making accept = do
     tile <- state.hand
     pos <- gaps state.board
-    let board = put pos (Just tile) state.board
-    if Array.any (accept <<< _.word) (through (lengths setup) board pos) then [ Tuple tile.id pos ] else []
+    if makes accept setup state tile pos then [ Tuple tile.id pos ] else []
 
 -- | 単語ができる、文字と置き場所。やさしい語ができるものを先に選ぶ。
 hintLetter :: Setup -> State -> Maybe (Tuple String Pos)
@@ -149,5 +135,9 @@ hintLetter setup state = case Array.head (making (isEasy setup state)) of
   making accept = do
     pos <- gaps state.board
     { letter } <- setup.tiles.tiles
-    let board = put pos (Just { id: state.supply.nextId, letter }) state.board
-    if Array.any (accept <<< _.word) (through (lengths setup) board pos) then [ Tuple letter pos ] else []
+    if makes accept setup state { id: state.supply.nextId, letter } pos then [ Tuple letter pos ] else []
+
+-- | その駒を置くと、accept が認める単語ができるか。
+makes :: (String -> Boolean) -> Setup -> State -> Tile -> Pos -> Boolean
+makes accept setup state tile pos =
+  Array.any (accept <<< _.word) (through (lengths setup) (put pos (Just tile) state.board) pos)

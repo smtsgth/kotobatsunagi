@@ -3,6 +3,7 @@ module Test.Main (main) where
 import Prelude
 
 import Effect (Effect)
+import Test.App.PrefsSpec as PrefsSpec
 import Test.Core.BoardSpec as BoardSpec
 import Test.Core.ConfigSpec as ConfigSpec
 import Test.Core.DictionarySpec as DictionarySpec
@@ -23,4 +24,5 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   WordsSpec.spec
   GameSpec.spec
   RecordsSpec.spec
+  PrefsSpec.spec
   GestureSpec.spec

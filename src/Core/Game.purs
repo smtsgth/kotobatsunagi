@@ -18,7 +18,7 @@ module Core.Game
 import Prelude
 
 import Core.Board (Pos)
-import Core.Config (Amount(..), Control)
+import Core.Config (Amount(..), Control, less)
 import Core.Config as Config
 import Core.Mode.Place as Place
 import Core.Mode.Swap as Swap
@@ -93,10 +93,8 @@ type Hint = { cells :: Array Pos, tile :: Maybe Int, letter :: Maybe String }
 hint :: Game -> Maybe { hint :: Hint, game :: Game }
 hint game@{ setup, state } = case state.hintsLeft of
   Limited 0 -> Nothing
-  Limited count -> spend (Limited (count - 1)) <$> found
-  Unlimited -> spend Unlimited <$> found
+  left -> { hint: _, game: game { state { hintsLeft = less left } } } <$> found
   where
-  spend left shown = { hint: shown, game: game { state { hintsLeft = left } } }
   found = case setup.settings.control of
     Config.Trace -> Trace.hint setup state <#> \cells -> { cells, tile: Nothing, letter: Nothing }
     Config.Swap -> Swap.hint setup state <#> \(Tuple a b) -> { cells: [ a, b ], tile: Nothing, letter: Nothing }
