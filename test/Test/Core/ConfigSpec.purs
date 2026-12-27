@@ -81,10 +81,18 @@ spec = describe "Core.Config" do
   it "どの背景の色でも、文字が読める明暗の差がある" do
     { backgrounds } <- shipped
     let
-      ink = "#fff3dc"
-      faint = Array.filter (\{ color, panel } -> contrast ink color < 4.5 || contrast ink panel < 4.5) backgrounds
-    Array.length backgrounds `shouldSatisfy` (_ >= 10)
+      cream = "#fff3dc"
+      faint = Array.filter
+        (\{ color, panel, ink, button } -> contrast ink color < 4.5 || contrast ink panel < 4.5 || contrast button cream < 4.5)
+        backgrounds
+    Array.length backgrounds `shouldEqual` 16
+    -- 明るい背景は5種類。文字の方が濃い
+    Array.length (Array.filter (\{ color, ink } -> luminance color > luminance ink) backgrounds) `shouldEqual` 5
     map _.id faint `shouldEqual` []
+
+  it "盤面の柄は、木目のほかに5種類ある" do
+    { surfaces } <- shipped
+    Array.length surfaces `shouldEqual` 6
 
   it "駒の柄は5種類あり、どの色でも文字が読める" do
     { designs } <- shipped

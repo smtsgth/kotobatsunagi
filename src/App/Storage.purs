@@ -35,7 +35,7 @@ newtype Slot :: Type -> Type
 newtype Slot a = Slot String
 
 -- | 「設定」の画面で選んだ値と、見たことのある遊び方。
--- | background がないときは、一覧の先頭の背景。
+-- | background と surface(盤面の柄)がないときは、一覧の先頭。
 -- | music は曲の id か "off"。ないときは、すべての曲を順に流す。
 -- | design は柄の id か "mixed"。ないときは、一覧の先頭の柄。
 -- | musicStep と soundStep は音量の段。ないときは、設定ファイルの初期値。
@@ -47,6 +47,7 @@ type Prefs =
   , musicStep :: Maybe Int
   , seenHowTo :: Array Control
   , background :: Maybe String
+  , surface :: Maybe String
   , design :: Maybe String
   }
 

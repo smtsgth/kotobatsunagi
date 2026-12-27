@@ -1,0 +1,8 @@
+[
+  {"id": "mokume", "name": "木目", "color": "#c98d3d", "line": "#8a5a1d", "rim": "#1d1210", "image": "surfaces/mokume.svg"},
+  {"id": "tatami", "name": "畳", "color": "#b7bb78", "line": "#8a9050", "rim": "#1f5a41", "image": "surfaces/tatami.svg"},
+  {"id": "kinpaku", "name": "金箔", "color": "#dcb24a", "line": "#a87c26", "rim": "#7d1a22", "image": "surfaces/kinpaku.svg"},
+  {"id": "aizome", "name": "藍染", "color": "#2c5a8a", "line": "#c3dcee", "rim": "#10243c", "image": "surfaces/aizome.svg"},
+  {"id": "makie", "name": "蒔絵", "color": "#241816", "line": "#8a6a2a", "rim": "#7d1a22", "image": "surfaces/makie.svg"},
+  {"id": "ichimatsu", "name": "紅白市松", "color": "#f1dfc8", "line": "#b98a6a", "rim": "#33414a", "image": "surfaces/ichimatsu.svg"}
+]
