@@ -8,7 +8,7 @@ module Tools.Simulate (main) where
 import Prelude
 
 import Core.Board (gaps)
-import Core.Config (Amount(..), Control(..), controlNamed, describeError, freeLetters, parseConfig, readSources)
+import Core.Config (Amount(..), Control(..), controlNamed, freeLetters)
 import Core.Dictionary (parse)
 import Core.Dictionary as Dictionary
 import Core.Game (Game, Move)
@@ -24,17 +24,23 @@ import Data.Foldable (maximum, minimum, sum)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Set as Set
-import Data.String (joinWith)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Console (log)
 import Effect.Exception (throw)
-import Node.Encoding (Encoding(..))
-import Node.FS.Sync (readTextFile)
 import Node.Process (argv)
+import Tools.Files (readConfig, readPublic)
 
 -- | 1回のプレイの結果。ended は、手がなくなって終わったか。
 type Result = { moves :: Int, words :: Int, score :: Int, ended :: Boolean }
+
+-- | 回数を書かないときに遊ぶ回数。
+defaultCount :: Int
+defaultCount = 100
+
+-- | 終わらない遊び方を打ち切る手数。盤面をすべて使い切る手数より十分に多い。
+moveLimit :: Int
+moveLimit = 1000
 
 main :: Effect Unit
 main = do
@@ -43,15 +49,13 @@ main = do
     Just control -> pure control
     Nothing -> throw "操作(trace、swap、place)を書いてください"
   let
-    count = fromMaybe 100 (args !! 1 >>= Int.fromString)
+    count = fromMaybe defaultCount (args !! 1 >>= Int.fromString)
     first = fromMaybe 1 (args !! 2 >>= Int.fromString)
     shape = args !! 3
     size = args !! 4 >>= Int.fromString
     refill = args !! 5 >>= Int.fromString
-  sources <- readSources read
-  config <- either (throw <<< joinWith "\n" <<< map describeError) pure
-    (parseConfig sources)
-  source <- read config.dictionary.wordList
+  config <- readConfig
+  source <- readPublic config.dictionary.wordList
   dictionary <- either (throw <<< Dictionary.describeError) pure (parse config.tiles source)
   let
     setup =
@@ -72,7 +76,6 @@ main = do
   report "単語" (map _.words results)
   report "得点" (map _.score results)
   where
-  read path = readTextFile UTF8 ("public/" <> path)
   report name values = log
     ( name <> " 平均 " <> show (sum values / max 1 (Array.length values))
         <> "、最小 "
@@ -88,7 +91,7 @@ run = go 0
   go :: Int -> Game -> Gen -> Result
   go moves game gen
     | Game.movesLeft game == 0 = result moves game true
-    | moves >= 1000 = result moves game false
+    | moves >= moveLimit = result moves game false
     | otherwise =
         let
           Tuple move next = choose game gen

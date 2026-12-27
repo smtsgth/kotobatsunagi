@@ -1,10 +1,8 @@
 -- | 端末のブラウザ内(localStorage)への保存。保存できない環境でも、遊べなくなることはない。
 -- |
 -- | 保存する名前と、値の JSON の形を変えると、それまでの保存は読めなくなる。
--- | Prefs に項目を足すときは Maybe にすると、項目がない古い保存も読める。
 module App.Storage
-  ( Prefs
-  , Saved
+  ( Saved
   , Slot
   , game
   , load
@@ -16,7 +14,8 @@ module App.Storage
 
 import Prelude
 
-import Core.Config (Control, Settings)
+import App.Prefs (Prefs)
+import Core.Config (Settings)
 import Core.Records (Records)
 import Core.State (State)
 import Data.Argonaut.Core (stringify)
@@ -33,23 +32,6 @@ import Web.Storage.Storage as Storage
 -- | 保存する場所の名前と、そこに入る値の型。
 newtype Slot :: Type -> Type
 newtype Slot a = Slot String
-
--- | 「設定」の画面で選んだ値と、見たことのある遊び方。
--- | background と surface(盤面の柄)がないときは、一覧の先頭。
--- | music は曲の id か "off"。ないときは、すべての曲を順に流す。
--- | design は柄の id か "mixed"。ないときは、一覧の先頭の柄。
--- | musicStep と soundStep は音量の段。ないときは、設定ファイルの初期値。
-type Prefs =
-  { settings :: Maybe Settings
-  , sound :: Boolean
-  , soundStep :: Maybe Int
-  , music :: Maybe String
-  , musicStep :: Maybe Int
-  , seenHowTo :: Array Control
-  , background :: Maybe String
-  , surface :: Maybe String
-  , design :: Maybe String
-  }
 
 -- | 途中のプレイ。始めたときのルールの設定も一緒に残す。
 type Saved = { settings :: Settings, state :: State }

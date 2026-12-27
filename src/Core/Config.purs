@@ -32,11 +32,13 @@ module Core.Config
   , Tiles
   , Ui
   , allowed
+  , blank
   , boardShape
   , configPaths
   , controlName
   , controlNamed
   , freeLetters
+  , less
   , minWordLength
   , offers
   , parseBackgrounds
@@ -53,8 +55,8 @@ module Core.Config
 
 import Prelude
 
-import Core.Config.Decode (ConfigError(..), Decoder, Location, Problem(..), array, atLeast, boolean, check, child, key, nullable, number, object, oneLetter, parseFile, string, strings, within)
-import Core.Config.Decode (ConfigError(..), Location, Problem(..), describeError) as Decode
+import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, boolean, check, child, distinct, key, letters, nullable, number, object, oneLetter, parseFile, satisfying, string, strings, within)
+import Core.Config.Decode (ConfigError(..), Location, Problem(..), describeError, letters) as Decode
 import Core.Sound (Sound, parseSound)
 import Data.Argonaut.Core (toNumber, toString)
 import Data.Argonaut.Core as Json
@@ -66,7 +68,6 @@ import Data.Foldable (sum)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Ord (abs)
 import Data.String (Pattern(..), split)
-import Data.String.CodePoints as String
 import Data.Traversable (traverse)
 import Data.TraversableWithIndex (traverseWithIndex)
 import Data.Tuple (Tuple(..))
@@ -93,6 +94,12 @@ instance DecodeJson Amount where
 instance Show Amount where
   show (Limited n) = "(Limited " <> show n <> ")"
   show Unlimited = "Unlimited"
+
+-- | 1つ使った残り。
+less :: Amount -> Amount
+less = case _ of
+  Limited count -> Limited (max 0 (count - 1))
+  Unlimited -> Unlimited
 
 -- | 遊び方の操作。増やすと、対応が要る場所をコンパイラーが教える(controlNamed の一覧だけは手で足す)。
 -- |
@@ -192,6 +199,10 @@ type TileWeight = { letter :: String, weight :: Int }
 -- | 好きな文字を選ぶ一覧の1枚。段ごとに文字を並べ、「・」は何も置かない。
 type KeyPage = { label :: String, rows :: Array String }
 
+-- | KeyPage と、遊び方の図(text.json の figure…)で、文字のない所に書く印。
+blank :: String
+blank = "・"
+
 -- | tiles.json の中身。enlarge は、小さい文字から、代わりに使う大きい文字への対応表。
 type Tiles =
   { tiles :: Array TileWeight
@@ -222,18 +233,39 @@ type Ui =
   }
 
 -- | text.json の中身。画面に出す文言で、{ } の部分は UI.Text の fill が値に置き換える。
--- | 項目名は JSON と同じにする。ここに足すだけで、足りなければ誤りになる。
+-- | 項目名と並びは JSON と同じにする。ここに足すだけで、足りなければ誤りになる。
 type Text =
+  -- 題名と、どこでも使うボタン
   { title :: String
+  , start :: String
+  , resume :: String
+  , close :: String
+  , yes :: String
+  , no :: String
+  , toTitle :: String
+  -- プレイ中の数値とボタン
   , score :: String
+  , best :: String
+  , timeLeft :: String
   , wordCount :: String
   , refillLeft :: String
   , refillUnlimited :: String
-  , restart :: String
-  , quit :: String
+  , placesLeft :: String
+  , wordsLeft :: String
+  , swapsLeft :: String
+  , hint :: String
+  , hintUnlimited :: String
+  , pause :: String
+  -- プレイ中のひとこと。始めたとき、ヒント、作れたとき、受け付けなかったとき
   , hintTrace :: String
   , hintSwap :: String
   , hintPlace :: String
+  , hintWrite :: String
+  , hintFound :: String
+  , hintSwapFound :: String
+  , hintPlaceFound :: String
+  , hintWriteFound :: String
+  , hintNone :: String
   , made :: String
   , notInDictionary :: String
   , alreadyUsed :: String
@@ -243,21 +275,45 @@ type Text =
   , noWord :: String
   , notNeighbours :: String
   , occupied :: String
-  , wordsLeft :: String
-  , swapsLeft :: String
-  , start :: String
+  -- 中断と確認
+  , menuHeading :: String
+  , backToPlay :: String
+  , quit :: String
+  , restart :: String
+  , confirmRestart :: String
+  , confirmQuit :: String
+  , confirmDiscard :: String
+  -- 結果と記録
+  , overHeading :: String
+  , quitHeading :: String
+  , timeUpHeading :: String
+  , newBest :: String
+  , usedRules :: String
+  , resultWords :: String
+  , resultNoWords :: String
+  , again :: String
+  , records :: String
+  , noRecords :: String
+  , recordLine :: String
+  -- ルールの設定
+  , rulesHeading :: String
   , openRules :: String
   , closeRules :: String
   , resetRules :: String
-  , rulesHeading :: String
   , control :: String
   , controlTrace :: String
   , controlSwap :: String
   , controlPlace :: String
+  , timeLimit :: String
+  , timeLimitNone :: String
+  , timeLimitMinutes :: String
+  , timeLimitSeconds :: String
   , refill :: String
-  , refillUnlimitedChoice :: String
   , refillNone :: String
   , refillCount :: String
+  , refillUnlimitedChoice :: String
+  , refillNeedsTime :: String
+  , refillNoneForPlace :: String
   , board :: String
   , boardSize :: String
   , shape :: String
@@ -265,74 +321,39 @@ type Text =
   , minWordLength :: String
   , minWordLengthCount :: String
   , minWordLengthFixed :: String
-  , confirmRestart :: String
-  , confirmQuit :: String
-  , yes :: String
-  , no :: String
-  , overHeading :: String
-  , quitHeading :: String
-  , resultWords :: String
-  , resultNoWords :: String
-  , again :: String
-  , toTitle :: String
-  , resume :: String
-  , hint :: String
-  , hintUnlimited :: String
-  , hintFound :: String
-  , hintSwapFound :: String
-  , hintPlaceFound :: String
-  , hintNone :: String
-  , pause :: String
-  , menuHeading :: String
-  , backToPlay :: String
-  , best :: String
-  , newBest :: String
-  , timeLeft :: String
-  , timeUpHeading :: String
-  , records :: String
-  , noRecords :: String
-  , recordLine :: String
-  , timeLimit :: String
-  , timeLimitNone :: String
-  , timeLimitMinutes :: String
-  , timeLimitSeconds :: String
   , hints :: String
   , hintsNone :: String
   , hintsCount :: String
   , hintsUnlimited :: String
-  , refillNeedsTime :: String
-  , usedRules :: String
-  , howTo :: String
-  , howToTrace :: String
-  , howToSwap :: String
-  , howToPlace :: String
-  , howToFall :: String
-  , howToHand :: String
-  , howToSmall :: String
-  , howToEnd :: String
-  , close :: String
+  -- 設定
   , prefs :: String
   , sound :: String
   , soundOn :: String
   , soundOff :: String
-  , clearRecords :: String
-  , confirmClear :: String
-  , cleared :: String
+  , soundVolume :: String
   , music :: String
   , musicOff :: String
   , musicAll :: String
-  , soundVolume :: String
   , musicVolume :: String
   , design :: String
   , designMixed :: String
   , surface :: String
   , background :: String
+  , clearRecords :: String
+  , confirmClear :: String
+  , cleared :: String
+  -- 遊び方。figure… は図で、書き方は UI.Text の figure にある
+  , howTo :: String
+  , howToTrace :: String
+  , howToSwap :: String
+  , howToPlace :: String
   , howToWrite :: String
+  , howToFall :: String
+  , howToHand :: String
+  , howToSmall :: String
+  , howToEnd :: String
+  , howToEndPlace :: String
   , howToEndWrite :: String
-  , hintWrite :: String
-  , hintWriteFound :: String
-  , placesLeft :: String
-  , refillNoneForPlace :: String
   , figureTraceBefore :: String
   , figureTraceAfter :: String
   , figureSwapBefore :: String
@@ -341,8 +362,6 @@ type Text =
   , figurePlaceAfter :: String
   , figureFallBefore :: String
   , figureFallAfter :: String
-  , confirmDiscard :: String
-  , howToEndPlace :: String
   }
 
 -- | 駒の柄。絵柄は color の上に、駒の大きさに合わせて広げる。
@@ -525,10 +544,8 @@ parseRules = parseFile configPaths.rules \at json -> do
   placeOf minimumLength at json = do
     minLength <- minimumLength at json
     handSize <- key "handSize" (within 1 10) at json
-    filledRatio <- key "filledRatio" number at json
-    check (filledRatio >= 0.0 && filledRatio < 1.0) (child at "filledRatio") "0以上1未満にしてください"
-    lettersPerGap <- key "lettersPerGap" number at json
-    check (lettersPerGap > 0.0) (child at "lettersPerGap") "0より大きくしてください"
+    filledRatio <- key "filledRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) "0以上1未満にしてください" number) at json
+    lettersPerGap <- key "lettersPerGap" (satisfying (_ > 0.0) "0より大きくしてください" number) at json
     pure { minWordLength: minLength, handSize, filledRatio, lettersPerGap }
 
   scoreOf at json = do
@@ -544,13 +561,13 @@ parseRules = parseFile configPaths.rules \at json -> do
 
   -- 上の段から「/」で区切り、駒の入るマスを「#」、欠けたマスを「.」で書く
   drawing at json = do
-    lines <- map String.toCodePointArray <<< split (Pattern "/") <$> string at json
+    lines <- map letters <<< split (Pattern "/") <$> string at json
     let
       size = { columns: maybe 0 Array.length (Array.head lines), rows: Array.length lines }
       marked mark = do
         Tuple row line <- Array.mapWithIndex Tuple (Array.reverse lines)
         Tuple column letter <- Array.mapWithIndex Tuple line
-        if String.singleton letter == mark then [ { column, row } ] else []
+        if letter == mark then [ { column, row } ] else []
       cells = marked "#"
       missing = marked "."
     check (Array.all (\line -> Array.length line == size.columns) lines) at "どの段も同じ長さにしてください"
@@ -570,13 +587,13 @@ parseTiles = parseFile configPaths.tiles \at json -> do
   enlarge <- key "enlarge" letterMap at json
   keyboard <- key "keyboard" (array keyPage) at json
   let
-    letters = map _.letter tiles
-    keys = Array.filter (_ /= "・") (keyboard >>= _.rows >>= String.toCodePointArray >>> map String.singleton)
-  check (Array.length (Array.nub letters) == Array.length letters) (child at "tiles")
+    listed = map _.letter tiles
+    keys = Array.filter (_ /= blank) (keyboard >>= _.rows >>= letters)
+  check (Array.length (Array.nub listed) == Array.length listed) (child at "tiles")
     "同じ文字が2回以上あります"
   check (sum (map _.weight tiles) > 0) (child at "tiles")
     "weight が1以上の文字を、少なくとも1つ書いてください"
-  check (Array.sort keys == Array.sort letters) (child at "keyboard")
+  check (Array.sort keys == Array.sort listed) (child at "keyboard")
     "tiles の文字を、1回ずつすべて並べてください"
   pure { tiles, enlarge, keyboard }
   where
@@ -606,8 +623,7 @@ parseUi = parseFile configPaths.ui \at json -> do
   maxTickMs <- key "maxTickMs" (atLeast tickMs) at json
   minTilePx <- key "minTilePx" (atLeast 1) at json
   maxTilePx <- key "maxTilePx" (atLeast minTilePx) at json
-  hitRadius <- key "hitRadius" number at json
-  check (hitRadius > 0.0 && hitRadius <= 0.5) (child at "hitRadius") "0より大きく0.5以下にしてください"
+  hitRadius <- key "hitRadius" (satisfying (\radius -> radius > 0.0 && radius <= 0.5) "0より大きく0.5以下にしてください" number) at json
   tracePointsPerCell <- key "tracePointsPerCell" (atLeast 1) at json
   pure { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, hitRadius, tracePointsPerCell }
 
@@ -615,66 +631,36 @@ parseUi = parseFile configPaths.ui \at json -> do
 parseText :: String -> Either ConfigError Text
 parseText = parseFile configPaths.text strings
 
--- | 背景の一覧を読む。先頭が初期値になる。
+-- | 選択肢の一覧だけでできたファイルを読む。先頭が初期値になる。
+parseOptions :: forall r. String -> Decoder { id :: String | r } -> String -> Either ConfigError (Array { id :: String | r })
+parseOptions file option = parseFile file \at json -> do
+  options <- array option at json
+  distinct at options
+  pure options
+
+-- | 背景の一覧を読む。
 parseBackgrounds :: String -> Either ConfigError (Array Background)
-parseBackgrounds = parseFile configPaths.backgrounds \at json -> do
-  backgrounds <- array background at json
-  distinct at backgrounds
-  pure backgrounds
-  where
-  background at json = do
-    id <- key "id" string at json
-    name <- key "name" string at json
-    color <- key "color" string at json
-    panel <- key "panel" string at json
-    ink <- key "ink" string at json
-    button <- key "button" string at json
-    image <- key "image" (nullable string) at json
-    pure { id, name, color, panel, ink, button, image }
+parseBackgrounds = parseOptions configPaths.backgrounds \at json -> do
+  id <- key "id" string at json
+  name <- key "name" string at json
+  color <- key "color" string at json
+  panel <- key "panel" string at json
+  ink <- key "ink" string at json
+  button <- key "button" string at json
+  image <- key "image" (nullable string) at json
+  pure { id, name, color, panel, ink, button, image }
 
--- | 駒の柄の一覧を読む。先頭が初期値になる。
-parseDesigns :: String -> Either ConfigError (Array Design)
-parseDesigns = parseFile configPaths.designs \at json -> do
-  designs <- array design at json
-  distinct at designs
-  pure designs
-  where
-  design at json = do
-    id <- key "id" string at json
-    name <- key "name" string at json
-    color <- key "color" string at json
-    image <- key "image" string at json
-    pure { id, name, color, image }
-
--- | 盤面の柄の一覧を読む。先頭が初期値になる。
+-- | 盤面の柄の一覧を読む。
 parseSurfaces :: String -> Either ConfigError (Array Surface)
-parseSurfaces = parseFile configPaths.surfaces \at json -> do
-  surfaces <- array surface at json
-  distinct at surfaces
-  pure surfaces
-  where
-  surface at json = do
-    id <- key "id" string at json
-    name <- key "name" string at json
-    color <- key "color" string at json
-    line <- key "line" string at json
-    rim <- key "rim" string at json
-    image <- key "image" string at json
-    pure { id, name, color, line, rim, image }
+parseSurfaces = parseOptions configPaths.surfaces strings
 
--- | 保存した id で選び直せるよう、id が重ならないことを確かめる。
-distinct :: forall r. Location -> Array { id :: String | r } -> Either ConfigError Unit
-distinct at options =
-  check (Array.length (Array.nub ids) == Array.length ids) at "同じ id が2回以上あります"
-  where
-  ids = map _.id options
+-- | 駒の柄の一覧を読む。
+parseDesigns :: String -> Either ConfigError (Array Design)
+parseDesigns = parseOptions configPaths.designs strings
 
 -- | 単語の一覧の場所を読む。
 parseDictionaryInfo :: String -> Either ConfigError DictionaryInfo
-parseDictionaryInfo = parseFile configPaths.dictionary \at json -> do
-  wordList <- key "wordList" string at json
-  easyWordList <- key "easyWordList" string at json
-  pure { wordList, easyWordList }
+parseDictionaryInfo = parseFile configPaths.dictionary strings
 
 -- ------------------------------------------------------- 選んだ設定から決まること
 

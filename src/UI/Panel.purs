@@ -3,23 +3,26 @@ module UI.Panel
   ( attr
   , button
   , choice
+  , choiceWith
   , classes
   , dialog
+  , given
   , howTo
   , level
+  , picker
   ) where
 
 import Prelude
 
 import Core.Config (Control(..), Rules, Settings, Text, freeLetters, minWordLength)
 import Data.Int as Int
-import Data.Maybe (fromMaybe, maybe)
-import Data.Tuple (Tuple(..))
+import Data.Maybe (Maybe(..), fromMaybe)
 import Halogen as H
 import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
-import UI.Text (Cell, figure, fill)
+import UI.Text (Cell, counted, figure)
+import Web.HTML.Event.EventTypes as EventTypes
 
 -- | HTML の属性。Halogen に用意がないものに使う。
 attr :: forall r i. String -> String -> HP.IProp r i
@@ -29,6 +32,10 @@ attr name = HP.attr (HH.AttrName name)
 classes :: forall r i. Array String -> HP.IProp (class :: String | r) i
 classes = HP.classes <<< map H.ClassName
 
+-- | 条件に合うときだけ付けるクラス。classes の一覧に <> でつなぐ。
+given :: Boolean -> String -> Array String
+given ok name = if ok then [ name ] else []
+
 -- | 押すと action を起こすボタン。id は CSS と画面のテストで使う。
 button :: forall slots action. String -> action -> String -> HH.HTML slots action
 button id action label = HH.button [ HP.id id, HE.onClick (const action) ] [ HH.text label ]
@@ -36,44 +43,63 @@ button id action label = HH.button [ HP.id id, HE.onClick (const action) ] [ HH.
 -- | 画面を覆って出す枠。hides は、後ろの盤面を見えなくするとき。
 dialog :: forall slots action. Boolean -> Array (HH.HTML slots action) -> HH.HTML slots action
 dialog hides content =
-  HH.div [ classes ([ "cover" ] <> if hides then [ "opaque" ] else []) ]
+  HH.div [ classes ([ "cover" ] <> given hides "opaque") ]
     [ HH.div [ classes [ "panel" ], attr "role" "dialog" ] content ]
 
--- | 1つだけ選ぶ項目。note は、選べない値があるときの理由。
-choice
+-- | 1つだけ選ぶ項目。選択肢の見た目は look が作り、kind は style.css での種類になる。
+-- | enabled が選べる値を決め、note はその理由など、下に添える文。
+picker
   :: forall a slots action
    . Eq a
   => { name :: String
      , label :: String
+     , kind :: String
      , options :: Array a
-     , describe :: a -> String
+     , current :: Maybe a
+     , choose :: a -> action
      , enabled :: a -> Boolean
      , note :: String
-     , current :: a
-     , choose :: a -> action
+     , look :: a -> Array (HH.HTML slots action)
      }
   -> HH.HTML slots action
-choice { name, label, options, describe, enabled, note, current, choose } =
-  HH.fieldset [ HP.id name ]
+picker { name, label, kind, options, current, choose, enabled, note, look } =
+  HH.fieldset [ HP.id name, classes [ kind ] ]
     ( [ HH.legend_ [ HH.text label ] ] <> map option options <>
         if note == "" then [] else [ HH.p [ classes [ "small" ] ] [ HH.text note ] ]
     )
   where
-  option value = HH.label_
+  option value = HH.label_ $
     [ HH.input
         [ HP.type_ HP.InputRadio
         , HP.name name
-        , HP.checked (current == value)
+        , HP.checked (current == Just value)
         , HP.disabled (not (enabled value))
         , HE.onChange (const (choose value))
         ]
-    , HH.span_ [ HH.text (describe value) ]
-    ]
+    ] <> look value
 
--- | 0 から top までの段で音量を選ぶつまみ。done は、つまみを離したとき。
+-- | 言葉で選ぶ項目。
+type Choice a action =
+  { name :: String
+  , label :: String
+  , options :: Array a
+  , describe :: a -> String
+  , current :: a
+  , choose :: a -> action
+  }
+
+choice :: forall a slots action. Eq a => Choice a action -> HH.HTML slots action
+choice = choiceWith { enabled: const true, note: "" }
+
+-- | 選べない値や、添える文があるとき。
+choiceWith :: forall a slots action. Eq a => { enabled :: a -> Boolean, note :: String } -> Choice a action -> HH.HTML slots action
+choiceWith { enabled, note } { name, label, options, describe, current, choose } = picker
+  { name, label, kind: "words", options, current: Just current, choose, enabled, note, look: \value -> [ HH.span_ [ HH.text (describe value) ] ] }
+
+-- | 0 から top までの段で音量を選ぶつまみ。done は、つまみを離したときにすること。
 level
   :: forall slots action
-   . { name :: String, label :: String, top :: Int, current :: Int, choose :: Int -> action, done :: action }
+   . { name :: String, label :: String, top :: Int, current :: Int, choose :: Int -> action, done :: Maybe action }
   -> HH.HTML slots action
 level { name, label, top, current, choose, done } =
   HH.label [ classes [ "level" ] ]
@@ -86,7 +112,7 @@ level { name, label, top, current, choose, done } =
         , HP.max (Int.toNumber top)
         , HP.value (show current)
         , HE.onValueInput (choose <<< fromMaybe current <<< Int.fromString)
-        , HE.onChange (const done)
+        , HE.handler' EventTypes.change (const done)
         ]
     ]
 
@@ -97,13 +123,13 @@ howTo text rules settings = [ HH.h2_ [ HH.text text.howTo ] ] <> steps <> [ para
   -- 操作ごとの説明と図
   steps = case settings.control of
     Trace -> [ paragraph text.howToTrace, change text.figureTraceBefore text.figureTraceAfter ] <> falling
-    Swap -> [ paragraph (counted text.howToSwap), change text.figureSwapBefore text.figureSwapAfter ] <> falling
-    Place | freeLetters settings -> [ paragraph (counted text.howToWrite), change text.figurePlaceBefore text.figurePlaceAfter ]
-    Place -> [ paragraph (counted text.howToPlace), change text.figurePlaceBefore text.figurePlaceAfter, paragraph text.howToHand ]
+    Swap -> [ paragraph (withLength text.howToSwap), change text.figureSwapBefore text.figureSwapAfter ] <> falling
+    Place | freeLetters settings -> [ paragraph (withLength text.howToWrite), change text.figurePlaceBefore text.figurePlaceAfter ]
+    Place -> [ paragraph (withLength text.howToPlace), change text.figurePlaceBefore text.figurePlaceAfter, paragraph text.howToHand ]
 
   falling = [ paragraph text.howToFall, change text.figureFallBefore text.figureFallAfter ]
   ending = if freeLetters settings then text.howToEndWrite else if settings.control == Place then text.howToEndPlace else text.howToEnd
-  counted template = fill template [ Tuple "count" (show (minWordLength rules settings)) ]
+  withLength template = counted template (minWordLength rules settings)
   paragraph words = HH.p_ [ HH.text words ]
 
   -- 変わる前と後を並べた図。読み上げでは意味が伝わらないので、文だけを読ませる
@@ -114,5 +140,5 @@ howTo text rules settings = [ HH.h2_ [ HH.text text.howTo ] ] <> steps <> [ para
 
   cell :: Cell -> HH.HTML slots action
   cell { letter, marked } =
-    HH.i [ classes (maybe [ "gap" ] (const []) letter <> if marked then [ "marked" ] else []) ]
-      [ HH.text (maybe "" identity letter) ]
+    HH.i [ classes (given (letter == Nothing) "gap" <> given marked "marked") ]
+      [ HH.text (fromMaybe "" letter) ]

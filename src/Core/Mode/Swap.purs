@@ -12,10 +12,10 @@ module Core.Mode.Swap
 import Prelude
 
 import Core.Board (Board, Pos, Supply, placed, put, tileAt)
-import Core.State (Event(..), Rejection(..), Setup, State, WordMade, collapse, deal, isEasy, isNew, judge, lengths)
-import Core.Words (Line, everywhere, longest, through)
+import Core.State (Event(..), Rejection(..), Setup, State, WordMade, collapse, deal, isEasy, isNew, lengths, newWord)
+import Core.Words (everywhere, through)
 import Data.Array as Array
-import Data.Either (Either(..), hush)
+import Data.Either (Either(..))
 import Data.Maybe (Maybe(..), isJust)
 import Data.Ord (abs)
 import Data.Tuple (Tuple(..))
@@ -59,25 +59,20 @@ play setup state a b
 chain :: Setup -> Array String -> State -> Array Event
 chain setup cleared state = case foundExcept cleared setup state of
   Nothing -> []
-  Just (Tuple line made) ->
+  Just { made, ids } ->
     let
-      ids = map _.id (Array.mapMaybe (tileAt state.board) line.path)
       next = collapse setup made ids state
     in
       [ Cleared { made: [ made ], ids }, Settled next ] <> chain setup (Array.snoc cleared made.word) next
 
 -- | 今の盤面に並んでいる単語のうち、次に消すもの。最も長いものを選ぶ。
-found :: Setup -> State -> Maybe (Tuple Line WordMade)
+found :: Setup -> State -> Maybe { made :: WordMade, ids :: Array Int }
 found = foundExcept []
 
 -- | cleared にある単語を除いて探す。
-foundExcept :: Array String -> Setup -> State -> Maybe (Tuple Line WordMade)
-foundExcept cleared setup state = do
-  line <- longest (Array.filter ok (everywhere (lengths setup) state.board))
-  made <- hush (judge setup state line.word)
-  pure (Tuple line made)
-  where
-  ok line = not (Array.elem line.word cleared) && isNew setup state line.word
+foundExcept :: Array String -> Setup -> State -> Maybe { made :: WordMade, ids :: Array Int }
+foundExcept cleared setup state =
+  newWord setup state (Array.filter (\line -> not (Array.elem line.word cleared)) (everywhere (lengths setup) state.board))
 
 -- | 入れ替えると単語ができる、2つのマスの組。空になったら終わり。
 swaps :: Setup -> State -> Array (Tuple Pos Pos)

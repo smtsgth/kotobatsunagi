@@ -19,13 +19,16 @@ module Core.Config.Decode
   , check
   , child
   , describeError
+  , distinct
   , int
   , key
+  , letters
   , nullable
   , number
   , object
   , oneLetter
   , parseFile
+  , satisfying
   , string
   , strings
   , stringsOf
@@ -116,6 +119,13 @@ key name decoder at json = do
     Nothing -> Left (ConfigError (child at name) Absent)
     Just value -> decoder (child at name) value
 
+-- | 読んだ値が条件に合わなければ、rule を説明とする誤りにする。
+satisfying :: forall a. (a -> Boolean) -> String -> Decoder a -> Decoder a
+satisfying ok rule decoder at json = do
+  value <- decoder at json
+  check (ok value) at rule
+  pure value
+
 string :: Decoder String
 string = expect "文字列" toString
 
@@ -131,17 +141,11 @@ int = expect "整数" (toNumber >=> Int.fromNumber)
 
 -- | low 以上の整数。
 atLeast :: Int -> Decoder Int
-atLeast low at json = do
-  value <- int at json
-  check (value >= low) at (show low <> "以上にしてください")
-  pure value
+atLeast low = satisfying (_ >= low) (show low <> "以上にしてください") int
 
 -- | low 以上 high 以下の整数。
 within :: Int -> Int -> Decoder Int
-within low high at json = do
-  value <- int at json
-  check (value >= low && value <= high) at (show low <> "以上" <> show high <> "以下にしてください")
-  pure value
+within low high = satisfying (between low high) (show low <> "以上" <> show high <> "以下にしてください") int
 
 -- | null と書いてもよい項目。項目そのものは省けない。
 nullable :: forall a. Decoder a -> Decoder (Maybe a)
@@ -158,10 +162,17 @@ array decoder at json = do
 
 -- | ちょうど1文字の文字列。
 oneLetter :: Decoder String
-oneLetter at json = do
-  value <- string at json
-  check (String.length value == 1) at "1文字にしてください"
-  pure value
+oneLetter = satisfying (\value -> String.length value == 1) "1文字にしてください" string
+
+-- | 文字列を1文字ずつに分ける。内部で2つに割れる漢字も、1文字として扱う。
+letters :: String -> Array String
+letters = map String.singleton <<< String.toCodePointArray
+
+-- | 保存した id で選び直せるよう、一覧の中で id が重ならないことを確かめる。
+distinct :: forall r. Location -> Array { id :: String | r } -> Either ConfigError Unit
+distinct at options = check (Array.length (Array.nub ids) == Array.length ids) at "同じ id が2回以上あります"
+  where
+  ids = map _.id options
 
 -- | 文字列だけの項目を、型に書いた名前どおりに読む。
 -- | 100を超える文言を1つずつ書き並べなくて済むよう、型の情報からコンパイラーに組み立てさせる。

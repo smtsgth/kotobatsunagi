@@ -1,28 +1,26 @@
--- | タイトルと、その上に重ねる画面(ルールの設定、遊び方、設定、確認)。
+-- | 全体の画面。タイトルとプレイ画面(UI.Play)を切り替え、その上に重ねる画面を出す。
 -- |
--- | プレイ画面(UI.Play)との行き来、端末への保存、曲と音量、背景と駒の柄も受け持つ。
--- | 保存する値は Prefs(設定)、Records(記録)、Saved(途中のプレイ)の3つで、型は App.Storage と
--- | Core.Records にある。
+-- | 端末への保存、曲を流すこと、背景と柄を画面全体に効かせることも受け持つ。重ねる画面の中身は
+-- | UI.Menu と UI.Panel にある。
+-- | 保存する値は、設定(App.Prefs)、記録(Core.Records)、途中のプレイ(App.Storage の Saved)の3つ。
 module UI.App (component) where
 
 import Prelude
 
-import Control.Alt ((<|>))
 import App.Load (Loaded)
-import App.Storage (Prefs, Saved)
+import App.Prefs (Prefs)
+import App.Prefs as Prefs
+import App.Storage (Saved)
 import App.Storage as Storage
-import Core.Config (Control(..), Settings, allowed, freeLetters, minWordLength, offers)
+import Core.Config (Settings, freeLetters, letters, offers)
 import Core.Records (Records)
 import Core.Records as Records
-import Core.Sound (Sound)
 import Data.Array as Array
 import Data.Foldable (for_)
 import Data.Int as Int
 import Data.JSDate as JSDate
-import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.String (joinWith)
-import Data.String.CodeUnits (singleton, toCharArray)
-import Data.Tuple (Tuple(..))
 import Effect.Aff.Class (class MonadAff)
 import Effect.Class (class MonadEffect)
 import Effect.Random (randomInt)
@@ -33,13 +31,15 @@ import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import Type.Proxy (Proxy(..))
 import UI.Browser (followVisibility, playEffect, playMusic, setMusicVolume)
-import UI.Panel (attr, button, choice, classes, dialog, howTo, level)
+import UI.Menu (prefsPanel, rulesPanel)
+import UI.Panel (attr, button, classes, dialog, given, howTo)
 import UI.Play as Play
-import UI.Text (boardText, controlText, entryText, fill, hintsText, minWordLengthText, refillText, shapeText, summary, timeLimitText)
+import UI.Text (entryText, summary)
 
 -- | 下に出している画面。
 data Screen
   = Title
+  -- | 始めたときのルールの設定と、始め方。途中で設定を変えても、続いているプレイには効かない
   | Playing Settings Play.Start
 
 -- | 今の画面の上に重ねるもの。
@@ -66,21 +66,21 @@ type State =
 
 data Action
   = Initialize
+  -- 新しく始める。途中のプレイがあれば、先に確かめる
   | Start
+  -- 途中のプレイを捨てて始める
   | Discard
   | Resume Saved
   | Open Overlay
   | Close
+  -- 「ルールの設定」で選んだ
   | Choose Settings
-  | SetSound Boolean
-  | SetBackground String
-  | SetSurface String
+  -- 「設定」の画面。選ぶとすぐに効き、保存する。曲にかかわるもの以外は Change にまとめる
+  | Change (Prefs -> Prefs)
   | SetMusic (Maybe String)
-  | SetSoundStep Int
-  | TryEffect
   | SetMusicStep Int
-  | SetDesign String
-  | Ignore
+  | TryEffect
+  -- 画面のどこかに初めて触れた
   | FirstTouch
   | ClearRecords
   | FromPlay Play.Output
@@ -91,17 +91,7 @@ component :: forall query output m. MonadAff m => H.Component query Loaded outpu
 component = H.mkComponent
   { initialState: \loaded ->
       { loaded
-      , prefs:
-          { settings: Nothing
-          , sound: true
-          , soundStep: Nothing
-          , music: Nothing
-          , musicStep: Nothing
-          , seenHowTo: []
-          , background: Nothing
-          , surface: Nothing
-          , design: Nothing
-          }
+      , prefs: Prefs.fresh
       , settings: loaded.config.rules.defaults
       , records: Object.empty
       , saved: Nothing
@@ -115,21 +105,19 @@ component = H.mkComponent
 
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
 render { loaded, prefs, settings, records, saved, screen, overlay } =
-  HH.div [ HP.id "app", HE.onClick (const FirstTouch), HP.style (joinWith ";" ([ maybe "" _.css background, maybe "" _.css surface, "--tile-face:var(--design-" <> show design <> ")" ] <> faces)), classes (if mixed then [ "mixed" ] else []) ] [ HH.div [ HP.id "backdrop" ] [], base, maybeOverlay ]
+  HH.div [ HP.id "app", HE.onClick (const FirstTouch), HP.style (joinWith ";" paints), classes (given mixed "mixed") ]
+    [ HH.div [ HP.id "backdrop" ] [], base, maybeOverlay ]
   where
   { rules, text } = loaded.config
-  { choices } = rules
 
-  background = pick prefs.background loaded.backgrounds
-  surface = pick prefs.surface loaded.surfaces
-
-  -- 選んでいないときや、選んだものがなくなったときは、先頭にする
-  pick chosen options = Array.find (\option -> Just option.id == chosen) options <|> Array.head options
-
-  -- 保存した柄がなくなっていれば、先頭の柄に戻す
-  mixed = prefs.design == Just designMixed
-  design = fromMaybe 0 (Array.findIndex (\option -> Just option.id == prefs.design) loaded.designs)
-  faces = Array.mapWithIndex (\index { face } -> "--design-" <> show index <> ":" <> face) loaded.designs
+  -- 選んだ背景と柄を CSS の変数にする。取り混ぜのときの駒の面は、駒ごとに UI.Play.View が決める
+  mixed = prefs.design == Just Prefs.designMixed
+  paints =
+    Array.catMaybes
+      [ _.css <$> Prefs.chosen prefs.background loaded.backgrounds
+      , _.css <$> Prefs.chosen prefs.surface loaded.surfaces
+      , ("--tile-face:" <> _) <<< _.face <$> Prefs.chosen prefs.design loaded.designs
+      ] <> map _.css loaded.designs
 
   base = case screen of
     Title -> title
@@ -140,7 +128,7 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
         , ui: loaded.config.ui
         , start
         , effects: loaded.config.sound.effects
-        , volume: effectVolume loaded.config.sound prefs
+        , volume: Prefs.effectVolume loaded.config.sound prefs
         , designs: Array.length loaded.designs
         , best: Records.best rules chosen records
         }
@@ -149,7 +137,7 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
   title =
     HH.main_
       [ HH.h1 [ attr "aria-label" text.title ]
-          (map (\letter -> HH.span [ attr "aria-hidden" "true" ] [ HH.text (singleton letter) ]) (toCharArray text.title))
+          (map (\letter -> HH.span [ attr "aria-hidden" "true" ] [ HH.text letter ]) (letters text.title))
       , HH.p [ HP.id "summary" ] [ HH.text (summary text rules settings) ]
       , case saved of
           Just game -> button "resume" (Resume game) text.resume
@@ -170,90 +158,15 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
 
   maybeOverlay = case overlay of
     Nothing -> HH.text ""
-    Just EditRules -> dialog false rulesPanel
+    Just EditRules -> dialog false (rulesPanel { text, rules, settings, choose: Choose, close: Close })
     Just (HowTo _) -> dialog true (howTo text rules playing <> [ closing ])
     Just (EditPrefs cleared) -> dialog true
-      [ HH.h2_ [ HH.text text.prefs ]
-      , choice
-          { name: "sound"
-          , label: text.sound
-          , options: [ true, false ]
-          , describe: if _ then text.soundOn else text.soundOff
-          , enabled: const true
-          , note: ""
-          , current: prefs.sound
-          , choose: SetSound
-          }
-      , level
-          { name: "sound-volume"
-          , label: text.soundVolume
-          , top: loaded.config.sound.volumeSteps
-          , current: soundStep loaded.config.sound prefs
-          , choose: SetSoundStep
-          , done: TryEffect
-          }
-      , choice
-          { name: "music"
-          , label: text.music
-          , options: [ Just musicOff, Nothing ] <> map (Just <<< _.id) loaded.config.sound.tunes
-          , describe: case _ of
-              Nothing -> text.musicAll
-              Just id
-                | id == musicOff -> text.musicOff
-                | otherwise -> maybe id _.name (Array.find (\tune -> tune.id == id) loaded.config.sound.tunes)
-          , enabled: const true
-          , note: ""
-          , current: prefs.music
-          , choose: SetMusic
-          }
-      , level
-          { name: "music-volume"
-          , label: text.musicVolume
-          , top: loaded.config.sound.volumeSteps
-          , current: musicStep loaded.config.sound prefs
-          , choose: SetMusicStep
-          , done: Ignore
-          }
-      , HH.fieldset [ HP.id "design" ]
-          ( [ HH.legend_ [ HH.text text.design ] ] <> Array.mapWithIndex (\index { id, name } -> faceOption id name index) loaded.designs
-              <> [ faceOption designMixed text.designMixed 0 ]
-          )
-      , swatches { name: "surface", label: text.surface, options: loaded.surfaces, current: surface, choose: SetSurface }
-      , swatches { name: "background", label: text.background, options: loaded.backgrounds, current: background, choose: SetBackground }
-      , button "clear-records" (Open AskClear) text.clearRecords
-      , HH.p [ attr "role" "status" ] [ HH.text (if cleared then text.cleared else "") ]
-      , closing
-      ]
+      ( prefsPanel
+          { loaded, prefs, cleared, change: Change, music: SetMusic, musicStep: SetMusicStep, tryEffect: TryEffect, clear: Open AskClear }
+          <> [ closing ]
+      )
     Just AskClear -> dialog true (question text.confirmClear ClearRecords (Open (EditPrefs false)))
     Just AskDiscard -> dialog false (question text.confirmDiscard Discard Close)
-
-  -- 名前だけでは選びにくいので、絵柄を見せる
-  swatches { name: group, label, options, current, choose } = HH.fieldset [ HP.id group, classes [ "swatches" ] ]
-    ([ HH.legend_ [ HH.text label ] ] <> map swatch options)
-    where
-    swatch { id, name, css } = HH.label_
-      [ HH.input
-          [ HP.type_ HP.InputRadio
-          , HP.name group
-          , HP.checked ((_.id <$> current) == Just id)
-          , HE.onChange (const (choose id))
-          ]
-      , HH.span [ HP.style css ] [ HH.b_ [ HH.text name ] ]
-      ]
-
-  -- 駒の柄の選択肢。見本の「あ」は style.css で付ける
-  faceOption id name index = HH.label_
-    [ HH.input
-        [ HP.type_ HP.InputRadio
-        , HP.name "design"
-        , HP.checked (if mixed then id == designMixed else id /= designMixed && index == design)
-        , HE.onChange (const (SetDesign id))
-        ]
-    , if id == designMixed then HH.span [ classes [ "face various" ] ]
-        (Array.mapWithIndex (\at _ -> HH.i [ HP.style ("--tile-face:var(--design-" <> show at <> ")") ] []) (Array.take 4 loaded.designs))
-      else HH.span [ classes [ "face" ], HP.style ("--tile-face:var(--design-" <> show index <> ")") ] []
-    , HH.b_ [ HH.text name ]
-    ]
 
   closing = HH.footer_ [ button "close" Close text.close ]
 
@@ -265,45 +178,7 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
     Playing chosen _ -> chosen
     Title -> settings
 
-  rulesPanel =
-    [ HH.h2_ [ HH.text text.rulesHeading ]
-    , rule "control" text.control choices.control (controlText text) settings.control settings { control = _ }
-    , rule "time-limit" text.timeLimit choices.timeLimitSeconds (timeLimitText text) settings.timeLimitSeconds
-        (withinLimit <<< settings { timeLimitSeconds = _ })
-    , choice
-        { name: "refill"
-        , label: text.refill
-        , options: choices.refill
-        , describe: refillText text
-        , enabled: allowed settings
-        , note: joinWith " " $
-            (if Array.all (allowed settings) choices.refill then [] else [ text.refillNeedsTime ])
-              <> if settings.control == Place then [ text.refillNoneForPlace ] else []
-        , current: settings.refill
-        , choose: Choose <<< settings { refill = _ }
-        }
-    , rule "board" text.board choices.board (boardText text) settings.board settings { board = _ }
-    , rule "shape" text.shape choices.shape (shapeText text rules) settings.shape settings { shape = _ }
-    , case settings.control of
-        Trace -> rule "min-word-length" text.minWordLength choices.minWordLength (minWordLengthText text) settings.minWordLength
-          settings { minWordLength = _ }
-        _ -> HH.fieldset_
-          [ HH.legend_ [ HH.text text.minWordLength ]
-          , HH.p_ [ HH.text (fill text.minWordLengthFixed [ Tuple "count" (show (minWordLength rules settings)) ]) ]
-          ]
-    , rule "hints" text.hints choices.hints (hintsText text) settings.hints settings { hints = _ }
-    , HH.footer_ [ button "reset-rules" (Choose rules.defaults) text.resetRules, button "close-rules" Close text.closeRules ]
-    ]
-
-  rule :: forall a slots. Eq a => String -> String -> Array a -> (a -> String) -> a -> (a -> Settings) -> HH.HTML slots Action
-  rule name label options describe current set =
-    choice { name, label, options, describe, enabled: const true, note: "", current, choose: Choose <<< set }
-
-  -- 無制限のまま制限時間をなくしたら、補充を選べる値に戻す
-  withinLimit changed
-    | allowed changed changed.refill = changed
-    | allowed changed rules.defaults.refill = changed { refill = rules.defaults.refill }
-    | otherwise = changed { refill = fromMaybe changed.refill (Array.find (allowed changed) choices.refill) }
+-- ------------------------------------------------------------- 操作への応答
 
 handleAction :: forall output m. MonadAff m => Action -> H.HalogenM State Action Slots output m Unit
 handleAction = case _ of
@@ -346,8 +221,7 @@ handleAction = case _ of
     H.modify_ _ { settings = settings }
     changePrefs _ { settings = Just settings }
 
-  -- 以下は「設定」の画面。選ぶとすぐに効き、保存する
-  SetSound sound -> changePrefs _ { sound = sound }
+  Change change -> changePrefs change
 
   -- ブラウザは、最初に触れられるまで音を出せない
   FirstTouch -> do
@@ -361,26 +235,16 @@ handleAction = case _ of
     H.modify_ _ { silent = false }
     music
 
-  SetSoundStep step -> changePrefs _ { soundStep = Just step }
-
   -- 新しい音量を耳で確かめられるようにする
   TryEffect -> do
     { prefs, loaded: { config: { sound } } } <- H.get
-    let volume = effectVolume sound prefs
+    let volume = Prefs.effectVolume sound prefs
     when (volume > 0.0) (H.liftEffect (playEffect volume sound.effects.made))
 
   SetMusicStep step -> do
     changePrefs _ { musicStep = Just step }
     { prefs, loaded: { config: { sound } } } <- H.get
-    H.liftEffect (setMusicVolume (musicVolume sound prefs))
-
-  Ignore -> pure unit
-
-  SetDesign id -> changePrefs _ { design = Just id }
-
-  SetBackground id -> changePrefs _ { background = Just id }
-
-  SetSurface id -> changePrefs _ { surface = Just id }
+    H.liftEffect (setMusicVolume (Prefs.musicVolume sound prefs))
 
   ClearRecords -> do
     H.liftEffect (Storage.remove Storage.records)
@@ -406,9 +270,7 @@ handleAction = case _ of
   -- 選んである曲を、今の音量で流し始める
   music = do
     { prefs, loaded: { config: { sound } } } <- H.get
-    H.liftEffect $ playMusic sound.playback (musicVolume sound prefs) case prefs.music of
-      Nothing -> sound.tunes
-      Just id -> Array.filter (\tune -> tune.id == id) sound.tunes
+    H.liftEffect (playMusic sound.playback (Prefs.musicVolume sound prefs) (Prefs.playlist sound prefs))
 
   -- 補充なしで配られた駒を置いていた頃の続きは、今のルールでは続けられない
   resumable rules { settings, state } =
@@ -437,32 +299,6 @@ handleAction = case _ of
   whilePlaying run = H.gets _.screen >>= case _ of
     Playing settings _ -> run settings
     Title -> pure unit
-
--- | 曲の id の代わりに保存する、音楽を流さないという印。
-musicOff :: String
-musicOff = "off"
-
--- | 柄の id の代わりに保存する、駒ごとに違う柄にするという印。
-designMixed :: String
-designMixed = "mixed"
-
--- 音量の段。選んでいなければ sound.json の初期値を使い、段の数が減っていれば収まるように丸める
-
-soundStep :: Sound -> Prefs -> Int
-soundStep sound prefs = clamp 0 sound.volumeSteps (fromMaybe sound.effectStep prefs.soundStep)
-
-musicStep :: Sound -> Prefs -> Int
-musicStep sound prefs = clamp 0 sound.volumeSteps (fromMaybe sound.musicStep prefs.musicStep)
-
--- | 効果音の大きさ。切なら0。
-effectVolume :: Sound -> Prefs -> Number
-effectVolume sound prefs
-  | prefs.sound = sound.effectVolume * Int.toNumber (soundStep sound prefs) / Int.toNumber sound.volumeSteps
-  | otherwise = 0.0
-
--- | 音楽の大きさ。
-musicVolume :: Sound -> Prefs -> Number
-musicVolume sound prefs = sound.musicVolume * Int.toNumber (musicStep sound prefs) / Int.toNumber sound.volumeSteps
 
 -- | 端末の時計での今日の日付。
 today :: forall m. MonadEffect m => m String

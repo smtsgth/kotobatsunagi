@@ -1,5 +1,5 @@
 /* 画面の部品の並べ方と動き。色と書体は theme.css、背景、盤面、駒の柄は config/ の JSON、飾りの絵は decor/ にある。
-   --columns、--column、--fall のように、ここで決めていない変数は UI/Play.purs と UI/App.purs が渡す。 */
+   --columns、--column、--fall のように、ここで決めていない変数は UI/Play/View.purs、UI/App.purs、App/Load.purs が渡す。 */
 
 /* ---------------------------------------------------------------- 全体 */
 * { box-sizing: border-box; }
@@ -12,6 +12,8 @@ body {
 }
 /* 選んだ背景の変数は #app に付くので、文字の色もここで決め直す */
 #app { color: var(--ink); }
+/* 設定ファイルを読めなかったときの説明 */
+#failure { max-width: 640px; margin: 0 auto; padding: 32px var(--page-margin); overflow-wrap: anywhere; }
 /* ---------------------------------------------------------- プレイ画面 */
 /* 駒の大きさは、横幅と高さの両方に盤面が収まる値を、最小と最大の間で選ぶ */
 .play {
@@ -62,6 +64,8 @@ h2 { font-size: 22px; }
 h3 { font-size: 16px; }
 dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #score { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.2; }
+#best { margin: 0; min-height: 21px; font-size: 14px; }
+#time { font-size: 20px; font-weight: 700; line-height: 1.2; }
 #word {
   width: 100%;
   max-width: var(--content-width);
@@ -74,6 +78,7 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   font: 700 30px/1 var(--text-font);
 }
 #message { margin: 0; min-height: 24px; text-align: center; }
+#left { margin: 0; min-height: 24px; }
 /* 背景の絵の上にじかに出る文字は、地の色でにじませて絵から浮かせる */
 .play > header, #message, #left, main > :not(h1, button, footer, .cover) {
   text-shadow: 0 0 2px var(--background), 0 0 4px var(--background), 0 0 6px var(--background), 0 0 8px var(--background);
@@ -146,26 +151,9 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .mixed .tile, .mixed .hand-tile { --tile-face: var(--own-face); }
 .tile.vanishing > span { animation: vanish var(--vanish) forwards; }
 #board.shaking .tile.selected > span { animation: shake var(--shake); }
-/* -------------------------------------------------------------- ボタン */
-button {
-  min-height: 48px;
-  padding: 0 12px;
-  border: 12px solid transparent;
-  background: none;
-  color: var(--button-ink);
-  font: 700 16px/1 var(--text-font);
-  cursor: pointer;
-}
-button:not(.key) { border-image: url("./decor/button.svg") 12 fill / 12px; }
-button.spent { opacity: 0.5; cursor: default; }
-button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-#failure { max-width: 640px; margin: 0 auto; padding: 32px var(--page-margin); overflow-wrap: anywhere; }
-#app .place .tile { animation: none; }
-#best { margin: 0; min-height: 21px; font-size: 14px; }
-#time { font-size: 20px; font-weight: 700; line-height: 1.2; }
-#line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#line polyline { fill: none; stroke: var(--selected-edge); stroke-width: 0.07; stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
+/* ヒントで光る駒 */
 .tile.hinted > span, .hand-tile.hinted > span { box-shadow: 0 0 0 4px var(--hint), 0 0 0 5px var(--selected), 0 0 12px 5px var(--hint); }
+/* 置く操作のヒントで光る空きマス */
 .target {
   position: absolute;
   left: 0;
@@ -179,7 +167,24 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   border-radius: 8px;
   pointer-events: none;
 }
-#left { margin: 0; min-height: 24px; }
+/* つないだ順を示す線 */
+#line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#line polyline { fill: none; stroke: var(--selected-edge); stroke-width: 0.07; stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
+/* 置く操作では、駒は落ちてこない */
+#app .place .tile { animation: none; }
+/* -------------------------------------------------------------- ボタン */
+button {
+  min-height: 48px;
+  padding: 0 12px;
+  border: 12px solid transparent;
+  background: none;
+  color: var(--button-ink);
+  font: 700 16px/1 var(--text-font);
+  cursor: pointer;
+}
+button:not(.key) { border-image: url("./decor/button.svg") 12 fill / 12px; }
+button.spent { opacity: 0.5; cursor: default; }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 /* ------------------------------------------------ 置く操作の手持ちと一覧 */
 #hand {
   width: calc(var(--tile-size) * var(--hand));
@@ -248,6 +253,7 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 #new-best { font-weight: 700; }
 #records ol { margin: 8px 0 0; padding: 0; list-style-position: inside; font-size: 14px; }
 #records p { margin: 8px 0 0; }
+/* 遊び方の図 */
 .figure { display: flex; justify-content: center; align-items: center; gap: 12px; }
 .figure > div > div { display: flex; }
 .figure i {
@@ -264,6 +270,7 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 }
 .figure i.marked { background: var(--selected); color: var(--selected-ink); border: 2px solid var(--selected-edge); }
 .figure i.gap { background: none; border: 2px dashed var(--tile-edge); }
+/* 重ねる画面の、中身をのせる板 */
 .panel {
   width: 100%;
   max-width: 400px;
@@ -283,7 +290,9 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 #result { font-size: 40px; font-weight: 700; line-height: 1.1; }
 .panel ul { margin: 8px 0 0; padding: 0; max-height: 30dvh; overflow: auto; list-style: none; }
 .panel li { display: flex; justify-content: space-between; padding: 4px 8px; }
-/* 選択肢。入力欄は透明にして重ね、見た目は隣の span に付ける */
+/* ------------------------------------------------------------ 選ぶ項目 */
+/* 種類は UI/Panel.purs の kind で決まる。words は言葉、swatches は背景と盤面の柄、faces は駒の柄。
+   入力欄は透明にして重ね、見た目は隣の span に付ける */
 fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 8px; text-align: left; }
 legend { padding: 0 0 4px; font-weight: 700; }
 fieldset label { position: relative; }
@@ -311,13 +320,15 @@ fieldset.swatches span {
 #surface span { background: var(--board-picture) 0 0 / 42px 42px var(--board); }
 .swatches b { width: 100%; padding: 2px 0; background: var(--panel); color: var(--ink); font: 13px/1.4 var(--text-font); text-align: center; }
 fieldset.swatches input:checked + span { border: 4px solid; color: inherit; }
-#design { justify-content: center; }
+/* 駒の柄の見本。various は「取り混ぜ」で、柄を4つ並べる */
+.faces { justify-content: center; }
 fieldset .face { width: 64px; height: 64px; padding: 0; justify-content: center; background: var(--tile-face); color: var(--tile-ink); border-color: var(--tile-edge); font: 30px/1 var(--letter-font); }
 fieldset input:checked + .face { background: var(--tile-face); color: var(--tile-ink); border: 4px solid var(--ink); font-weight: 400; }
 fieldset .face:not(.various)::before { content: "あ" / ""; }
 fieldset .face.various { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; align-items: stretch; }
 .various i { background: var(--tile-face); }
-#design label { display: grid; justify-items: center; font-size: 13px; }
+.faces label { display: grid; justify-items: center; font-size: 13px; }
+/* 音量のつまみ */
 .level { display: grid; grid-template-columns: 1fr auto; text-align: left; font-weight: 700; }
 .level input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--gold); cursor: pointer; }
 .level input:focus-visible { outline: 3px solid var(--ink); }

@@ -11,7 +11,7 @@ module Test.Fixture
 import Prelude
 
 import Core.Board (Board, exists, tileAt)
-import Core.Config (Config, Sources, Tiles, parseConfig, readSources)
+import Core.Config (Config, Sources, Tiles)
 import Core.Dictionary (parse)
 import Core.State (Setup)
 import Data.Array ((!!))
@@ -24,16 +24,15 @@ import Data.String.CodePoints as String
 import Effect.Aff (Aff)
 import Effect.Class (class MonadEffect, liftEffect)
 import Effect.Exception (throw)
-import Node.Encoding (Encoding(..))
-import Node.FS.Sync (readTextFile)
+import Tools.Files (readConfig, readSources)
 
 -- | 同梱している設定ファイルの中身。
 sources :: Aff Sources
-sources = readSources (\path -> liftEffect (readTextFile UTF8 ("public/" <> path)))
+sources = liftEffect readSources
 
 -- | 同梱している設定。
 shipped :: Aff Config
-shipped = sources >>= parseConfig >>> failLeft
+shipped = liftEffect readConfig
 
 failLeft :: forall m e a. MonadEffect m => Show e => Either e a -> m a
 failLeft = either (liftEffect <<< throw <<< show) pure

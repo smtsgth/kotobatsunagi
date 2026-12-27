@@ -15,13 +15,12 @@ module Core.Dictionary
 
 import Prelude
 
-import Core.Config (Tiles)
+import Core.Config (Tiles, letters)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.String (Pattern(..), joinWith, split, stripPrefix)
-import Data.String.CodePoints as String
 import Data.Tuple (Tuple(..))
 import Foreign.Object as Object
 
@@ -55,10 +54,6 @@ normalize :: Tiles -> String -> String
 normalize { enlarge } word = joinWith "" (map large (letters word))
   where
   large letter = fromMaybe letter (Object.lookup letter enlarge)
-
--- | 文字に分ける。
-letters :: String -> Array String
-letters = map String.singleton <<< String.toCodePointArray
 
 -- | 1行1語の一覧を読む。二分探索が誤らないよう、並び順も確かめる。
 parse :: Tiles -> String -> Either DictionaryError Dictionary
