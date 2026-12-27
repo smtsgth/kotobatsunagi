@@ -12,6 +12,7 @@ module Core.Config
   , module Decode
   , Background
   , Design
+  , Surface
   , BoardShape
   , BoardSize
   , Choices
@@ -40,6 +41,7 @@ module Core.Config
   , offers
   , parseBackgrounds
   , parseDesigns
+  , parseSurfaces
   , parseConfig
   , parseDictionaryInfo
   , parseRules
@@ -323,6 +325,7 @@ type Text =
   , musicVolume :: String
   , design :: String
   , designMixed :: String
+  , surface :: String
   , background :: String
   , howToWrite :: String
   , howToEndWrite :: String
@@ -345,6 +348,16 @@ type Text =
 -- | 駒の柄。絵柄は color の上に、駒の大きさに合わせて広げる。
 type Design = { id :: String, name :: String, color :: String, image :: String }
 
+-- | 盤面の柄。絵柄は color の上に、1マスに1枚ずつ敷く。line はマスの境の線、rim は外側の縁の色。
+type Surface =
+  { id :: String
+  , name :: String
+  , color :: String
+  , line :: String
+  , rim :: String
+  , image :: String
+  }
+
 -- | 画面の背景。絵柄は color の上に敷き詰める。
 type Background =
   { id :: String
@@ -352,6 +365,10 @@ type Background =
   , color :: String
   -- | 文字や結果をのせる板の色
   , panel :: String
+  -- | 背景と板の上の文字の色。明るい背景では濃い色にする
+  , ink :: String
+  -- | ボタンの文字の色。ボタンの地はいつもクリーム色
+  , button :: String
   , image :: Maybe String
   }
 
@@ -370,6 +387,7 @@ type Config =
   , dictionary :: DictionaryInfo
   , backgrounds :: Array Background
   , designs :: Array Design
+  , surfaces :: Array Surface
   , sound :: Sound
   }
 
@@ -382,6 +400,7 @@ type Sources =
   , dictionary :: String
   , backgrounds :: String
   , designs :: String
+  , surfaces :: String
   , sound :: String
   }
 
@@ -395,13 +414,14 @@ configPaths =
   , dictionary: "config/dictionary.json"
   , backgrounds: "config/backgrounds.json"
   , designs: "config/designs.json"
+  , surfaces: "config/surfaces.json"
   , sound: "config/sound.json"
   }
 
 -- | 渡された読み方で、すべての設定ファイルを読む。
 readSources :: forall m. Applicative m => (String -> m String) -> m Sources
 readSources read =
-  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, sound: _ }
+  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, surfaces: _, sound: _ }
     <$> read configPaths.rules
     <*> read configPaths.tiles
     <*> read configPaths.ui
@@ -409,6 +429,7 @@ readSources read =
     <*> read configPaths.dictionary
     <*> read configPaths.backgrounds
     <*> read configPaths.designs
+    <*> read configPaths.surfaces
     <*> read configPaths.sound
 
 -- ---------------------------------------------------------- JSON の検査と変換
@@ -416,11 +437,11 @@ readSources read =
 -- | すべてのファイルを調べ、誤りはファイルごとに最初の1件を集めて返す。
 parseConfig :: Sources -> Either (Array ConfigError) Config
 parseConfig sources =
-  case rules, tiles, ui, text, dictionary, backgrounds, designs, sound of
-    Right r, Right t, Right u, Right x, Right d, Right b, Right g, Right s ->
-      Right { rules: r, tiles: t, ui: u, text: x, dictionary: d, backgrounds: b, designs: g, sound: s }
-    _, _, _, _, _, _, _, _ ->
-      Left (errors rules <> errors tiles <> errors ui <> errors text <> errors dictionary <> errors backgrounds <> errors designs <> errors sound)
+  case rules, tiles, ui, text, dictionary, backgrounds, designs, surfaces, sound of
+    Right r, Right t, Right u, Right x, Right d, Right b, Right g, Right f, Right s ->
+      Right { rules: r, tiles: t, ui: u, text: x, dictionary: d, backgrounds: b, designs: g, surfaces: f, sound: s }
+    _, _, _, _, _, _, _, _, _ ->
+      Left (errors rules <> errors tiles <> errors ui <> errors text <> errors dictionary <> errors backgrounds <> errors designs <> errors surfaces <> errors sound)
   where
   rules = parseRules sources.rules
   tiles = parseTiles sources.tiles
@@ -429,6 +450,7 @@ parseConfig sources =
   dictionary = parseDictionaryInfo sources.dictionary
   backgrounds = parseBackgrounds sources.backgrounds
   designs = parseDesigns sources.designs
+  surfaces = parseSurfaces sources.surfaces
   sound = parseSound configPaths.sound sources.sound
 
   errors :: forall a. Either ConfigError a -> Array ConfigError
@@ -605,8 +627,10 @@ parseBackgrounds = parseFile configPaths.backgrounds \at json -> do
     name <- key "name" string at json
     color <- key "color" string at json
     panel <- key "panel" string at json
+    ink <- key "ink" string at json
+    button <- key "button" string at json
     image <- key "image" (nullable string) at json
-    pure { id, name, color, panel, image }
+    pure { id, name, color, panel, ink, button, image }
 
 -- | 駒の柄の一覧を読む。先頭が初期値になる。
 parseDesigns :: String -> Either ConfigError (Array Design)
@@ -621,6 +645,22 @@ parseDesigns = parseFile configPaths.designs \at json -> do
     color <- key "color" string at json
     image <- key "image" string at json
     pure { id, name, color, image }
+
+-- | 盤面の柄の一覧を読む。先頭が初期値になる。
+parseSurfaces :: String -> Either ConfigError (Array Surface)
+parseSurfaces = parseFile configPaths.surfaces \at json -> do
+  surfaces <- array surface at json
+  distinct at surfaces
+  pure surfaces
+  where
+  surface at json = do
+    id <- key "id" string at json
+    name <- key "name" string at json
+    color <- key "color" string at json
+    line <- key "line" string at json
+    rim <- key "rim" string at json
+    image <- key "image" string at json
+    pure { id, name, color, line, rim, image }
 
 -- | 保存した id で選び直せるよう、id が重ならないことを確かめる。
 distinct :: forall r. Location -> Array { id :: String | r } -> Either ConfigError Unit

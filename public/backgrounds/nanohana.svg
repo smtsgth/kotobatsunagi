@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="190" height="200" viewBox="0 0 190 200">
+  <defs><g id="f"><g fill="#f7c21f"><circle cx="-.5" cy="-.5" r=".52"/><circle cx=".5" cy="-.5" r=".52"/><circle cx="-.5" cy=".5" r=".52"/><circle cx=".5" cy=".5" r=".52"/></g><circle r=".28" fill="#e79a1c"/></g><g id="s"><path d="M0 70V8M0 44Q-22 40 -24 22Q-4 24 0 44M0 56Q20 52 24 36Q4 38 0 56" fill="#9cc65a" stroke="#86b548" stroke-width="3" stroke-linecap="round"/><use href="#f" transform="translate(-14 4) rotate(0) scale(9)"/><use href="#f" transform="translate(12 2) rotate(20) scale(9)"/><use href="#f" transform="translate(0 -14) rotate(45) scale(9)"/><use href="#f" transform="translate(0 10) rotate(10) scale(9)"/></g></defs>
+  <use href="#s" transform="translate(46 34)"/><use href="#s" transform="translate(136 114) scale(.95)"/>
+  <g fill="#fff" stroke="#f0b93a" stroke-width="1.5"><path d="M140 44C128 22 112 34 140 50C168 34 152 22 140 44ZM140 50C124 52 128 68 140 52C152 68 156 52 140 50Z"/><path d="M50 156C41 140 29 149 50 161C71 149 59 140 50 156ZM50 161C38 162 41 174 50 162C59 174 62 162 50 161Z"/></g>
+</svg>

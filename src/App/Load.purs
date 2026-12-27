@@ -1,9 +1,9 @@
 -- | 始めに1度だけ、設定ファイル、単語の一覧、絵柄を読み込む。
 -- | 誤りの文は、text.json を読めないときにも出すので、ここに直接書いてある。
 module App.Load
-  ( Background
-  , Design
+  ( Design
   , Loaded
+  , Paint
   , load
   ) where
 
@@ -29,10 +29,17 @@ import Effect.Aff (Aff)
 import JSURI (encodeURIComponent)
 
 -- | 遊ぶのに必要な、すべてのデータ。easy はヒントで先に選ぶやさしい語。
-type Loaded = { config :: Config, dictionary :: Dictionary, easy :: Set String, backgrounds :: Array Background, designs :: Array Design }
+type Loaded =
+  { config :: Config
+  , dictionary :: Dictionary
+  , easy :: Set String
+  , backgrounds :: Array Paint
+  , surfaces :: Array Paint
+  , designs :: Array Design
+  }
 
--- | css は、背景をそのまま塗るための指定。
-type Background = { id :: String, name :: String, css :: String }
+-- | 背景か盤面の柄。css は、色と絵柄を入れた CSS の変数。
+type Paint = { id :: String, name :: String, css :: String }
 
 -- | face は、駒の面をそのまま塗るための指定。
 type Design = { id :: String, name :: String, face :: String }
@@ -47,13 +54,18 @@ load = runExceptT do
   dictionary <- except (lmap (\e -> [ path <> " の " <> Dictionary.describeError e ]) (Dictionary.parse config.tiles source))
   easy <- Set.fromFoldable <<< Array.filter (_ /= "") <<< split (Pattern "\n") <$> fetch config.dictionary.easyWordList
   painted <- traverse paint config.backgrounds
+  covered <- traverse cover config.surfaces
   designed <- traverse draw config.designs
-  pure { config, dictionary, easy, backgrounds: painted, designs: designed }
+  pure { config, dictionary, easy, backgrounds: painted, surfaces: covered, designs: designed }
   where
   -- CSS の変数にして渡し、style.css で使う
-  paint { id, name, color, panel, image } = do
+  paint { id, name, color, panel, ink, button, image } = do
     picture <- maybe (pure "none") embed image
-    pure { id, name, css: "--background:" <> color <> ";--panel:" <> panel <> ";--picture:" <> picture }
+    pure { id, name, css: "--background:" <> color <> ";--panel:" <> panel <> ";--ink:" <> ink <> ";--button-ink:" <> button <> ";--picture:" <> picture }
+
+  cover { id, name, color, line, rim, image } = do
+    picture <- embed image
+    pure { id, name, css: "--board:" <> color <> ";--board-line:" <> line <> ";--board-rim:" <> rim <> ";--board-picture:" <> picture }
 
   draw { id, name, color, image } = do
     picture <- embed image

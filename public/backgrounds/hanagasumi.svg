@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <defs><path id="p" d="M0 0C-.6 -.35 -.5 -.9 -.14 -1L0 -.84L.14 -1C.5 -.9 .6 -.35 0 0Z"/><g id="f"><use href="#p" transform="rotate(0)"/><use href="#p" transform="rotate(72)"/><use href="#p" transform="rotate(144)"/><use href="#p" transform="rotate(216)"/><use href="#p" transform="rotate(288)"/><circle r=".16" fill="#f7cf5a"/></g></defs>
+  <g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round"><path d="M24 34H120M60 58H176M40 150H100M90 174H180"/></g>
+  <g fill="#f59cb8"><use href="#f" transform="translate(48 46) rotate(10) scale(28)"/><use href="#f" transform="translate(150 150) rotate(35) scale(24)"/><use href="#f" transform="translate(158 60) rotate(-12) scale(15)"/></g>
+  <g fill="#f9bccd"><use href="#f" transform="translate(96 104) rotate(50) scale(20)"/><use href="#f" transform="translate(34 166) rotate(20) scale(16)"/><use href="#p" transform="translate(98 22) rotate(0) scale(9)"/><use href="#p" transform="translate(190 104) rotate(70) scale(9)"/><use href="#p" transform="translate(24 104) rotate(140) scale(9)"/><use href="#p" transform="translate(112 186) rotate(200) scale(9)"/></g>
+</svg>

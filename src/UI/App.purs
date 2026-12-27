@@ -7,6 +7,7 @@ module UI.App (component) where
 
 import Prelude
 
+import Control.Alt ((<|>))
 import App.Load (Loaded)
 import App.Storage (Prefs, Saved)
 import App.Storage as Storage
@@ -73,6 +74,7 @@ data Action
   | Choose Settings
   | SetSound Boolean
   | SetBackground String
+  | SetSurface String
   | SetMusic (Maybe String)
   | SetSoundStep Int
   | TryEffect
@@ -97,6 +99,7 @@ component = H.mkComponent
           , musicStep: Nothing
           , seenHowTo: []
           , background: Nothing
+          , surface: Nothing
           , design: Nothing
           }
       , settings: loaded.config.rules.defaults
@@ -112,14 +115,16 @@ component = H.mkComponent
 
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
 render { loaded, prefs, settings, records, saved, screen, overlay } =
-  HH.div [ HP.id "app", HE.onClick (const FirstTouch), HP.style (joinWith ";" ([ maybe "" _.css background, "--tile-face:var(--design-" <> show design <> ")" ] <> faces)), classes (if mixed then [ "mixed" ] else []) ] [ HH.div [ HP.id "backdrop" ] [], base, maybeOverlay ]
+  HH.div [ HP.id "app", HE.onClick (const FirstTouch), HP.style (joinWith ";" ([ maybe "" _.css background, maybe "" _.css surface, "--tile-face:var(--design-" <> show design <> ")" ] <> faces)), classes (if mixed then [ "mixed" ] else []) ] [ HH.div [ HP.id "backdrop" ] [], base, maybeOverlay ]
   where
   { rules, text } = loaded.config
   { choices } = rules
 
-  background = case Array.find (\option -> Just option.id == prefs.background) loaded.backgrounds of
-    Just chosen -> Just chosen
-    Nothing -> Array.head loaded.backgrounds
+  background = pick prefs.background loaded.backgrounds
+  surface = pick prefs.surface loaded.surfaces
+
+  -- 選んでいないときや、選んだものがなくなったときは、先頭にする
+  pick chosen options = Array.find (\option -> Just option.id == chosen) options <|> Array.head options
 
   -- 保存した柄がなくなっていれば、先頭の柄に戻す
   mixed = prefs.design == Just designMixed
@@ -213,8 +218,8 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
           ( [ HH.legend_ [ HH.text text.design ] ] <> Array.mapWithIndex (\index { id, name } -> faceOption id name index) loaded.designs
               <> [ faceOption designMixed text.designMixed 0 ]
           )
-      , HH.fieldset [ HP.id "background" ]
-          ([ HH.legend_ [ HH.text text.background ] ] <> map swatch loaded.backgrounds)
+      , swatches { name: "surface", label: text.surface, options: loaded.surfaces, current: surface, choose: SetSurface }
+      , swatches { name: "background", label: text.background, options: loaded.backgrounds, current: background, choose: SetBackground }
       , button "clear-records" (Open AskClear) text.clearRecords
       , HH.p [ attr "role" "status" ] [ HH.text (if cleared then text.cleared else "") ]
       , closing
@@ -223,15 +228,18 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
     Just AskDiscard -> dialog false (question text.confirmDiscard Discard Close)
 
   -- 名前だけでは選びにくいので、絵柄を見せる
-  swatch { id, name, css } = HH.label_
-    [ HH.input
-        [ HP.type_ HP.InputRadio
-        , HP.name "background"
-        , HP.checked ((_.id <$> background) == Just id)
-        , HE.onChange (const (SetBackground id))
-        ]
-    , HH.span [ classes [ "swatch" ], HP.style css ] [ HH.b_ [ HH.text name ] ]
-    ]
+  swatches { name: group, label, options, current, choose } = HH.fieldset [ HP.id group, classes [ "swatches" ] ]
+    ([ HH.legend_ [ HH.text label ] ] <> map swatch options)
+    where
+    swatch { id, name, css } = HH.label_
+      [ HH.input
+          [ HP.type_ HP.InputRadio
+          , HP.name group
+          , HP.checked ((_.id <$> current) == Just id)
+          , HE.onChange (const (choose id))
+          ]
+      , HH.span [ HP.style css ] [ HH.b_ [ HH.text name ] ]
+      ]
 
   -- 駒の柄の選択肢。見本の「あ」は style.css で付ける
   faceOption id name index = HH.label_
@@ -371,6 +379,8 @@ handleAction = case _ of
   SetDesign id -> changePrefs _ { design = Just id }
 
   SetBackground id -> changePrefs _ { background = Just id }
+
+  SetSurface id -> changePrefs _ { surface = Just id }
 
   ClearRecords -> do
     H.liftEffect (Storage.remove Storage.records)

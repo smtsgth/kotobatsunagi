@@ -1,4 +1,4 @@
-/* 画面の部品の並べ方と動き。色と書体は theme.css、駒の柄と背景は config/ の JSON、飾りの絵は decor/ にある。
+/* 画面の部品の並べ方と動き。色と書体は theme.css、背景、盤面、駒の柄は config/ の JSON、飾りの絵は decor/ にある。
    --columns、--column、--fall のように、ここで決めていない変数は UI/Play.purs と UI/App.purs が渡す。 */
 
 /* ---------------------------------------------------------------- 全体 */
@@ -10,6 +10,8 @@ body {
   color: var(--ink);
   font: 16px/1.5 var(--text-font);
 }
+/* 選んだ背景の変数は #app に付くので、文字の色もここで決め直す */
+#app { color: var(--ink); }
 /* ---------------------------------------------------------- プレイ画面 */
 /* 駒の大きさは、横幅と高さの両方に盤面が収まる値を、最小と最大の間で選ぶ */
 .play {
@@ -72,6 +74,10 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   font: 700 30px/1 var(--text-font);
 }
 #message { margin: 0; min-height: 24px; text-align: center; }
+/* 背景の絵の上にじかに出る文字は、地の色でにじませて絵から浮かせる */
+.play > header, #message, #left, main > :not(h1, button, footer, .cover) {
+  text-shadow: 0 0 2px var(--background), 0 0 4px var(--background), 0 0 6px var(--background), 0 0 8px var(--background);
+}
 /* ---------------------------------------------------------------- 盤面 */
 #board {
   position: relative;
@@ -106,14 +112,14 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   height: var(--tile-size);
   /* transform を使うと、下の縁が隣のマスに重なる */
   margin: 0 0 calc(var(--tile-size) * var(--row)) calc(var(--tile-size) * var(--column));
-  background: url("./decor/wood.svg") center / 100% 100%;
-  border: solid var(--wood-line);
+  background: var(--board-picture) center / 100% 100% var(--board);
+  border: solid var(--board-line);
   border-width: 0 1px 1px 0;
 }
-/* 黒漆と金の縁。マスごとに下へ敷くので、凸凹の盤面でも外側にだけ見える */
+/* 金の線で挟んだ縁。マスごとに下へ敷くので、凸凹の盤面でも外側にだけ見える */
 #cells { position: absolute; inset: 0; z-index: -1; }
 .cell::before, .cell::after { content: ""; position: absolute; inset: -8px -9px -9px -8px; z-index: -2; background: var(--gold); border-radius: 3px; }
-.cell::after { inset: -6px -7px -7px -6px; z-index: -1; background: var(--lacquer); }
+.cell::after { inset: -6px -7px -7px -6px; z-index: -1; background: var(--board-rim); }
 /* 長方形の盤面の四隅に付ける金具 */
 #board.whole::before {
   content: "";
@@ -146,20 +152,20 @@ button {
   padding: 0 12px;
   border: 12px solid transparent;
   background: none;
-  color: var(--panel);
+  color: var(--button-ink);
   font: 700 16px/1 var(--text-font);
   cursor: pointer;
 }
 button:not(.key) { border-image: url("./decor/button.svg") 12 fill / 12px; }
 button.spent { opacity: 0.5; cursor: default; }
-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 #failure { max-width: 640px; margin: 0 auto; padding: 32px var(--page-margin); overflow-wrap: anywhere; }
 #app .place .tile { animation: none; }
 #best { margin: 0; min-height: 21px; font-size: 14px; }
 #time { font-size: 20px; font-weight: 700; line-height: 1.2; }
 #line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #line polyline { fill: none; stroke: var(--selected-edge); stroke-width: 0.07; stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
-.tile.hinted > span, .hand-tile.hinted > span { box-shadow: 0 0 0 4px var(--hint), 0 0 12px 4px var(--hint); }
+.tile.hinted > span, .hand-tile.hinted > span { box-shadow: 0 0 0 4px var(--hint), 0 0 0 5px var(--selected), 0 0 12px 5px var(--hint); }
 .target {
   position: absolute;
   left: 0;
@@ -168,6 +174,8 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   height: var(--tile-size);
   transform: translate(calc(var(--column) * 100%), calc(var(--row) * -100%));
   border: 5px solid var(--hint);
+  /* 明るい盤面でも光っているマスが分かるように、濃い線で挟む */
+  box-shadow: 0 0 0 1px var(--selected), inset 0 0 0 1px var(--selected);
   border-radius: 8px;
   pointer-events: none;
 }
@@ -289,29 +297,33 @@ fieldset span {
   border-radius: 6px;
 }
 fieldset input:checked + span { background: var(--ink); color: var(--panel); border-color: var(--ink); font-weight: 700; }
-fieldset .swatch {
+/* 背景と盤面の柄の見本。名前の帯の色は、背景では見本の色、盤面では今の背景の色になる */
+.swatches { justify-content: center; }
+fieldset.swatches span {
   width: 88px;
   min-height: 64px;
   padding: 0;
   align-items: end;
-  background: var(--picture) var(--background);
   overflow: hidden;
 }
-.swatch b { width: 100%; padding: 2px 0; background: var(--panel); color: var(--ink); font: 13px/1.4 var(--text-font); text-align: center; }
-fieldset input:checked + .swatch { background: var(--picture) var(--background); border: 4px solid var(--focus); }
-#background, #design { justify-content: center; }
+#background span { background: var(--picture) var(--background); }
+/* 盤面と同じように、小さいマスを並べて見せる */
+#surface span { background: var(--board-picture) 0 0 / 42px 42px var(--board); }
+.swatches b { width: 100%; padding: 2px 0; background: var(--panel); color: var(--ink); font: 13px/1.4 var(--text-font); text-align: center; }
+fieldset.swatches input:checked + span { border: 4px solid; color: inherit; }
+#design { justify-content: center; }
 fieldset .face { width: 64px; height: 64px; padding: 0; justify-content: center; background: var(--tile-face); color: var(--tile-ink); border-color: var(--tile-edge); font: 30px/1 var(--letter-font); }
-fieldset input:checked + .face { background: var(--tile-face); color: var(--tile-ink); border: 4px solid var(--focus); font-weight: 400; }
+fieldset input:checked + .face { background: var(--tile-face); color: var(--tile-ink); border: 4px solid var(--ink); font-weight: 400; }
 fieldset .face:not(.various)::before { content: "あ" / ""; }
 fieldset .face.various { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; align-items: stretch; }
 .various i { background: var(--tile-face); }
 #design label { display: grid; justify-items: center; font-size: 13px; }
 .level { display: grid; grid-template-columns: 1fr auto; text-align: left; font-weight: 700; }
 .level input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--gold); cursor: pointer; }
-.level input:focus-visible { outline: 3px solid var(--focus); }
+.level input:focus-visible { outline: 3px solid var(--ink); }
 fieldset input:disabled { cursor: not-allowed; }
 fieldset input:disabled + span { border-style: dashed; opacity: 0.55; }
-fieldset input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+fieldset input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
 /* ---------------------------------------------------------------- 動き */
 @keyframes enter { from { translate: 0 calc(var(--rows) * -100%); } }
 @keyframes vanish { to { transform: scale(0.2); opacity: 0; } }

@@ -505,7 +505,7 @@ test("文字の一覧は、選んだマスを隠さず、スクロールなし�
 test("背景を選ぶと変わり、開き直しても残る", async ({ page }) => {
   await page.goto("./");
   await page.locator("#open-prefs").click();
-  await expect(page.locator("#background input")).toHaveCount(11);
+  await expect(page.locator("#background input")).toHaveCount(16);
   const picture = () => page.locator("#backdrop").evaluate((element) => getComputedStyle(element).backgroundImage);
   expect(await picture()).toBe("none");
   await choose(page, "背景", "青海波");
@@ -513,6 +513,31 @@ test("背景を選ぶと変わり、開き直しても残る", async ({ page }) 
   await expect(page.locator("#backdrop")).toHaveCSS("background-color", "rgb(23, 64, 107)");
   await page.reload();
   await expect(page.locator("#backdrop")).toHaveCSS("background-color", "rgb(23, 64, 107)");
+});
+
+test("明るい背景では、文字が濃い色になる", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.locator("#summary")).toHaveCSS("color", "rgb(255, 243, 220)");
+  await page.locator("#open-prefs").click();
+  await choose(page, "背景", "金魚");
+  await page.locator("#close").click();
+  await expect(page.locator("#backdrop")).toHaveCSS("background-color", "rgb(226, 245, 248)");
+  await expect(page.locator("#summary")).toHaveCSS("color", "rgb(15, 47, 66)");
+  await expect(page.locator("#start")).toHaveCSS("color", "rgb(15, 47, 66)");
+});
+
+test("盤面の柄を選ぶと変わり、開き直しても残る", async ({ page }) => {
+  await openWithCats(page);
+  const board = page.locator(".cell").first();
+  await expect(board).toHaveCSS("background-color", "rgb(201, 141, 61)");
+  await press(page, "pause", "prefs");
+  await expect(page.locator("#surface input")).toHaveCount(6);
+  await choose(page, "盤面の柄", "藍染");
+  await expect(board).toHaveCSS("background-color", "rgb(44, 90, 138)");
+  await expect(board).toHaveCSS("background-image", /data:image\/svg\+xml/);
+  await page.reload();
+  await page.locator("#open-prefs").click();
+  await expect(page.getByRole("group", { name: "盤面の柄" }).getByLabel("藍染")).toBeChecked();
 });
 
 test("駒の柄を選ぶと変わり、開き直しても残る。取り混ぜでは駒ごとに違う", async ({ page }) => {
