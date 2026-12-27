@@ -2,7 +2,7 @@ module Test.Core.SoundSpec (spec) where
 
 import Prelude
 
-import Core.Config (ConfigError(..))
+import Core.Config.Decode (ConfigError(..))
 import Core.Sound (Sound, parseSound)
 import Data.Array as Array
 import Data.Either (Either(..))
@@ -55,7 +55,7 @@ spec = describe "Core.Sound" do
 
   -- 毎分120拍なので、1拍は0.5秒
   tune first second = parseSound "sound.json"
-    ( """{"playback":{"aheadSeconds":2,"checkSeconds":1,"startSeconds":1,"changeSeconds":1,"fadeSeconds":1},"tuningHz":440,"volumeSteps":10,"musicVolume":1,"musicStep":5,"effectVolume":1,"effectStep":5,"instruments":{"suzu":{"kind":"struck","gain":1,"params":{"decay":1,"partials":1,"stretch":1,"click":0,"clickTime":1}}},"effects":{"""
+    ( """{"playback":{"aheadSeconds":2,"checkSeconds":1,"startSeconds":1,"changeSeconds":1,"fadeSeconds":1},"tuningHz":440,"volumeSteps":10,"musicVolume":1,"musicStep":5,"effectVolume":1,"effectStep":5,"instruments":{"suzu":{"kind":"struck","gain":1,"params":{"decay":1,"partials":1,"stretch":1,"click":0,"clickTime":1,"release":1}}},"effects":{"""
         <> effects
         <> """},"tunes":[{"id":"a","name":"a","repeat":1,"tempo":120,"parts":[{"instrument":"suzu","notes":""""
         <> first

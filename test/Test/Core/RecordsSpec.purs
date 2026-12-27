@@ -3,13 +3,13 @@ module Test.Core.RecordsSpec (spec) where
 import Prelude
 
 import Core.Config (Amount(..), Control(..))
+import Core.Game (start)
 import Core.Records (Entry, best, entryOf, for, insert)
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..))
 import Data.String (Pattern(..), Replacement(..), replace)
 import Data.Tuple (Tuple(..))
 import Foreign.Object as Object
-import Core.Game (start)
 import Test.Fixture (setupWith, shipped)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)

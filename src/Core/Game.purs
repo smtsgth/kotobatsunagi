@@ -4,7 +4,6 @@
 -- | 1手は、状態を直接変える代わりに「起きたことの一覧」(Event)を返す。画面は、それを順に見せる。
 module Core.Game
   ( Game
-  , Hint
   , Move(..)
   , final
   , hint
@@ -24,14 +23,13 @@ import Core.Mode.Place as Place
 import Core.Mode.Swap as Swap
 import Core.Mode.Trace as Trace
 import Core.Random (fromSeed)
-import Core.State (Event(..), Rejection, Setup, State)
+import Core.State (Event(..), Hint, Rejection, Setup, State)
 import Core.Words (Path)
 import Data.Array as Array
 import Data.Either (Either)
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..))
 import Data.Set as Set
-import Data.Tuple (Tuple(..))
 
 -- | 変わらない決まりと、変わる状態の組。
 type Game = { setup :: Setup, state :: State }
@@ -86,9 +84,6 @@ movesLeft { setup, state } = case setup.settings.control of
   Config.Swap -> Array.length (Swap.swaps setup state)
   Config.Place -> Place.movesLeft setup state
 
--- | 光らせるマス、手持ちの駒の番号、好きな文字を置くときの文字。
-type Hint = { cells :: Array Pos, tile :: Maybe Int, letter :: Maybe String }
-
 -- | ヒントを1つ出し、残りの回数を減らす。出せるものがなければ減らさない。
 hint :: Game -> Maybe { hint :: Hint, game :: Game }
 hint game@{ setup, state } = case state.hintsLeft of
@@ -96,12 +91,9 @@ hint game@{ setup, state } = case state.hintsLeft of
   left -> { hint: _, game: game { state { hintsLeft = less left } } } <$> found
   where
   found = case setup.settings.control of
-    Config.Trace -> Trace.hint setup state <#> \cells -> { cells, tile: Nothing, letter: Nothing }
-    Config.Swap -> Swap.hint setup state <#> \(Tuple a b) -> { cells: [ a, b ], tile: Nothing, letter: Nothing }
-    Config.Place
-      | Config.freeLetters setup.settings ->
-          Place.hintLetter setup state <#> \(Tuple letter pos) -> { cells: [ pos ], tile: Nothing, letter: Just letter }
-      | otherwise -> Place.hint setup state <#> \(Tuple id pos) -> { cells: [ pos ], tile: Just id, letter: Nothing }
+    Config.Trace -> Trace.hint setup state
+    Config.Swap -> Swap.hint setup state
+    Config.Place -> Place.hint setup state
 
 -- | 制限時間を、経過した分だけ減らす。
 tick :: Int -> Game -> Game

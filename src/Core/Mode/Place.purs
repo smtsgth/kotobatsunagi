@@ -6,7 +6,6 @@
 -- | - 補充なし: 手持ちはなく、好きな文字を選んで決まった数だけ置く(write)。
 module Core.Mode.Place
   ( hint
-  , hintLetter
   , movesLeft
   , play
   , start
@@ -15,11 +14,11 @@ module Core.Mode.Place
 
 import Prelude
 
-import Core.Board (Board, Pos, Supply, Tile, draw, drawMany, empty, gaps, put, remove, vacant)
+import Core.Board (Pos, Supply, draw, drawMany, empty, gaps, put, remove, vacant)
 import Core.Config (Amount(..), boardShape, freeLetters, less)
 import Core.Random (Gen, below)
-import Core.State (Event(..), Rejection(..), Setup, State, award, fresh, isEasy, isNew, lengths, newWord)
-import Core.Words (everywhere, through)
+import Core.State (Event(..), Hint, Rejection(..), Setup, State, award, dealUntil, fresh, lengths, lined, makes, newWord, preferEasy)
+import Core.Words (through)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..), note)
@@ -29,7 +28,6 @@ import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
 
 -- | 一部のマスにだけ、単語が並ばないように駒を置く。最初の手持ちも補充の数に含めない。
--- | 文字の設定によっては並びを避けられないので、回数に限りを付ける。
 -- | 好きな文字を置くときは手持ちがなく、補充の数を「あと何個置けるか」に使う。
 start :: Setup -> Supply -> State
 start setup supply =
@@ -40,23 +38,16 @@ start setup supply =
   blank = empty (boardShape setup.rules setup.settings)
   filled = Int.floor (Int.toNumber (Array.length (gaps blank)) * setup.rules.modes.place.filledRatio)
 
-  -- 置き場所と文字を選び直しながら、単語が並ばない盤面を探す
-  attempt :: Int -> Supply -> State
-  attempt tries source =
-    let
-      Tuple cells gen = choose filled (gaps blank) source.gen
-      Tuple tiles left = drawMany filled setup.tiles.tiles (source { gen = gen })
-      board = foldl (\b (Tuple pos tile) -> put pos (Just tile) b) blank (Array.zip cells tiles)
-    in
-      if tries <= 1 || not (Array.any (isWord board) (everywhere (lengths setup) board)) then fresh setup board left
-      else attempt (tries - 1) left
-
-  isWord :: forall r. Board -> { word :: String | r } -> Boolean
-  isWord board line = isNew setup (fresh setup board supply) line.word
+  -- 置き場所と文字を無作為に決める
+  scatter source = fresh setup board left
+    where
+    Tuple cells gen = choose filled (gaps blank) source.gen
+    Tuple tiles left = drawMany filled setup.tiles.tiles (source { gen = gen })
+    board = foldl (\b (Tuple pos tile) -> put pos (Just tile) b) blank (Array.zip cells tiles)
 
   -- 好きな文字を置ける数。最初の空きマスの数から決める
   limit = Int.floor (Int.toNumber (Array.length (gaps begun.board)) * setup.rules.modes.place.lettersPerGap)
-  begun = attempt setup.rules.dealAttempts (supply { remaining = Unlimited })
+  begun = dealUntil setup (not <<< lined setup) scatter (supply { remaining = Unlimited })
   Tuple hand rest = drawMany setup.rules.modes.place.handSize setup.tiles.tiles begun.supply
 
 -- | 重ならないように、count 個を無作為に選ぶ。
@@ -116,28 +107,18 @@ movesLeft setup state = min limit (Array.length (gaps state.board))
     Limited count | freeLetters setup.settings -> count
     _ -> Array.length state.hand
 
--- | 単語ができる、手持ちの駒の番号と置き場所。やさしい語ができるものを先に選ぶ。
-hint :: Setup -> State -> Maybe (Tuple Int Pos)
-hint setup state = Array.head (making (isEasy setup state) <> making (isNew setup state))
+-- | 単語ができる手を1つ、置き場所と、手持ちの駒か好きな文字で示す。
+hint :: Setup -> State -> Maybe Hint
+hint setup state = preferEasy setup state if freeLetters setup.settings then writing else placing
   where
-  making accept = do
-    tile <- state.hand
-    pos <- gaps state.board
-    if makes accept setup state tile pos then [ Tuple tile.id pos ] else []
-
--- | 単語ができる、文字と置き場所。やさしい語ができるものを先に選ぶ。
-hintLetter :: Setup -> State -> Maybe (Tuple String Pos)
-hintLetter setup state = case Array.head (making (isEasy setup state)) of
-  Nothing -> Array.head (making (isNew setup state))
-  found -> found
-  where
-  -- すべての空きマスにすべての文字を試すので時間がかかる。やさしい語があれば、2度目は調べない
-  making accept = do
+  writing accept = do
     pos <- gaps state.board
     { letter } <- setup.tiles.tiles
-    if makes accept setup state { id: state.supply.nextId, letter } pos then [ Tuple letter pos ] else []
+    if fits accept { id: state.supply.nextId, letter } pos then [ { cells: [ pos ], tile: Nothing, letter: Just letter } ] else []
 
--- | その駒を置くと、accept が認める単語ができるか。
-makes :: (String -> Boolean) -> Setup -> State -> Tile -> Pos -> Boolean
-makes accept setup state tile pos =
-  Array.any (accept <<< _.word) (through (lengths setup) (put pos (Just tile) state.board) pos)
+  placing accept = do
+    tile <- state.hand
+    pos <- gaps state.board
+    if fits accept tile pos then [ { cells: [ pos ], tile: Just tile.id, letter: Nothing } ] else []
+
+  fits accept tile pos = makes accept setup (put pos (Just tile) state.board) pos

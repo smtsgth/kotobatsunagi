@@ -3,10 +3,11 @@ import { readFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 
 const folder = "public/";
+const [first] = JSON.parse(await readFile(`${folder}config/backgrounds.json`, "utf8"));
 const icons = [
   { file: "favicon-32.png", size: 32, padding: 0, background: "transparent" },
-  // スマホのホーム画面に置くアイコン。透明な所は黒くなるので、背景を塗る
-  { file: "apple-touch-icon.png", size: 180, padding: 22, background: "#7d1a22" },
+  // スマホのホーム画面に置くアイコン。透明な所は黒くなるので、初めの背景の色で塗る
+  { file: "apple-touch-icon.png", size: 180, padding: 22, background: first.color },
 ];
 
 const drawing = await readFile(`${folder}favicon.svg`, "utf8");

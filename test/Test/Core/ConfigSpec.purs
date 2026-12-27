@@ -2,37 +2,35 @@ module Test.Core.ConfigSpec (spec) where
 
 import Prelude
 
-import Core.Config (Amount(..), ConfigError(..), Problem(..), Sources, offers, parseConfig, parseRules, parseTiles)
-import Core.Dictionary (parse)
-import Core.Dictionary (contains) as Dictionary
+import Core.Config (Amount(..), offers)
+import Core.Config.Parse (ConfigError(..), Problem(..), Sources, parseConfig, parseRules, parseTiles)
+import Core.Dictionary as Dictionary
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Int as Int
 import Data.Maybe (Maybe(..), maybe)
 import Data.Number (pow)
-import Data.String (Pattern(..), Replacement(..), contains, drop, replace, split, take)
+import Data.String (Pattern(..), Replacement(..), contains, drop, replace, take)
 import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Node.Encoding (Encoding(..))
 import Node.FS.Sync (readTextFile)
-import Test.Fixture (failLeft, shipped, sources)
+import Test.Fixture (shipped, sources)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (fail, shouldEqual, shouldSatisfy)
-import Tools.Files (readPublic)
+import Tools.Files (readDictionary, readPublic)
 
 spec :: Spec Unit
 spec = describe "Core.Config" do
   it "同梱の設定と単語の一覧をすべて読める" do
     config <- shipped
-    source <- liftEffect (readPublic config.dictionary.wordList)
-    void (failLeft (parse config.tiles source))
+    void (liftEffect (readDictionary config))
 
   it "やさしい語は、すべて単語の一覧にある" do
     config <- shipped
-    source <- liftEffect (readPublic config.dictionary.wordList)
     easy <- liftEffect (readPublic config.dictionary.easyWordList)
-    dictionary <- failLeft (parse config.tiles source)
-    let list = Array.filter (_ /= "") (split (Pattern "\n") easy)
+    dictionary <- liftEffect (readDictionary config)
+    let list = Dictionary.lines easy
     Array.length list `shouldSatisfy` (_ > 0)
     Array.filter (not <<< Dictionary.contains dictionary) list `shouldEqual` []
 
@@ -46,10 +44,9 @@ spec = describe "Core.Config" do
 
   it "単語の一覧に、除外する語が入っていない" do
     config <- shipped
-    source <- liftEffect (readPublic config.dictionary.wordList)
     excluded <- liftEffect (readTextFile UTF8 "dict/exclude.txt")
-    dictionary <- failLeft (parse config.tiles source)
-    Array.filter (Dictionary.contains dictionary) (split (Pattern "\n") excluded) `shouldEqual` []
+    dictionary <- liftEffect (readDictionary config)
+    Array.filter (Dictionary.contains dictionary) (Dictionary.lines excluded) `shouldEqual` []
 
   it "項目の不足を、項目名つきで拒む" $
     rejects parseRules _.rules "\"maxWordLength\": 8," "" "maxWordLength" (_ == Absent)

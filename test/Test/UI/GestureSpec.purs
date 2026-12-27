@@ -6,13 +6,14 @@ import Core.Board (Pos)
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..))
 import Data.Tuple (Tuple(..))
+import Test.Fixture (at)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
 import UI.Gesture (Gesture, Outcome, cellAt, cellsBetween, idle, move, press, release, swapMove, swapRelease)
 
 spec :: Spec Unit
 spec = do
-  describe "UI.Gesture" do
+  describe "UI.Gesture のなぞる操作" do
     it "なぞって離すと判定する" do
       (drag [ a, b, c ] idle).submit `shouldEqual` Just [ a, b, c ]
     it "1つ前に戻ると最後の駒を外す" do
@@ -51,7 +52,7 @@ spec = do
       let first = (swapRelease (press (Just a) idle)).gesture
       (swapRelease (press (Just b) first)).gesture.selection `shouldEqual` [ b ]
       (swapRelease (press (Just a) first)).gesture.selection `shouldEqual` []
-  describe "UI.Geometry" do
+  describe "UI.Gesture の座標" do
     it "下の段を0として、マスを求める" do
       cellAt 0.44 size box { x: 30.0, y: 10.0 } `shouldEqual` Just (at 1 1)
       cellAt 0.44 size box { x: 30.0, y: 41.0 } `shouldEqual` Nothing
@@ -62,9 +63,6 @@ spec = do
   where
   size = { columns: 3, rows: 2 }
   box = { left: 0.0, bottom: 40.0, width: 60.0 }
-
-at :: Int -> Int -> Pos
-at column row = { column, row }
 
 a :: Pos
 a = at 0 0

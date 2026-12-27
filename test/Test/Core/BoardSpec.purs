@@ -10,8 +10,8 @@ import Data.Foldable (and)
 import Data.Maybe (Maybe(..))
 import Data.Tuple (Tuple(..), fst)
 import Effect.Class (liftEffect)
-import Test.Fixture (boardOf, drawn)
-import Test.QuickCheck (quickCheck, (<?>))
+import Test.Fixture (boardOf, drawn, evenly)
+import Test.QuickCheck ((<?>), quickCheck)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
 
@@ -25,30 +25,31 @@ spec = describe "Core.Board" do
   it "足りない補充は、下の段から、同じ段では左の列から埋める" do
     let
       board = boardOf [ "...", "あ..", "ああ." ]
-      supply = { remaining: Limited 2, nextId: 100, gen: fromSeed 1 }
-      result = refill [ { letter: "い", weight: 1 } ] board supply
+      supply = supplyOf (Limited 2) 1
+      result = refill (evenly [ "い" ]) board supply
     drawn result.board `shouldEqual` [ "...", "あい.", "ああい" ]
     result.supply.remaining `shouldEqual` Limited 0
 
   it "駒は欠けを通り抜けて落ち、欠けには何も入らない" do
     let
       board = boardOf [ "×あ×", "い×う", "え..", "×..", "お.×" ]
-      supply = { remaining: Unlimited, nextId: 100, gen: fromSeed 1 }
-      result = refill [ { letter: "ん", weight: 1 } ] (settle board) supply
+      supply = supplyOf Unlimited 1
+      result = refill (evenly [ "ん" ]) (settle board) supply
     drawn (settle board) `shouldEqual` [ "×.×", "い×.", "え..", "×.う", "おあ×" ]
     drawn result.board `shouldEqual` [ "×ん×", "い×ん", "えんん", "×んう", "おあ×" ]
 
   it "weight が 0 の文字は出ない" do
-    let result = refill weights (empty { size: { columns: 5, rows: 6 }, missing: [] }) { remaining: Unlimited, nextId: 0, gen: fromSeed 7 }
+    let result = refill weights blank (supplyOf Unlimited 7)
     Array.any (\p -> p.tile.letter == "う") (placed result.board) `shouldEqual` false
 
   it "残った駒の順序は変わらず、補充は上限と空きの少ないほうに合う" $ liftEffect $ quickCheck \seed limit0 holes ->
     let
       limit = limit0 `mod` 40
-      full = (refill weights (empty { size: { columns: 5, rows: 6 }, missing: [] }) { remaining: Unlimited, nextId: 0, gen: fromSeed seed }).board
+      -- 消す番号を 0〜29 から選べるよう、0番から並べる
+      full = (refill weights blank (supplyOf Unlimited seed) { nextId = 0 }).board
       gone = Array.nub (map (_ `mod` 30) (holes :: Array Int))
       left = settle (remove gone full)
-      result = refill weights left { remaining: Limited limit, nextId: 30, gen: fromSeed seed }
+      result = refill weights left (supplyOf (Limited limit) seed)
       expected = min limit (Array.length gone)
       kept = and (Array.zipWith (\before after -> Array.take (Array.length before) after == before) (ids left) (ids result.board))
     in
@@ -69,6 +70,9 @@ spec = describe "Core.Board" do
       counts = map (\k -> Array.length (Array.filter (_ == k) values)) [ 0, 1, 2, 3 ]
     Array.find (\n -> n < 400 || n > 600) counts `shouldEqual` Nothing
   where
+  blank = empty { size: { columns: 5, rows: 6 }, missing: [] }
+  -- 盤面にすでにある駒と番号が重ならないよう、100番から始める
+  supplyOf remaining seed = { remaining, nextId: 100, gen: fromSeed seed }
   weights = [ { letter: "あ", weight: 2 }, { letter: "い", weight: 1 }, { letter: "う", weight: 0 } ]
 
 ids :: Board -> Array (Array Int)

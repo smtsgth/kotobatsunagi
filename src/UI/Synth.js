@@ -95,21 +95,21 @@ const wind = (
 
 // 皮を打つ音(太鼓、鼓)。
 //   decay: 響く長さ  bend、bendTime: 打った瞬間の高さのずれと、戻る時間。正なら下がり(太鼓)、負なら上がる(鼓)
-//   click、clickTime: ばちや手が当たる音の大きさと長さ
-const drum = ({ decay, bend, bendTime, click, clickTime }, hertz, _beat, rate) => {
+//   click、clickTime: ばちや手が当たる音の大きさと長さ  release: 終わりを消す時間
+const drum = ({ decay, bend, bendTime, click, clickTime, release }, hertz, _beat, rate) => {
   const random = noise(13);
   let phase = 0;
   const out = wave(rate, decay, (t) => {
     phase += (2 * Math.PI * hertz * (1 + bend * Math.exp(-t / bendTime))) / rate;
     return Math.sin(phase) * Math.exp((-5 * t) / decay) + click * random() * Math.exp(-t / clickTime);
   });
-  return fadeOut(normalize(out), rate, 0.02);
+  return fadeOut(normalize(out), rate, release);
 };
 
 // 木や金属を打つ音(拍子木、駒、鈴、鉦)。
 //   decay: 響く長さ  partials: 重ねる倍音の数  stretch: 1 から離れるほど、鐘のように濁る
-//   click、clickTime: 打った瞬間の音の大きさと長さ
-const struck = ({ decay, partials, stretch, click, clickTime }, hertz, _beat, rate) => {
+//   click、clickTime: 打った瞬間の音の大きさと長さ  release: 終わりを消す時間
+const struck = ({ decay, partials, stretch, click, clickTime, release }, hertz, _beat, rate) => {
   const random = noise(17);
   const out = wave(rate, decay, (t) => {
     let sum = click * random() * Math.exp(-t / clickTime);
@@ -117,7 +117,7 @@ const struck = ({ decay, partials, stretch, click, clickTime }, hertz, _beat, ra
       sum += (Math.sin(2 * Math.PI * hertz * k ** stretch * t) * Math.exp((-5 * t * k) / decay)) / k;
     return sum;
   });
-  return fadeOut(normalize(out), rate, 0.02);
+  return fadeOut(normalize(out), rate, release);
 };
 
 // sound.json の kind と、音を作る関数の対応。足すときは Core/Sound.purs の needed にも足す

@@ -21,13 +21,13 @@ module UI.Play.View
 
 import Prelude
 
-import App.Load (designName)
+import App.Load (designFace, variables)
 import Core.Board (Placed, Pos, Tile, cells, placed, tileAt)
 import Core.Config (Amount(..), BoardSize, Text, Ui)
 import Core.Config as Config
-import Core.Game (Game, Hint)
+import Core.Game (Game)
 import Core.Sound (Effects)
-import Core.State (Setup)
+import Core.State (Hint, Setup)
 import Core.State (State) as S
 import Data.Array ((!!))
 import Data.Array as Array
@@ -41,7 +41,7 @@ import Halogen.HTML.Elements.Keyed as HK
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import UI.Gesture (Gesture, Point)
-import UI.Panel (attr, button, classes, dialog, given)
+import UI.Panel (attr, button, classes, dialog, given, only, question)
 import UI.Text (clockText, counted, fill, summary)
 import Web.Event.Event (Event, EventType(..)) as Web
 
@@ -173,7 +173,7 @@ render :: forall slots m. State -> H.ComponentHTML Action slots m
 render state =
   HH.div
     [ classes [ "play", Config.controlName control ]
-    , HP.style variables
+    , HP.style (variables measures)
     , HE.handler (Web.EventType "pointerdown") Press
     , HE.handler (Web.EventType "pointermove") Move
     , HE.handler (Web.EventType "pointerup") Release
@@ -181,7 +181,7 @@ render state =
     ]
     [ HH.header_
         [ HH.div_
-            [ HH.p [ HP.id "score" ] [ HH.text (scoreText game.score) ]
+            [ HH.p [ HP.id "score" ] [ HH.text (scoreText text game.score) ]
             , HH.p [ HP.id "best" ] [ HH.text (maybe "" (\points -> fill text.best [ Tuple "points" (show points) ]) best) ]
             ]
         , HH.dl_
@@ -193,8 +193,7 @@ render state =
             ]
         ]
     -- 置く操作では文字を選ばないので、場所を手持ちに回す
-    , if control == Config.Place then HH.text ""
-      else HH.div [ HP.id "word" ] [ HH.text (joinWith "" (lettersOf selection)) ]
+    , only (control /= Config.Place) (HH.div [ HP.id "word" ] [ HH.text (joinWith "" (lettersOf selection)) ])
     , HH.p [ HP.id "message", attr "role" "status" ] [ HH.text state.message ]
     , HH.div
         [ HP.id "board"
@@ -210,7 +209,7 @@ render state =
         , HH.div_ draft
         ]
     , case control of
-        Config.Place | free -> keys
+        Config.Place | free -> maybe (HH.text "") (keyboard state) state.writing
         Config.Place -> HH.div [ HP.id "hand", HP.ref handRef ] (map handTile game.hand)
         _ -> HH.p [ HP.id "left" ] [ HH.text leftText ]
     , HH.footer_
@@ -230,25 +229,18 @@ render state =
               , button "to-title" (Open ToTitle) text.toTitle
               ]
           ]
-        Asking question -> dialog true
-          [ HH.p_ [ HH.text (questionText question) ]
-          , HH.footer_
-              [ button "yes" (answer question) text.yes
-              , button "no" Pause text.no
-              ]
-          ]
-        Over end -> dialog false (result end)
+        Asking AskRestart -> dialog true (question text text.confirmRestart Restart Pause)
+        Asking AskQuit -> dialog true (question text text.confirmQuit Quit Pause)
+        Over end -> dialog false (resultPanel state end)
         _ -> HH.text ""
     ]
   where
   { text, ui, setup, best, designs } = state.input
-  control = setup.settings.control
+  { control } = setup.settings
   game = state.game.state
   size = game.board.size
   hand = handSize setup
   free = Config.freeLetters setup.settings
-
-  scoreText points = fill text.score [ Tuple "points" (show points) ]
 
   noHints = game.hintsLeft == Limited 0
   hintLabel = case game.hintsLeft of
@@ -263,35 +255,6 @@ render state =
     _ -> HH.text ""
   svg name = HH.elementNS (HH.Namespace "http://www.w3.org/2000/svg") (HH.ElemName name)
   centre { column, row } = show (Int.toNumber column + 0.5) <> "," <> show (Int.toNumber (size.rows - row) - 0.5)
-
-  questionText = case _ of
-    AskRestart -> text.confirmRestart
-    AskQuit -> text.confirmQuit
-
-  answer = case _ of
-    AskRestart -> Restart
-    AskQuit -> Quit
-
-  result end =
-    [ HH.h2_ [ HH.text (heading end) ]
-    , HH.p [ HP.id "result" ] [ HH.text (scoreText game.score) ]
-    , if state.newBest then HH.p [ HP.id "new-best" ] [ HH.text text.newBest ] else HH.text ""
-    , HH.p [ classes [ "small" ] ] [ HH.text (text.usedRules <> ": " <> summary text setup.rules setup.settings) ]
-    , if Array.null game.made then HH.p_ [ HH.text text.resultNoWords ]
-      else HH.section_
-        [ HH.h3_ [ HH.text text.resultWords ]
-        , HH.ul_ (map (\made -> HH.li_ [ HH.span_ [ HH.text made.word ], HH.span_ [ HH.text (scoreText made.points) ] ]) game.made)
-        ]
-    , HH.footer_
-        [ button "again" Restart text.again
-        , button "to-title" Leave text.toTitle
-        ]
-    ]
-
-  heading = case _ of
-    NoMoves -> text.overHeading
-    ByPlayer -> text.quitHeading
-    TimeUp -> text.timeUpHeading
 
   isWhole = Array.length (cells game.board) == size.columns * size.rows
   isShaking = case state.phase of
@@ -317,25 +280,25 @@ render state =
     _, _ -> ""
 
   -- 駒の大きさや動きの時間は、CSS の変数で style.css に渡す
-  variables = joinWith ";"
-    [ "--columns:" <> show size.columns
-    , "--rows:" <> show size.rows
+  measures =
+    [ Tuple "columns" (show size.columns)
+    , Tuple "rows" (show size.rows)
     -- 縦に収める段の数。置く操作では、手持ちの段が加わる
-    , "--stack:" <> show (if control == Config.Place && not free then size.rows + 1 else size.rows)
-    , "--hand:" <> show hand.columns
-    , "--min-tile:" <> show ui.minTilePx <> "px"
-    , "--max-tile:" <> show ui.maxTilePx <> "px"
-    , "--vanish:" <> show ui.vanishMs <> "ms"
-    , "--fall:" <> show ui.fallMs <> "ms"
-    , "--shake:" <> show ui.shakeMs <> "ms"
+    , Tuple "stack" (show (if control == Config.Place && not free then size.rows + 1 else size.rows))
+    , Tuple "hand" (show hand.columns)
+    , Tuple "min-tile" (show ui.minTilePx <> "px")
+    , Tuple "max-tile" (show ui.maxTilePx <> "px")
+    , Tuple "vanish" (show ui.vanishMs <> "ms")
+    , Tuple "fall" (show ui.fallMs <> "ms")
+    , Tuple "shake" (show ui.shakeMs <> "ms")
     ]
 
   -- マスの場所。画面上の位置への計算は style.css でする
-  position pos = "--column:" <> show pos.column <> ";--row:" <> show pos.row
+  position pos = variables [ Tuple "column" (show pos.column), Tuple "row" (show pos.row) ]
 
   -- 柄を取り混ぜるときに、この駒に使う柄。同じ列に同じ柄が並ばないよう、ひと回りごとにずらす
   -- 2 は、柄が5種類、列が5つのときに市松のように散らばるずらし方
-  face id = "--own-face:var(--" <> designName ((id + id / designs * 2) `mod` designs) <> ")"
+  face id = variables [ Tuple "own-face" (designFace ((id + id / designs * 2) `mod` designs)) ]
 
   -- 番号を鍵にして同じ駒の要素を使い回すと、場所が変わったときに CSS で滑らかに動く
   tile :: Placed -> Tuple String (H.ComponentHTML Action slots m)
@@ -368,41 +331,61 @@ render state =
       ]
     Nothing -> []
 
-  -- 選んだマスを隠さないよう、下のほうのマスなら画面の上に開く
-  keys = case state.writing of
-    Nothing -> HH.text ""
-    Just { pos, letter } ->
-      HH.div [ HP.id "keys", classes (given (pos.row * 2 < size.rows) "above") ]
-        ( map keyRow (maybe [] _.rows (setup.tiles.keyboard !! state.keyPage)) <>
-            [ HH.footer_
-                ( Array.mapWithIndex turn setup.tiles.keyboard <>
-                    [ button "stop-writing" StopWriting text.close
-                    , HH.button [ HP.id "confirm", HP.disabled (letter == Nothing), classes (given (letter == Nothing) "spent"), HE.onClick (const Confirm) ]
-                        [ HH.text text.controlPlace ]
-                    ]
-                )
-            ]
-        )
-      where
-      keyRow row = HH.div_ (map key (Config.letters row))
-      key name
-        | name == Config.blank = HH.i_ []
-        | otherwise = HH.button [ classes ([ "key" ] <> given (letter == Just name) "chosen"), HE.onClick (const (PickLetter name)) ] [ HH.text name ]
-      turn index { label }
-        | index == state.keyPage = HH.text ""
-        | otherwise = HH.button [ classes [ "turn" ], HE.onClick (const (TurnKeys index)) ] [ HH.text label ]
-
   -- 押したまま動かしている間は、手持ちの列から離れて指に付いてくる
   handTile :: Tile -> H.ComponentHTML Action slots m
   handTile { id, letter } =
     HH.div
-      [ classes ([ "hand-tile" ] <> given isHeld "selected" <> given ((state.hint >>= _.tile) == Just id) "hinted")
+      [ classes ([ "hand-tile" ] <> given isHeld "selected" <> given (isJust dragged) "dragged" <> given ((state.hint >>= _.tile) == Just id) "hinted")
       , HP.style (face id <> maybe "" follow dragged)
       ]
       [ HH.span_ [ HH.text letter ] ]
     where
     isHeld = (_.id <$> state.held) == Just id
     dragged = if isHeld then state.held >>= _.at else Nothing
-    follow point = ";position:fixed;pointer-events:none;z-index:1;left:" <> show point.x <> "px;top:" <> show point.y
-      <> "px;transform:translate(-50%,-50%)"
+    follow point = ";left:" <> show point.x <> "px;top:" <> show point.y <> "px"
 
+-- | 好きな文字を選ぶ一覧。選んだマスを隠さないよう、下のほうのマスなら画面の上に開く。
+keyboard :: forall slots m. State -> Writing -> H.ComponentHTML Action slots m
+keyboard { input: { text, setup }, game, keyPage } { pos, letter } =
+  HH.div [ HP.id "keys", classes (given (pos.row * 2 < game.state.board.size.rows) "above") ]
+    ( map keyRow (maybe [] _.rows (pages !! keyPage)) <>
+        [ HH.footer_
+            ( Array.mapWithIndex turn pages <>
+                [ button "stop-writing" StopWriting text.close
+                , HH.button [ HP.id "confirm", HP.disabled (letter == Nothing), classes (given (letter == Nothing) "spent"), HE.onClick (const Confirm) ]
+                    [ HH.text text.controlPlace ]
+                ]
+            )
+        ]
+    )
+  where
+  pages = setup.tiles.keyboard
+  keyRow row = HH.div_ (map key (Config.letters row))
+  key name
+    | name == Config.blank = HH.i_ []
+    | otherwise = HH.button [ classes ([ "key" ] <> given (letter == Just name) "chosen"), HE.onClick (const (PickLetter name)) ] [ HH.text name ]
+  turn index { label } = only (index /= keyPage)
+    (HH.button [ classes [ "turn" ], HE.onClick (const (TurnKeys index)) ] [ HH.text label ])
+
+-- | 終わったときの、得点と作った単語。
+resultPanel :: forall slots m. State -> End -> Array (H.ComponentHTML Action slots m)
+resultPanel { input: { text, setup }, game: { state: { score, made } }, newBest } end =
+  [ HH.h2_ [ HH.text heading ]
+  , HH.p [ HP.id "result" ] [ HH.text (scoreText text score) ]
+  , only newBest (HH.p [ HP.id "new-best" ] [ HH.text text.newBest ])
+  , HH.p [ classes [ "small" ] ] [ HH.text (text.usedRules <> ": " <> summary text setup.rules setup.settings) ]
+  , if Array.null made then HH.p_ [ HH.text text.resultNoWords ]
+    else HH.section_
+      [ HH.h3_ [ HH.text text.resultWords ]
+      , HH.ul_ (map (\one -> HH.li_ [ HH.span_ [ HH.text one.word ], HH.span_ [ HH.text (scoreText text one.points) ] ]) made)
+      ]
+  , HH.footer_ [ button "again" Restart text.again, button "to-title" Leave text.toTitle ]
+  ]
+  where
+  heading = case end of
+    NoMoves -> text.overHeading
+    ByPlayer -> text.quitHeading
+    TimeUp -> text.timeUpHeading
+
+scoreText :: Text -> Int -> String
+scoreText text points = fill text.score [ Tuple "points" (show points) ]

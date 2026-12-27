@@ -1,91 +1,32 @@
 // ビルドした dist/ を実際のブラウザで動かし、操作、保存、音、設定を確かめる。
 // 遊びの決まりは test/ で確かめるので、ここでは画面と端末にかかわることを扱う。
-// 盤面は乱数で決まるため、設定ファイルの応答を差し替えて、どの駒でも単語になるようにしている。
 import { expect, test } from "@playwright/test";
-
-// 使う文字と単語を絞って、狙った単語を必ず作れるようにする
-async function open(page, { letters, words, rules = (value) => value }) {
-  await page.route("**/config/tiles.json", (route) =>
-    route.fulfill({
-      json: {
-        tiles: letters.map((letter) => ({ letter, weight: 1 })),
-        enlarge: {},
-        keyboard: [{ label: "すべて", rows: [letters.join("")] }],
-      },
-    }),
-  );
-  await page.route("**/dict/words.txt", (route) => route.fulfill({ body: words.join("\n") }));
-  await page.route("**/config/rules.json", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ json: rules(await response.json()) });
-  });
-  await page.goto("./");
-}
-
-// 初めての操作なら、先に遊び方が開く
-async function begin(page) {
-  await page.locator("#start").click();
-  await page.locator("#close").click();
-}
-
-const choose = (page, group, label) =>
-  page.getByRole("group", { name: group }).getByLabel(label, { exact: true }).check();
-
-const press = async (page, ...ids) => {
-  for (const id of ids) await page.locator(`#${id}`).click();
-};
-
-async function makeCat(page) {
-  const [from, to] = await findCat(page);
-  await drag(page, from, to);
-}
-
-async function openWithCats(page, rules) {
-  await open(page, { letters: ["ね", "こ"], words: ["こねこね", "ねこ"], rules });
-  await begin(page);
-  await expect(page.locator("#pause")).toBeEnabled();
-}
-
-const settled = (page) => page.waitForFunction(() => document.getAnimations().length === 0);
-
-const readTiles = (page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll(".tile")].map((element) => {
-      const box = element.getBoundingClientRect();
-      return {
-        letter: element.textContent,
-        column: Number(element.dataset.column),
-        row: Number(element.dataset.row),
-        x: box.x + box.width / 2,
-        y: box.y + box.height / 2,
-      };
-    }),
-  );
-
-const isNext = (a, b) => Math.abs(a.column - b.column) + Math.abs(a.row - b.row) === 1;
-
-// 上下左右に隣り合う「ね」と「こ」
-async function findCat(page) {
-  await settled(page);
-  const tiles = await readTiles(page);
-  for (const from of tiles.filter((tile) => tile.letter === "ね"))
-    for (const to of tiles.filter((tile) => tile.letter === "こ")) if (isNext(from, to)) return [from, to];
-  throw new Error("ねこ がない");
-}
-
-async function drag(page, from, to) {
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(to.x, to.y);
-  await page.mouse.up();
-}
+import {
+  begin,
+  cellPoint,
+  choose,
+  countNotes,
+  drag,
+  expectKept,
+  findCat,
+  hold,
+  isNext,
+  makeCat,
+  notes,
+  open,
+  openWithCats,
+  press,
+  readTiles,
+  ready,
+  setRules,
+  settled,
+  withDefaults,
+  withPlace,
+} from "./helpers.js";
 
 test("マウスでなぞって単語を消すと、得点が入り、駒が補充される", async ({ page }) => {
   await openWithCats(page);
-  const [from, to] = await findCat(page);
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(to.x, to.y);
+  await hold(page, ...(await findCat(page)));
   await expect(page.locator("#word")).toHaveText("ねこ");
   await page.mouse.up();
   await expect(page.locator("#score")).toHaveText("40点");
@@ -114,32 +55,25 @@ test("タップで選んで単語を消せる。同じ単語は2度使えない"
     await page.mouse.click(to.x, to.y);
     await page.mouse.click(to.x, to.y);
     await expect(page.locator("#message")).toHaveText(message);
-    await expect(page.locator("#pause")).toBeEnabled();
+    await ready(page);
   }
   await expect(page.locator("#score")).toHaveText("40点");
 });
 
 test("盤面の大きさ、得点の係数、補充の有無を、設定ファイルだけで変えられる", async ({ page }) => {
   await openWithCats(page, (rules) => ({
-    ...rules,
-    defaults: { ...rules.defaults, board: { columns: 4, rows: 4 }, refill: 0 },
+    ...withDefaults({ board: { columns: 4, rows: 4 }, refill: 0 })(rules),
     score: { exponent: 1, coefficient: 7 },
   }));
   await expect(page.locator(".tile")).toHaveCount(16);
-  const [from, to] = await findCat(page);
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(to.x, to.y);
-  await page.mouse.up();
+  await makeCat(page);
   await expect(page.locator("#score")).toHaveText("14点");
   await expect(page.locator(".tile")).toHaveCount(14);
 });
 
 test("操作を自動判定に変え、入れ替えて単語を消せる", async ({ page }) => {
   await open(page, { letters: ["ね", "こ", "と"], words: ["ねこと"] });
-  await page.locator("#open-rules").click();
-  await page.getByLabel("自動判定", { exact: true }).check();
-  await page.locator("#close-rules").click();
+  await setRules(page, { 操作: "自動判定" });
   await expect(page.locator("#summary")).toContainText("自動判定");
   await begin(page);
   await settled(page);
@@ -166,28 +100,22 @@ test("操作を自動判定に変え、入れ替えて単語を消せる", async
 });
 
 test("操作を置くに変え、タップでも引きずっても置ける", async ({ page }) => {
-  await open(page, { letters: ["ね"], words: ["ねねね"], rules: (rules) => ({
-    ...rules,
-    modes: { ...rules.modes, place: { ...rules.modes.place, filledRatio: 0 } },
-  }) });
-  await page.locator("#open-rules").click();
-  await page.getByLabel("置く", { exact: true }).check();
-  await page.locator("#close-rules").click();
+  await open(page, { letters: ["ね"], words: ["ねねね"], rules: withPlace({ filledRatio: 0 }) });
+  await setRules(page, { 操作: "置く" });
   await begin(page);
-  const board = await page.locator("#board").boundingBox();
-  const cell = (column) => ({ x: board.x + (board.width / 5) * (column + 0.5), y: board.y + 10 });
   const hand = page.locator(".hand-tile");
   await expect(hand).toHaveCount(5);
 
   await hand.nth(1).click();
-  await page.mouse.click(cell(0).x, cell(0).y);
+  const first = await cellPoint(page, 0, 5);
+  await page.mouse.click(first.x, first.y);
   await expect(page.locator(".tile")).toHaveCount(1);
-  await expect(page.locator("#pause")).toBeEnabled();
+  await ready(page);
 
   for (const column of [1, 2]) {
     const box = await hand.nth(0).boundingBox();
-    await drag(page, { x: box.x + 20, y: box.y + 20 }, cell(column));
-    await expect(page.locator("#pause")).toBeEnabled();
+    await drag(page, { x: box.x + 20, y: box.y + 20 }, await cellPoint(page, column, 5));
+    await ready(page);
   }
   await expect(page.locator("#score")).toHaveText("90点");
   await expect(page.locator(".tile")).toHaveCount(0);
@@ -197,9 +125,8 @@ test("操作を置くに変え、タップでも引きずっても置ける", as
 
 test("自分で終わると結果が出て、タイトルへ戻れる", async ({ page }) => {
   await openWithCats(page);
-  const [from, to] = await findCat(page);
-  await drag(page, from, to);
-  await expect(page.locator("#pause")).toBeEnabled();
+  await makeCat(page);
+  await ready(page);
   await press(page, "pause", "quit", "no", "quit", "yes");
   await expect(page.locator("#result")).toHaveText("40点");
   await page.locator("#to-title").click();
@@ -216,10 +143,7 @@ test("設定に誤りがあれば、始めずにファイル名と項目名を�
 for (const control of ["なぞる", "自動判定", "置く"])
   test(`${control}の画面が、スクロールなしで収まり、駒は48px以上`, async ({ page }) => {
     await page.goto("./");
-    await page.locator("#open-rules").click();
-    await choose(page, "操作", control);
-    await choose(page, "制限時間", "3分");
-    await page.locator("#close-rules").click();
+    await setRules(page, { 操作: control, 制限時間: "3分" });
     await begin(page);
     await expect(page.locator(".tile").first()).toBeVisible();
     const size = await page.evaluate(() => {
@@ -237,16 +161,12 @@ for (const control of ["なぞる", "自動判定", "置く"])
 
 test("時間切れになると、なぞっている途中の文字列を1度だけ判定して終わる", async ({ page }) => {
   await openWithCats(page, (rules) => ({
-    ...rules,
-    defaults: { ...rules.defaults, timeLimitSeconds: 3, refill: "unlimited" },
+    ...withDefaults({ timeLimitSeconds: 3, refill: "unlimited" })(rules),
     choices: { ...rules.choices, timeLimitSeconds: [null, 3] },
   }));
   await expect(page.locator("#time")).toContainText("残り 0:0");
   await expect(page.locator("#refill")).toHaveText("補充 無制限");
-  const [from, to] = await findCat(page);
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(to.x, to.y);
+  await hold(page, ...(await findCat(page)));
   await expect(page.getByRole("dialog")).toContainText("時間切れです");
   await expect(page.locator("#result")).toHaveText("40点");
   await page.mouse.up();
@@ -254,7 +174,7 @@ test("時間切れになると、なぞっている途中の文字列を1度だ�
 });
 
 test("中断している間は、時計が止まり、盤面が見えない", async ({ page }) => {
-  await openWithCats(page, (rules) => ({ ...rules, defaults: { ...rules.defaults, timeLimitSeconds: 60 } }));
+  await openWithCats(page, withDefaults({ timeLimitSeconds: 60 }));
   await page.locator("#pause").click();
   const left = await page.locator("#time").textContent();
   await page.waitForTimeout(1300);
@@ -265,7 +185,7 @@ test("中断している間は、時計が止まり、盤面が見えない", as
 });
 
 test("別のアプリに切り替えると、時間のあるプレイは中断する", async ({ page }) => {
-  await openWithCats(page, (rules) => ({ ...rules, defaults: { ...rules.defaults, timeLimitSeconds: 60 } }));
+  await openWithCats(page, withDefaults({ timeLimitSeconds: 60 }));
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", { value: "hidden" });
     document.dispatchEvent(new Event("visibilitychange"));
@@ -316,14 +236,14 @@ test("閉じて開き直しても、続きから遊べる。新しく始める�
 test("記録は、終わると残り、開き直しても見え、設定から消せる", async ({ page }) => {
   await openWithCats(page);
   await makeCat(page);
-  await expect(page.locator("#pause")).toBeEnabled();
+  await ready(page);
   await press(page, "pause", "quit", "yes");
   await expect(page.locator("#new-best")).toBeVisible();
   await page.locator("#again").click();
   await expect(page.locator("#best")).toHaveText("最高 40点");
   // 最初からやり直した分は、記録しない
   await makeCat(page);
-  await expect(page.locator("#pause")).toBeEnabled();
+  await ready(page);
   await press(page, "pause", "restart", "yes");
   await expect(page.locator("#score")).toHaveText("0点");
   await page.reload();
@@ -344,18 +264,6 @@ test("遊び方は、その操作で初めて遊ぶときだけ自動で開く�
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-// 鳴らした音の数を window.notes に数える
-const countNotes = (page) =>
-  page.addInitScript(() => {
-    window.notes = 0;
-    const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function (...rest) {
-      window.notes++;
-      return start.apply(this, rest);
-    };
-  });
-const notes = (page) => page.evaluate(() => window.notes);
-
 test("効果音の入と切を覚える", async ({ page }) => {
   await page.addInitScript(() => localStorage.getItem("letterclear.prefs") ?? localStorage.setItem("letterclear.prefs", '{"settings":null,"sound":true,"seenHowTo":[],"music":"off"}'));
   await countNotes(page);
@@ -363,7 +271,7 @@ test("効果音の入と切を覚える", async ({ page }) => {
   const before = await notes(page);
   expect(before).toBeGreaterThan(0);
   await makeCat(page);
-  await expect(page.locator("#pause")).toBeEnabled();
+  await ready(page);
   const after = await notes(page);
   expect(after).toBeGreaterThan(before);
   await press(page, "pause", "prefs");
@@ -372,9 +280,7 @@ test("効果音の入と切を覚える", async ({ page }) => {
   await makeCat(page);
   await expect(page.locator("#score")).toHaveText("40点");
   expect(await notes(page)).toBe(after);
-  await page.reload();
-  await page.locator("#open-prefs").click();
-  await expect(page.getByRole("group", { name: "効果音" }).getByLabel("切")).toBeChecked();
+  await expectKept(page, "効果音", "切");
 });
 
 test("曲は最初に触れたときに始まり、選んだ曲を覚える", async ({ page }) => {
@@ -392,9 +298,7 @@ test("曲は最初に触れたときに始まり、選んだ曲を覚える", as
   expect(await notes(page)).toBe(stopped);
   await choose(page, "音楽", "祭りばやし");
   await expect.poll(() => notes(page)).toBeGreaterThan(stopped);
-  await page.reload();
-  await page.locator("#open-prefs").click();
-  await expect(page.getByRole("group", { name: "音楽" }).getByLabel("祭りばやし")).toBeChecked();
+  await expectKept(page, "音楽", "祭りばやし");
 });
 
 test("保存できない環境や、壊れた保存があっても遊べる", async ({ page }) => {
@@ -412,9 +316,7 @@ test("保存できない環境や、壊れた保存があっても遊べる", as
 
 test("盤面の形を選ぶと、欠けたマスは描かれず、駒も入らない", async ({ page }) => {
   await open(page, { letters: ["ね", "こ"], words: ["ねこ"] });
-  await page.locator("#open-rules").click();
-  await choose(page, "盤面の形", "凸");
-  await page.locator("#close-rules").click();
+  await setRules(page, { 盤面の形: "凸" });
   await expect(page.locator("#summary")).toContainText("5×6 凸");
   await begin(page);
   await settled(page);
@@ -426,26 +328,18 @@ test("盤面の形を選ぶと、欠けたマスは描かれず、駒も入ら�
   await expect(page.locator(".cell")).toHaveCount(26);
 });
 
-async function openFree(page, rules) {
-  await open(page, { letters: ["ね", "こ"], words: ["ねねね"], rules });
-  await page.locator("#open-rules").click();
-  await choose(page, "操作", "置く");
-  await choose(page, "駒の補充", "なし");
-  await choose(page, "制限時間", "3分");
-  await page.locator("#close-rules").click();
-  await begin(page);
-}
+// 好きな文字を置く遊び方。制限時間も付けて、画面に出るものがいちばん多い状態にする
+const free = { 操作: "置く", 駒の補充: "なし", 制限時間: "3分" };
 
 test("補充なしの置く操作は、好きな文字を選び直して置け、単語になると消える", async ({ page }) => {
-  await openFree(page, (rules) => ({
-    ...rules,
-    modes: { ...rules.modes, place: { ...rules.modes.place, filledRatio: 0, lettersPerGap: 0.2 } },
-  }));
+  await open(page, { letters: ["ね", "こ"], words: ["ねねね"], rules: withPlace({ filledRatio: 0, lettersPerGap: 0.2 }) });
+  await setRules(page, free);
+  await begin(page);
   await expect(page.locator(".hand-tile")).toHaveCount(0);
   await expect(page.locator("#refill")).toHaveText("あと6個");
-  const board = await page.locator("#board").boundingBox();
   const write = async (column, ...letters) => {
-    await page.mouse.click(board.x + (board.width / 5) * (column + 0.5), board.y + 10);
+    const { x, y } = await cellPoint(page, column, 5);
+    await page.mouse.click(x, y);
     await expect(page.locator("#confirm")).toBeDisabled();
     for (const letter of letters) await page.locator(".key", { hasText: letter }).click();
     await expect(page.locator(".draft")).toHaveText(letters.at(-1));
@@ -454,16 +348,16 @@ test("補充なしの置く操作は、好きな文字を選び直して置け�
   };
   await write(0, "こ", "ね");
   await expect(page.locator(".tile")).toHaveText(["ね"]);
-  await expect(page.locator("#pause")).toBeEnabled();
+  await ready(page);
   await write(1, "ね");
-  await expect(page.locator("#pause")).toBeEnabled();
+  await ready(page);
   await write(2, "ね");
   await expect(page.locator("#score")).toHaveText("90点");
   await expect(page.locator(".tile")).toHaveCount(0);
   await expect(page.locator("#refill")).toHaveText("あと3個");
   // 使った単語は、もう消えない。決めた数を置くと終わる
   for (const column of [0, 1, 2]) {
-    await expect(page.locator("#pause")).toBeEnabled();
+    await ready(page);
     await write(column, "ね");
   }
   await expect(page.locator("#result")).toHaveText("90点");
@@ -471,20 +365,18 @@ test("補充なしの置く操作は、好きな文字を選び直して置け�
 
 test("文字の一覧は、選んだマスを隠さず、スクロールなしで収まり、濁点の文字に切り替えられる", async ({ page }) => {
   await page.goto("./");
-  await page.locator("#open-rules").click();
-  await choose(page, "操作", "置く");
-  await choose(page, "駒の補充", "なし");
-  await choose(page, "制限時間", "3分");
-  await page.locator("#close-rules").click();
+  await setRules(page, free);
   await begin(page);
   await expect(page.locator("#refill")).toHaveText("あと15個");
   const taken = new Set((await readTiles(page)).map(({ column, row }) => `${column},${row}`));
-  const board = await page.locator("#board").boundingBox();
+  const pick = async (column, row) => {
+    const { x, y } = await cellPoint(page, column, row);
+    await page.mouse.click(x, y);
+  };
   for (let row = 0; row < 6; row++) {
     const column = [0, 1, 2, 3, 4].find((n) => !taken.has(`${n},${row}`));
     if (column === undefined) continue;
-    const point = { x: board.x + (board.width / 5) * (column + 0.5), y: board.y + (board.height / 6) * (5.5 - row) };
-    await page.mouse.click(point.x, point.y);
+    await pick(column, row);
     const keys = await page.locator("#keys").boundingBox();
     const cell = await page.locator(".draft").boundingBox();
     expect(cell.y + cell.height <= keys.y + 1 || cell.y >= keys.y + keys.height - 1).toBe(true);
@@ -492,7 +384,7 @@ test("文字の一覧は、選んだマスを隠さず、スクロールなし�
     await expect(page.locator("#keys")).toHaveCount(0);
   }
   const [column, row] = [0, 1, 2, 3, 4].flatMap((c) => [0, 1, 2, 3, 4, 5].map((r) => [c, r])).find((p) => !taken.has(p.join()));
-  await page.mouse.click(board.x + (board.width / 5) * (column + 0.5), board.y + (board.height / 6) * (5.5 - row));
+  await pick(column, row);
   await expect(page.locator(".key")).toHaveCount(45);
   await page.locator(".turn").click();
   await expect(page.locator(".key")).toHaveCount(25);
@@ -535,9 +427,7 @@ test("盤面の柄を選ぶと変わり、開き直しても残る", async ({ pa
   await choose(page, "盤面の柄", "藍染");
   await expect(board).toHaveCSS("background-color", "rgb(44, 90, 138)");
   await expect(board).toHaveCSS("background-image", /data:image\/svg\+xml/);
-  await page.reload();
-  await page.locator("#open-prefs").click();
-  await expect(page.getByRole("group", { name: "盤面の柄" }).getByLabel("藍染")).toBeChecked();
+  await expectKept(page, "盤面の柄", "藍染");
 });
 
 test("駒の柄を選ぶと変わり、開き直しても残る。取り混ぜでは駒ごとに違う", async ({ page }) => {
@@ -554,9 +444,7 @@ test("駒の柄を選ぶと変わり、開き直しても残る。取り混ぜ�
   expect(second).not.toEqual(first);
   await choose(page, "駒の柄", "取り混ぜ");
   expect(await faces()).toHaveLength(5);
-  await page.reload();
-  await page.locator("#open-prefs").click();
-  await expect(page.getByRole("group", { name: "駒の柄" }).getByLabel("取り混ぜ")).toBeChecked();
+  await expectKept(page, "駒の柄", "取り混ぜ");
 });
 
 test("音楽と効果音の音量を変えられ、開き直しても残る", async ({ page }) => {

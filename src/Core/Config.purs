@@ -1,12 +1,7 @@
--- | 設定ファイル(public/config/ の JSON)の型と検査。
+-- | 設定の型と、選んだ設定から決まること。ゲームのほかの部分は、設定をこの型だけで扱う。
 -- |
--- | - 前半は、読み終えた設定の型。ゲームのほかの部分は、この型だけを見る。
--- | - 中ほどは、JSON を調べて型に直す関数。項目が足りないとき、型が違うとき、組み合わせが
--- |   おかしいときは、ファイル名と項目名つきの誤りを返す。足りない値を黙って補うことはしない。
--- | - 最後は、選んだ設定から決まることを答える関数。
--- |
--- | ファイルの読み方はブラウザと Node.js で違うので、読む関数を受け取る(readSources)。
--- | 項目を足すときは、型、その parse 関数、JSON、README の表の4か所を直す。
+-- | JSON から読む処理と検査は Core.Config.Parse にある。
+-- | 項目を足すときは、ここの型、Parse の読み方、JSON、README の表の4か所を直す。
 module Core.Config
   ( Amount(..)
   , module Decode
@@ -26,7 +21,6 @@ module Core.Config
   , Score
   , Settings
   , Shape
-  , Sources
   , Text
   , TileWeight
   , Tiles
@@ -34,45 +28,28 @@ module Core.Config
   , allowed
   , blank
   , boardShape
-  , configPaths
   , controlName
   , controlNamed
   , freeLetters
   , less
   , minWordLength
+  , notOffered
   , offers
-  , parseBackgrounds
-  , parseDesigns
-  , parseSurfaces
-  , parseConfig
-  , parseDictionaryInfo
-  , parseRules
-  , parseText
-  , parseTiles
-  , parseUi
-  , readSources
+  , withId
   ) where
 
 import Prelude
 
-import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, boolean, check, child, distinct, key, letters, nullable, number, object, oneLetter, parseFile, satisfying, string, strings, within)
-import Core.Config.Decode (ConfigError(..), Location, Problem(..), describeError, letters) as Decode
-import Core.Sound (Sound, parseSound)
-import Data.Argonaut.Core (toNumber, toString)
-import Data.Argonaut.Core as Json
+import Core.Config.Decode (letters) as Decode
+import Core.Sound (Sound)
+import Data.Argonaut.Core (toString)
 import Data.Argonaut.Decode (class DecodeJson, JsonDecodeError(..), decodeJson)
 import Data.Argonaut.Encode (class EncodeJson, encodeJson)
 import Data.Array as Array
-import Data.Either (Either(..), either, note)
-import Data.Foldable (sum)
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
-import Data.Ord (abs)
-import Data.String (Pattern(..), split)
-import Data.Traversable (traverse)
-import Data.TraversableWithIndex (traverseWithIndex)
+import Data.Either (Either(..), note)
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Foreign.Object (Object)
-import Foreign.Object as Object
 
 -- ------------------------------------------------------------------ 設定の型
 
@@ -410,269 +387,21 @@ type Config =
   , sound :: Sound
   }
 
--- | 設定ファイルごとの値。場所にも、読み込んだ中身にも使う。
-type Sources =
-  { rules :: String
-  , tiles :: String
-  , ui :: String
-  , text :: String
-  , dictionary :: String
-  , backgrounds :: String
-  , designs :: String
-  , surfaces :: String
-  , sound :: String
-  }
-
--- | public/ から見た、設定ファイルの場所。
-configPaths :: Sources
-configPaths =
-  { rules: "config/rules.json"
-  , tiles: "config/tiles.json"
-  , ui: "config/ui.json"
-  , text: "config/text.json"
-  , dictionary: "config/dictionary.json"
-  , backgrounds: "config/backgrounds.json"
-  , designs: "config/designs.json"
-  , surfaces: "config/surfaces.json"
-  , sound: "config/sound.json"
-  }
-
--- | 渡された読み方で、すべての設定ファイルを読む。
-readSources :: forall m. Applicative m => (String -> m String) -> m Sources
-readSources read =
-  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, surfaces: _, sound: _ }
-    <$> read configPaths.rules
-    <*> read configPaths.tiles
-    <*> read configPaths.ui
-    <*> read configPaths.text
-    <*> read configPaths.dictionary
-    <*> read configPaths.backgrounds
-    <*> read configPaths.designs
-    <*> read configPaths.surfaces
-    <*> read configPaths.sound
-
--- ---------------------------------------------------------- JSON の検査と変換
-
--- | すべてのファイルを調べ、誤りはファイルごとに最初の1件を集めて返す。
-parseConfig :: Sources -> Either (Array ConfigError) Config
-parseConfig sources =
-  case rules, tiles, ui, text, dictionary, backgrounds, designs, surfaces, sound of
-    Right r, Right t, Right u, Right x, Right d, Right b, Right g, Right f, Right s ->
-      Right { rules: r, tiles: t, ui: u, text: x, dictionary: d, backgrounds: b, designs: g, surfaces: f, sound: s }
-    _, _, _, _, _, _, _, _, _ ->
-      Left (errors rules <> errors tiles <> errors ui <> errors text <> errors dictionary <> errors backgrounds <> errors designs <> errors surfaces <> errors sound)
-  where
-  rules = parseRules sources.rules
-  tiles = parseTiles sources.tiles
-  ui = parseUi sources.ui
-  text = parseText sources.text
-  dictionary = parseDictionaryInfo sources.dictionary
-  backgrounds = parseBackgrounds sources.backgrounds
-  designs = parseDesigns sources.designs
-  surfaces = parseSurfaces sources.surfaces
-  sound = parseSound configPaths.sound sources.sound
-
-  errors :: forall a. Either ConfigError a -> Array ConfigError
-  errors = either Array.singleton (const [])
-
--- | 操作、選択肢、盤面の形、得点など、遊びの決まりを読む。
-parseRules :: String -> Either ConfigError Rules
-parseRules = parseFile configPaths.rules \at json -> do
-  maxWordLength <- key "maxWordLength" (atLeast 1) at json
-  defaults <- key "defaults" (settings maxWordLength) at json
-  choices <- key "choices" (choicesOf maxWordLength) at json
-  shapes <- key "shapes" (array shapeOf) at json
-  modes <- key "modes" (modesOf maxWordLength) at json
-  score <- key "score" scoreOf at json
-  allowRepeatedWords <- key "allowRepeatedWords" boolean at json
-  recordCount <- key "recordCount" (atLeast 1) at json
-  dealAttempts <- key "dealAttempts" (atLeast 1) at json
-  let
-    -- 初期値が選択肢になければ、設定の画面で何も選ばれていないように見えてしまう
-    offered :: forall a. Eq a => String -> a -> Array a -> Either ConfigError Unit
-    offered name value options =
-      check (Array.elem value options) (child (child at "defaults") name)
-        "choices にある値から選んでください"
-  offered "control" defaults.control choices.control
-  offered "timeLimitSeconds" defaults.timeLimitSeconds choices.timeLimitSeconds
-  offered "refill" defaults.refill choices.refill
-  offered "board" defaults.board choices.board
-  offered "shape" defaults.shape choices.shape
-  check (Array.all (\id -> Array.any (\shape -> shape.id == id) shapes) (Array.catMaybes choices.shape))
-    (child (child at "choices") "shape")
-    "shapes にある id から選んでください"
-  check (Array.all (\{ drawings } -> Array.sort (map _.size drawings) == Array.sort choices.board) shapes)
-    (child at "shapes")
-    "drawings には、choices.board の大きさごとに1つずつ描いてください"
-  offered "minWordLength" defaults.minWordLength choices.minWordLength
-  offered "hints" defaults.hints choices.hints
-  check (allowed defaults defaults.refill)
-    (child (child at "defaults") "refill")
-    "無制限にできるのは、timeLimitSeconds があるときだけです"
-  pure { defaults, choices, shapes, modes, maxWordLength, score, allowRepeatedWords, recordCount, dealAttempts }
-  where
-  settings maxWordLength at json = do
-    control <- key "control" controlOf at json
-    timeLimitSeconds <- key "timeLimitSeconds" (nullable (atLeast 1)) at json
-    refill <- key "refill" amount at json
-    board <- key "board" boardSize at json
-    shape <- key "shape" (nullable string) at json
-    shortest <- key "minWordLength" (within 1 maxWordLength) at json
-    hints <- key "hints" amount at json
-    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints }
-
-  choicesOf maxWordLength at json = do
-    control <- key "control" (array controlOf) at json
-    timeLimitSeconds <- key "timeLimitSeconds" (array (nullable (atLeast 1))) at json
-    refill <- key "refill" (array amount) at json
-    board <- key "board" (array boardSize) at json
-    shape <- key "shape" (array (nullable string)) at json
-    shortest <- key "minWordLength" (array (within 1 maxWordLength)) at json
-    hints <- key "hints" (array amount) at json
-    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints }
-
-  controlOf at json = string at json >>= controlNamed >>>
-    note (ConfigError at (OutOfRange "\"trace\"、\"swap\"、\"place\" のどれかにしてください"))
-
-  modesOf maxWordLength at json = do
-    let minimumLength = key "minWordLength" (within 1 maxWordLength)
-    trace <- key "trace" (\a j -> { hintLetters: _ } <$> key "hintLetters" (atLeast 1) a j) at json
-    swap <- key "swap" (\a j -> { minWordLength: _ } <$> minimumLength a j) at json
-    place <- key "place" (placeOf minimumLength) at json
-    pure { trace, swap, place }
-
-  placeOf minimumLength at json = do
-    minLength <- minimumLength at json
-    handSize <- key "handSize" (within 1 10) at json
-    filledRatio <- key "filledRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) "0以上1未満にしてください" number) at json
-    lettersPerGap <- key "lettersPerGap" (satisfying (_ > 0.0) "0より大きくしてください" number) at json
-    pure { minWordLength: minLength, handSize, filledRatio, lettersPerGap }
-
-  scoreOf at json = do
-    exponent <- key "exponent" (within 0 5) at json
-    coefficient <- key "coefficient" (atLeast 1) at json
-    pure { exponent, coefficient }
-
-  shapeOf at json = do
-    id <- key "id" string at json
-    name <- key "name" string at json
-    drawings <- key "drawings" (array drawing) at json
-    pure { id, name, drawings }
-
-  -- 上の段から「/」で区切り、駒の入るマスを「#」、欠けたマスを「.」で書く
-  drawing at json = do
-    lines <- map letters <<< split (Pattern "/") <$> string at json
-    let
-      size = { columns: maybe 0 Array.length (Array.head lines), rows: Array.length lines }
-      marked mark = do
-        Tuple row line <- Array.mapWithIndex Tuple (Array.reverse lines)
-        Tuple column letter <- Array.mapWithIndex Tuple line
-        if letter == mark then [ { column, row } ] else []
-      cells = marked "#"
-      missing = marked "."
-    check (Array.all (\line -> Array.length line == size.columns) lines) at "どの段も同じ長さにしてください"
-    check (Array.length cells + Array.length missing == size.columns * size.rows) at "マスは「#」か「.」で書いてください"
-    check (connected cells) at "「#」は、縦か横ですべてつながるようにしてください"
-    pure { size, missing }
-
-  boardSize at json = do
-    columns <- key "columns" (within 1 20) at json
-    rows <- key "rows" (within 1 20) at json
-    pure { columns, rows }
-
--- | 駒の文字を読む。文字を選ぶ一覧に抜けや重なりがないことも確かめる。
-parseTiles :: String -> Either ConfigError Tiles
-parseTiles = parseFile configPaths.tiles \at json -> do
-  tiles <- key "tiles" (array tile) at json
-  enlarge <- key "enlarge" letterMap at json
-  keyboard <- key "keyboard" (array keyPage) at json
-  let
-    listed = map _.letter tiles
-    keys = Array.filter (_ /= blank) (keyboard >>= _.rows >>= letters)
-  check (Array.length (Array.nub listed) == Array.length listed) (child at "tiles")
-    "同じ文字が2回以上あります"
-  check (sum (map _.weight tiles) > 0) (child at "tiles")
-    "weight が1以上の文字を、少なくとも1つ書いてください"
-  check (Array.sort keys == Array.sort listed) (child at "keyboard")
-    "tiles の文字を、1回ずつすべて並べてください"
-  pure { tiles, enlarge, keyboard }
-  where
-  keyPage at json = do
-    label <- key "label" string at json
-    rows <- key "rows" (array string) at json
-    pure { label, rows }
-
-  tile at json = do
-    letter <- key "letter" oneLetter at json
-    weight <- key "weight" (within 0 1000000) at json
-    pure { letter, weight }
-
-  letterMap at json = do
-    entries <- object at json
-    void $ traverse (\from -> oneLetter (child at from) (Json.fromString from)) (Object.keys entries)
-    traverseWithIndex (\from -> oneLetter (child at from)) entries
-
--- | 動きの時間と、駒の大きさを読む。
-parseUi :: String -> Either ConfigError Ui
-parseUi = parseFile configPaths.ui \at json -> do
-  moveMs <- key "moveMs" (atLeast 0) at json
-  vanishMs <- key "vanishMs" (atLeast 0) at json
-  fallMs <- key "fallMs" (atLeast 0) at json
-  shakeMs <- key "shakeMs" (atLeast 0) at json
-  tickMs <- key "tickMs" (atLeast 1) at json
-  maxTickMs <- key "maxTickMs" (atLeast tickMs) at json
-  minTilePx <- key "minTilePx" (atLeast 1) at json
-  maxTilePx <- key "maxTilePx" (atLeast minTilePx) at json
-  hitRadius <- key "hitRadius" (satisfying (\radius -> radius > 0.0 && radius <= 0.5) "0より大きく0.5以下にしてください" number) at json
-  tracePointsPerCell <- key "tracePointsPerCell" (atLeast 1) at json
-  pure { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, hitRadius, tracePointsPerCell }
-
--- | 文言を読む。
-parseText :: String -> Either ConfigError Text
-parseText = parseFile configPaths.text strings
-
--- | 選択肢の一覧だけでできたファイルを読む。先頭が初期値になる。
-parseOptions :: forall r. String -> Decoder { id :: String | r } -> String -> Either ConfigError (Array { id :: String | r })
-parseOptions file option = parseFile file \at json -> do
-  options <- array option at json
-  distinct at options
-  pure options
-
--- | 背景の一覧を読む。
-parseBackgrounds :: String -> Either ConfigError (Array Background)
-parseBackgrounds = parseOptions configPaths.backgrounds \at json -> do
-  id <- key "id" string at json
-  name <- key "name" string at json
-  color <- key "color" string at json
-  panel <- key "panel" string at json
-  ink <- key "ink" string at json
-  button <- key "button" string at json
-  image <- key "image" (nullable string) at json
-  pure { id, name, color, panel, ink, button, image }
-
--- | 盤面の柄の一覧を読む。
-parseSurfaces :: String -> Either ConfigError (Array Surface)
-parseSurfaces = parseOptions configPaths.surfaces strings
-
--- | 駒の柄の一覧を読む。
-parseDesigns :: String -> Either ConfigError (Array Design)
-parseDesigns = parseOptions configPaths.designs strings
-
--- | 単語の一覧の場所を読む。
-parseDictionaryInfo :: String -> Either ConfigError DictionaryInfo
-parseDictionaryInfo = parseFile configPaths.dictionary strings
-
 -- ------------------------------------------------------- 選んだ設定から決まること
 
 -- | 制限時間がないと終わらないので、補充の無制限は選べない。
 allowed :: Settings -> Amount -> Boolean
 allowed settings refill = refill /= Unlimited || settings.timeLimitSeconds /= Nothing
 
+-- | 一覧の中から、id が同じものを探す。
+withId :: forall id r. Eq id => id -> Array { id :: id | r } -> Maybe { id :: id | r }
+withId id = Array.find (\option -> option.id == id)
+
 -- | 選んだ大きさと形の盤面。
 boardShape :: Rules -> Settings -> BoardShape
 boardShape rules { board, shape } = fromMaybe { size: board, missing: [] } do
   id <- shape
-  { drawings } <- Array.find (\option -> option.id == id) rules.shapes
+  { drawings } <- withId id rules.shapes
   Array.find (\drawing -> drawing.size == board) drawings
 
 -- | 手持ちを使わず、好きな文字を選んで置く遊び方か。
@@ -681,15 +410,19 @@ freeLetters settings = settings.control == Place && settings.refill == Limited 0
 
 -- | 保存してあった設定が、今の選択肢にすべてあるか。
 offers :: Rules -> Settings -> Boolean
-offers { choices } settings =
-  Array.elem settings.control choices.control
-    && Array.elem settings.timeLimitSeconds choices.timeLimitSeconds
-    && Array.elem settings.refill choices.refill
-    && Array.elem settings.board choices.board
-    && Array.elem settings.shape choices.shape
-    && Array.elem settings.minWordLength choices.minWordLength
-    && Array.elem settings.hints choices.hints
-    && allowed settings settings.refill
+offers { choices } settings = Array.null (notOffered choices settings) && allowed settings settings.refill
+
+-- | 選択肢にない値になっている項目の名前。
+notOffered :: Choices -> Settings -> Array String
+notOffered choices settings = Array.mapMaybe (\(Tuple name offered) -> if offered then Nothing else Just name)
+  [ Tuple "control" (Array.elem settings.control choices.control)
+  , Tuple "timeLimitSeconds" (Array.elem settings.timeLimitSeconds choices.timeLimitSeconds)
+  , Tuple "refill" (Array.elem settings.refill choices.refill)
+  , Tuple "board" (Array.elem settings.board choices.board)
+  , Tuple "shape" (Array.elem settings.shape choices.shape)
+  , Tuple "minWordLength" (Array.elem settings.minWordLength choices.minWordLength)
+  , Tuple "hints" (Array.elem settings.hints choices.hints)
+  ]
 
 -- | その設定で単語とみなす、最短の長さ。
 minWordLength :: Rules -> Settings -> Int
@@ -697,22 +430,3 @@ minWordLength rules settings = case settings.control of
   Trace -> settings.minWordLength
   Swap -> rules.modes.swap.minWordLength
   Place -> rules.modes.place.minWordLength
-
--- | 縦か横にたどって、すべてのマスに行けるか。
-connected :: Array Pos -> Boolean
-connected cells = not (Array.null cells) && Array.length (spread (Array.take 1 cells)) == Array.length cells
-  where
-  spread reached =
-    let
-      next = Array.filter (\cell -> Array.elem cell reached || Array.any (beside cell) reached) cells
-    in
-      if Array.length next == Array.length reached then reached else spread next
-  beside a b = abs (a.column - b.column) + abs (a.row - b.row) == 1
-
--- | 0以上の整数か "unlimited"。
-amount :: Decoder Amount
-amount at json
-  | toString json == Just "unlimited" = Right Unlimited
-  | otherwise = case toNumber json of
-      Nothing -> Left (ConfigError at (WrongType "整数か \"unlimited\" "))
-      Just _ -> Limited <$> atLeast 0 at json

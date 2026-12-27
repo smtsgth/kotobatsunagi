@@ -8,6 +8,7 @@ module Core.Dictionary
   , contains
   , describeError
   , hasPrefix
+  , lines
   , normalize
   , parse
   , words
@@ -55,6 +56,10 @@ normalize { enlarge } word = joinWith "" (map large (letters word))
   where
   large letter = fromMaybe letter (Object.lookup letter enlarge)
 
+-- | 1行に1つずつ書いたファイルを、空行を除いて分ける。
+lines :: String -> Array String
+lines = Array.filter (_ /= "") <<< split (Pattern "\n")
+
 -- | 1行1語の一覧を読む。二分探索が誤らないよう、並び順も確かめる。
 parse :: Tiles -> String -> Either DictionaryError Dictionary
 parse tiles source =
@@ -64,7 +69,7 @@ parse tiles source =
     _, Just index -> Left (UnknownLetter (index + 1))
     _, _ -> Right (Dictionary list)
   where
-  list = Array.filter (_ /= "") (split (Pattern "\n") source)
+  list = lines source
   -- 前の行が次の行以上なら、並び順の誤りか重複。1つ目の組は1行目と2行目なので、行番号は2を足す
   outOfOrder = Array.zipWith (>=) list (Array.drop 1 list)
   known = Object.fromFoldable (map (\tile -> Tuple tile.letter unit) tiles.tiles)

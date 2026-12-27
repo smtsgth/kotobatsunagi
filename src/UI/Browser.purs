@@ -28,9 +28,9 @@ foreign import followVisibility :: Effect Unit
 -- | 流れている曲の音量を変える。流れていなければ何もしない。
 foreign import setMusicVolume :: Number -> Effect Unit
 
--- | 効果音を、流れている曲に重ねて鳴らす。
+-- | 効果音を、流れている曲に重ねて鳴らす。大きさが 0 なら何もしない。
 playEffect :: Number -> Score -> Effect Unit
-playEffect volume score = playNotes volume score.notes
+playEffect volume score = when (volume > 0.0) (playNotes volume score.notes)
 
 -- | 曲を順に、終わりなく流す。前の曲は止まる。空なら止めるだけ。
 playMusic :: Playback -> Number -> Array Tune -> Effect Unit

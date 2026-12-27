@@ -7,7 +7,7 @@ module UI.App (component) where
 
 import Prelude
 
-import App.Load (Loaded)
+import App.Load (Loaded, variables)
 import App.Prefs (Prefs)
 import App.Prefs as Prefs
 import App.Storage (Saved)
@@ -21,6 +21,7 @@ import Data.Int as Int
 import Data.JSDate as JSDate
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.String (joinWith)
+import Data.Tuple (Tuple(..))
 import Effect.Aff.Class (class MonadAff)
 import Effect.Class (class MonadEffect)
 import Effect.Random (randomInt)
@@ -32,7 +33,7 @@ import Halogen.HTML.Properties as HP
 import Type.Proxy (Proxy(..))
 import UI.Browser (followVisibility, playEffect, playMusic, setMusicVolume)
 import UI.Menu (prefsPanel, rulesPanel)
-import UI.Panel (attr, button, classes, dialog, given, howTo)
+import UI.Panel (attr, button, classes, dialog, given, howTo, question)
 import UI.Play as Play
 import UI.Text (entryText, summary)
 
@@ -116,7 +117,7 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
     Array.catMaybes
       [ _.css <$> Prefs.chosen prefs.background loaded.backgrounds
       , _.css <$> Prefs.chosen prefs.surface loaded.surfaces
-      , ("--tile-face:" <> _) <<< _.face <$> Prefs.chosen prefs.design loaded.designs
+      , (\{ face } -> variables [ Tuple "tile-face" face ]) <$> Prefs.chosen prefs.design loaded.designs
       ] <> map _.css loaded.designs
 
   base = case screen of
@@ -165,13 +166,10 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
           { loaded, prefs, cleared, change: Change, music: SetMusic, musicStep: SetMusicStep, tryEffect: TryEffect, clear: Open AskClear }
           <> [ closing ]
       )
-    Just AskClear -> dialog true (question text.confirmClear ClearRecords (Open (EditPrefs false)))
-    Just AskDiscard -> dialog false (question text.confirmDiscard Discard Close)
+    Just AskClear -> dialog true (question text text.confirmClear ClearRecords (Open (EditPrefs false)))
+    Just AskDiscard -> dialog false (question text text.confirmDiscard Discard Close)
 
   closing = HH.footer_ [ button "close" Close text.close ]
-
-  question words yes no =
-    [ HH.p_ [ HH.text words ], HH.footer_ [ button "yes" yes text.yes, button "no" no text.no ] ]
 
   -- 途中のプレイは、始めたときの設定のまま続く
   playing = case screen of
@@ -238,8 +236,7 @@ handleAction = case _ of
   -- 新しい音量を耳で確かめられるようにする
   TryEffect -> do
     { prefs, loaded: { config: { sound } } } <- H.get
-    let volume = Prefs.effectVolume sound prefs
-    when (volume > 0.0) (H.liftEffect (playEffect volume sound.effects.made))
+    H.liftEffect (playEffect (Prefs.effectVolume sound prefs) sound.effects.made)
 
   SetMusicStep step -> do
     changePrefs _ { musicStep = Just step }

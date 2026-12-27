@@ -162,7 +162,7 @@ npm run build    # dist/ に公開用のファイルを作る
 ### 全体の流れ
 
 ```text
-public/config/*.json ─ App.Load ─ Core.Config(検査) ─┐
+public/config/*.json ─ App.Load ─ Core.Config.Parse ─┐
 public/dict/*.txt ─── App.Load ─ Core.Dictionary ───┤
                                                        ▼
 index.html ─ Main ─────────────────────────── UI.App(題名、設定、保存)
@@ -182,13 +182,13 @@ index.html ─ Main ────────────────────
 | 場所 | 役割 |
 | --- | --- |
 | `index.html`、`src/Main.purs` | 始まり。設定を読めなければ理由を出す |
-| `src/Core/Config.purs` | 設定の型と検査。`Config/Decode.purs` は、JSON を項目の場所つきで読む部品 |
+| `src/Core/Config.purs` | 設定の型と、選んだ設定から決まること。`Config/Parse.purs` は JSON の読み込みと検査、`Config/Decode.purs` は JSON を項目の場所つきで読む部品 |
 | `src/Core/Sound.purs` | 譜面を、鳴らす時刻と高さの一覧に直す |
 | `src/Core/Dictionary.purs` | 単語の一覧の読み込みと検索 |
 | `src/Core/Random.purs` | 種から同じ列を返す乱数 |
 | `src/Core/Board.purs` | 盤面と、駒の削除、落下、補充 |
 | `src/Core/Words.purs` | 盤面から単語を読む。経路の検査、作れる単語の探索、一直線の並び |
-| `src/Core/State.purs` | プレイの状態、単語の判定、得点 |
+| `src/Core/State.purs` | プレイの状態と、どの操作でも同じ処理(始め方、単語の判定、得点、ヒントの選び方) |
 | `src/Core/Mode/` | 操作ごとの決まり。`Trace` なぞる、`Swap` 自動判定、`Place` 置く |
 | `src/Core/Game.purs` | 操作に応じて `Mode` を呼び分ける入口 |
 | `src/Core/Records.purs` | 得点の記録 |
@@ -205,11 +205,11 @@ index.html ─ Main ────────────────────
 | `src/theme.css`、`src/style.css` | 色と書体、部品の並べ方と動き |
 | `src/Tools/` | 単語の一覧の作成(`Dict`)と自動プレイ(`Simulate`)。`Files` はファイルの読み込みで、テストでも使う |
 | `tools/` | フォントとアイコンを作る |
-| `test/`、`e2e/` | ルールのテストと、画面のテスト |
+| `test/`、`e2e/` | ルールのテストと、画面のテスト。どちらも、くり返し使う部品は `Fixture.purs` と `helpers.js` にある |
 
 ### 変えるとき
 
-- **設定の項目を足す:** `Core/Config.purs` の型と、その下の `parse…`、JSON、この README の表を直します。
+- **設定の項目を足す:** `Core/Config.purs` の型、`Core/Config/Parse.purs` の `parse…`、JSON、この README の表を直します。
 - **操作を足す:** `Control` に足すと、対応が要る場所をコンパイラーが教えます。決まりは `Core/Mode/` に書きます。
 - **ルールの設定の項目名を変える:** 記録と途中のプレイは項目名を含む形で保存しているので、それまでの保存が読めなくなります。
 
