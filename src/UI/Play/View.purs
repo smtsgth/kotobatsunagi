@@ -23,6 +23,7 @@ import Prelude
 
 import App.Load (designFace, variables)
 import Core.Board (Placed, Pos, Tile, cells, placed, tileAt)
+import Core.Bundled (fill)
 import Core.Config (Amount(..), BoardSize, Text, Ui)
 import Core.Config as Config
 import Core.Game (Game)
@@ -42,7 +43,7 @@ import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import UI.Gesture (Gesture, Point)
 import UI.Panel (attr, button, classes, dialog, given, only, question)
-import UI.Text (clockText, counted, fill, summary)
+import UI.Text (clockText, counted, summary)
 import Web.Event.Event (Event, EventType(..)) as Web
 
 -- --------------------------------------------------------------------- 型

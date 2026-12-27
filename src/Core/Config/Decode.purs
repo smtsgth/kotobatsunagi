@@ -26,6 +26,7 @@ module Core.Config.Decode
   , nullable
   , number
   , object
+  , oneOf
   , oneLetter
   , parseFile
   , satisfying
@@ -37,6 +38,7 @@ module Core.Config.Decode
 
 import Prelude
 
+import Core.Bundled (fill, messages)
 import Data.Argonaut.Core (Json, toArray, toBoolean, toNumber, toObject, toString)
 import Data.Argonaut.Core as Json
 import Data.Argonaut.Parser (jsonParser)
@@ -44,9 +46,11 @@ import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Int as Int
 import Data.Maybe (Maybe(..), maybe)
+import Data.String (joinWith)
 import Data.String.CodePoints as String
 import Data.Symbol (class IsSymbol, reflectSymbol)
 import Data.TraversableWithIndex (traverseWithIndex)
+import Data.Tuple (Tuple(..))
 import Foreign.Object (Object)
 import Foreign.Object as Object
 import Prim.Row (class Cons, class Lacks) as Row
@@ -78,10 +82,13 @@ instance Show ConfigError where
 -- | 画面に出す説明。
 describeError :: ConfigError -> String
 describeError (ConfigError { file, field } problem) =
-  file <> (if field == "" then "" else " の " <> field) <> ": " <> case problem of
-    InvalidJson message -> "JSON として読めません(" <> message <> ")"
-    Absent -> "項目がありません"
-    WrongType expected -> expected <> "を書いてください"
+  fill (if field == "" then messages.inFile else messages.inField)
+    [ Tuple "file" file, Tuple "field" field, Tuple "problem" detail ]
+  where
+  detail = case problem of
+    InvalidJson message -> fill messages.invalidJson [ Tuple "detail" message ]
+    Absent -> messages.absent
+    WrongType expected -> fill messages.wrongType [ Tuple "expected" expected ]
     OutOfRange rule -> rule
 
 -- | 場所と JSON を受け取り、値か誤りを返す関数。
@@ -109,7 +116,7 @@ expect expected read at json = maybe (Left (ConfigError at (WrongType expected))
 
 -- | { } の中身。
 object :: Decoder (Object Json)
-object = expect "{ } で囲んだ項目" toObject
+object = expect messages.object toObject
 
 -- | 決まった名前の項目。なければ誤りにする。
 key :: forall a. String -> Decoder a -> Decoder a
@@ -126,26 +133,30 @@ satisfying ok rule decoder at json = do
   check (ok value) at rule
   pure value
 
+-- | 決まった名前のどれでもないときの説明。
+oneOf :: Array String -> String
+oneOf names = fill messages.choose [ Tuple "names" (joinWith "、" (map show names)) ]
+
 string :: Decoder String
-string = expect "文字列" toString
+string = expect messages.text toString
 
 boolean :: Decoder Boolean
-boolean = expect "true か false " toBoolean
+boolean = expect messages.boolean toBoolean
 
 number :: Decoder Number
-number = expect "数" toNumber
+number = expect messages.number toNumber
 
 -- | 小数は受け付けない。
 int :: Decoder Int
-int = expect "整数" (toNumber >=> Int.fromNumber)
+int = expect messages.integer (toNumber >=> Int.fromNumber)
 
 -- | low 以上の整数。
 atLeast :: Int -> Decoder Int
-atLeast low = satisfying (_ >= low) (show low <> "以上にしてください") int
+atLeast low = satisfying (_ >= low) (fill messages.atLeast [ Tuple "low" (show low) ]) int
 
 -- | low 以上 high 以下の整数。
 within :: Int -> Int -> Decoder Int
-within low high = satisfying (between low high) (show low <> "以上" <> show high <> "以下にしてください") int
+within low high = satisfying (between low high) (fill messages.within [ Tuple "low" (show low), Tuple "high" (show high) ]) int
 
 -- | null と書いてもよい項目。項目そのものは省けない。
 nullable :: forall a. Decoder a -> Decoder (Maybe a)
@@ -156,13 +167,13 @@ nullable decoder at json
 -- | 1つ以上並んだ一覧。
 array :: forall a. Decoder a -> Decoder (Array a)
 array decoder at json = do
-  items <- expect "[ ] で囲んだ一覧" toArray at json
-  check (not (Array.null items)) at "1つ以上書いてください"
-  traverseWithIndex (\index -> decoder (child at (show (index + 1) <> "番目"))) items
+  items <- expect messages.list toArray at json
+  check (not (Array.null items)) at messages.emptyList
+  traverseWithIndex (\index -> decoder (child at (fill messages.item [ Tuple "index" (show (index + 1)) ]))) items
 
 -- | ちょうど1文字の文字列。
 oneLetter :: Decoder String
-oneLetter = satisfying (\value -> String.length value == 1) "1文字にしてください" string
+oneLetter = satisfying (\value -> String.length value == 1) messages.oneLetter string
 
 -- | 文字列を1文字ずつに分ける。内部で2つに割れる漢字も、1文字として扱う。
 letters :: String -> Array String
@@ -170,7 +181,7 @@ letters = map String.singleton <<< String.toCodePointArray
 
 -- | 保存した id で選び直せるよう、一覧の中で id が重ならないことを確かめる。
 distinct :: forall r. Location -> Array { id :: String | r } -> Either ConfigError Unit
-distinct at options = check (Array.length (Array.nub ids) == Array.length ids) at "同じ id が2回以上あります"
+distinct at options = check (Array.length (Array.nub ids) == Array.length ids) at messages.repeatedId
   where
   ids = map _.id options
 

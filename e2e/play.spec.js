@@ -140,6 +140,13 @@ test("設定に誤りがあれば、始めずにファイル名と項目名を�
   await expect(page.locator("#board")).toHaveCount(0);
 });
 
+test("文言のファイルを読めなくても、理由を出す", async ({ page }) => {
+  await page.route("**/config/text.json", (route) => route.abort());
+  await page.goto("./");
+  await expect(page.getByRole("heading")).toHaveText("設定を読み込めませんでした");
+  await expect(page.locator("#failure")).toContainText("config/text.json を読み込めません");
+});
+
 for (const control of ["なぞる", "自動判定", "置く"])
   test(`${control}の画面が、スクロールなしで収まり、駒は48px以上`, async ({ page }) => {
     await page.goto("./");

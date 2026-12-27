@@ -9,7 +9,6 @@ module UI.Text
   , entryText
   , figure
   , foundText
-  , fill
   , hintsText
   , minWordLengthText
   , openingText
@@ -22,6 +21,7 @@ module UI.Text
 
 import Prelude
 
+import Core.Bundled (fill)
 import Core.Config (Amount(..), BoardSize, Control(..), Rules, Settings, Text, blank, freeLetters, letters, minWordLength, withId)
 import Core.Records (Entry)
 import Core.State (Hint, Rejection(..), Setup)
@@ -29,13 +29,8 @@ import Core.Words (PathProblem(..))
 import Data.Array as Array
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
-import Data.String (Pattern(..), Replacement(..), joinWith, replaceAll, split)
+import Data.String (Pattern(..), joinWith, split)
 import Data.Tuple (Tuple(..))
-
--- | 文言の {名前} を値に置き換える。
--- | 例: fill "{count}語" [ Tuple "count" "3" ] は「3語」
-fill :: String -> Array (Tuple String String) -> String
-fill = foldl \text (Tuple name value) -> replaceAll (Pattern ("{" <> name <> "}")) (Replacement value) text
 
 -- | 文言の {count} を数に置き換える。
 counted :: String -> Int -> String

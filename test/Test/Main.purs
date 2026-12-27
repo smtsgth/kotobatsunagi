@@ -4,7 +4,9 @@ import Prelude
 
 import Effect (Effect)
 import Test.App.PrefsSpec as PrefsSpec
+import Test.App.StorageSpec as StorageSpec
 import Test.Core.BoardSpec as BoardSpec
+import Test.Core.BundledSpec as BundledSpec
 import Test.Core.ConfigSpec as ConfigSpec
 import Test.Core.DictionarySpec as DictionarySpec
 import Test.Core.GameSpec as GameSpec
@@ -17,6 +19,7 @@ import Test.UI.GestureSpec as GestureSpec
 
 main :: Effect Unit
 main = runSpecAndExitProcess [ consoleReporter ] do
+  BundledSpec.spec
   ConfigSpec.spec
   SoundSpec.spec
   BoardSpec.spec
@@ -25,4 +28,5 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   GameSpec.spec
   RecordsSpec.spec
   PrefsSpec.spec
+  StorageSpec.spec
   GestureSpec.spec

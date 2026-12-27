@@ -14,6 +14,7 @@ import Prelude
 
 import Control.Monad.Rec.Class (forever)
 import Core.Board (Pos, tileAt, vacant)
+import Core.Bundled (fill)
 import Core.Config as Config
 import Core.Game (Game, Move(..))
 import Core.Game as Game
@@ -41,7 +42,7 @@ import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween)
 import UI.Gesture as Gesture
 import UI.Play.View (Action(..), End(..), Input, Output(..), Phase(..), Start(..), State, boardRef, handRef, handSize, render)
 import UI.Play.View (Input, Output(..), Start(..)) as View
-import UI.Text (fill, foundText, openingText, rejectionText)
+import UI.Text (foundText, openingText, rejectionText)
 import Web.DOM.Element (getBoundingClientRect)
 import Web.Event.Event (Event, EventType(..)) as Web
 import Web.HTML (window)
