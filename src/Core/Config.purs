@@ -30,6 +30,7 @@ module Core.Config
   , boardShape
   , controlName
   , controlNamed
+  , controls
   , freeLetters
   , less
   , minWordLength
@@ -78,7 +79,7 @@ less = case _ of
   Limited count -> Limited (max 0 (count - 1))
   Unlimited -> Unlimited
 
--- | 遊び方の操作。増やすと、対応が要る場所をコンパイラーが教える(controlNamed の一覧だけは手で足す)。
+-- | 遊び方の操作。増やすと、対応が要る場所をコンパイラーが教える(controls の一覧だけは手で足す)。
 -- |
 -- | - Trace: 隣り合う駒をなぞる
 -- | - Swap: 隣の駒と入れ替え、並んだ単語を自動で判定する
@@ -104,7 +105,10 @@ controlName = case _ of
   Place -> "place"
 
 controlNamed :: String -> Maybe Control
-controlNamed name = Array.find (\control -> controlName control == name) [ Trace, Swap, Place ]
+controlNamed name = Array.find (\control -> controlName control == name) controls
+
+controls :: Array Control
+controls = [ Trace, Swap, Place ]
 
 type BoardSize = { columns :: Int, rows :: Int }
 
@@ -209,7 +213,7 @@ type Ui =
   , tracePointsPerCell :: Int
   }
 
--- | text.json の中身。画面に出す文言で、{ } の部分は UI.Text の fill が値に置き換える。
+-- | text.json の中身。画面に出す文言で、{ } の部分は Core.Bundled の fill が値に置き換える。
 -- | 項目名と並びは JSON と同じにする。ここに足すだけで、足りなければ誤りになる。
 type Text =
   -- 題名と、どこでも使うボタン

@@ -1,0 +1,85 @@
+-- | ビルドで中に入れるデータ。public/config/ と違い、遊ぶときに読み込まない。
+-- |
+-- | - messages(src/messages.json): 設定を読めないときの文。text.json を読めないときにも出せる
+-- | - constants(src/constants.json): 乱数の計算に使う数と、保存する場所の名前。変えると、同じ種から
+-- |   違う盤面ができ、保存してあるものは読めなくなる
+module Core.Bundled
+  ( Constants
+  , Messages
+  , constants
+  , fill
+  , messages
+  ) where
+
+import Prelude
+
+import Data.Foldable (foldl)
+import Data.String (Pattern(..), Replacement(..), replaceAll)
+import Data.Tuple (Tuple(..))
+
+-- | noise は音を作る UI/Synth.js だけが使うので、ここにはない。
+type Constants =
+  { random ::
+      { scramble :: Int
+      , warmUp :: Int
+      , shifts :: { first :: Int, second :: Int, third :: Int }
+      }
+  , storage :: { prefs :: String, records :: String, game :: String }
+  }
+
+-- | 項目名は messages.json と同じにする。過不足はテストで確かめる。{ } の部分は fill で値に置き換える。
+type Messages =
+  { heading :: String
+  , unreadable :: String
+  , badStatus :: String
+  , inDictionary :: String
+  , inFile :: String
+  , inField :: String
+  , item :: String
+  , invalidJson :: String
+  , absent :: String
+  , wrongType :: String
+  , object :: String
+  , list :: String
+  , text :: String
+  , boolean :: String
+  , number :: String
+  , integer :: String
+  , amount :: String
+  , atLeast :: String
+  , within :: String
+  , positive :: String
+  , ratio :: String
+  , volume :: String
+  , radius :: String
+  , emptyList :: String
+  , oneLetter :: String
+  , repeatedId :: String
+  , choose :: String
+  , notInChoices :: String
+  , unknownShape :: String
+  , missingDrawing :: String
+  , endless :: String
+  , unevenRows :: String
+  , unknownMark :: String
+  , disconnected :: String
+  , repeatedLetter :: String
+  , noWeight :: String
+  , wrongKeyboard :: String
+  , tooShortAhead :: String
+  , unevenParts :: String
+  , unknownInstrument :: String
+  , unreadableNote :: String
+  , noWords :: String
+  , outOfOrder :: String
+  , unknownLetter :: String
+  }
+
+foreign import constants :: Constants
+
+foreign import messages :: Messages
+
+-- | 文言の {名前} を値に置き換える。
+-- | 例: fill "{count}語" [ Tuple "count" "3" ] は「3語」
+fill :: String -> Array (Tuple String String) -> String
+fill = foldl \text (Tuple name value) -> replaceAll (Pattern ("{" <> name <> "}")) (Replacement value) text

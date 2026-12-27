@@ -75,8 +75,12 @@ npm run build    # dist/ に公開用のファイルを作る
 | `public/config/*.json` | ルール、駒、動き、文言、音、背景と、盤面と駒の柄の一覧 |
 | `public/backgrounds/`、`public/surfaces/`、`public/designs/` | 背景、盤面、駒の柄の絵(SVG) |
 | `src/theme.css` | 色、余白、書体 |
+| `src/messages.json` | 設定を読めないときに出す文 |
+| `src/constants.json` | 乱数の計算に使う数と、保存する場所の名前 |
 | `src/decor/` | 題名の木札と組紐、ボタン、盤面の金具の絵(SVG) |
 | `public/dict/`、`dict/` | 単語の一覧と、除外する語 |
+
+`src/messages.json` と `src/constants.json` は、通信に失敗しても使えるよう、ビルドで中に入れます。**`src/constants.json` は、公開した後は変えないでください。** `random` を変えると途中のプレイの補充が変わり、`noise` を変えると音が変わり、`storage` を変えると、保存してある記録や設定が見つからなくなります。
 
 `public/config/` の JSON は、変えても PureScript の再コンパイルが要りません。書き間違えると、ゲームは始まらず、ファイル名と項目名が画面に出ます。
 
@@ -183,6 +187,7 @@ index.html ─ Main ────────────────────
 | --- | --- |
 | `index.html`、`src/Main.purs` | 始まり。設定を読めなければ理由を出す |
 | `src/Core/Config.purs` | 設定の型と、選んだ設定から決まること。`Config/Parse.purs` は JSON の読み込みと検査、`Config/Decode.purs` は JSON を項目の場所つきで読む部品 |
+| `src/Core/Bundled.purs`、`Bundled.js` | ビルドで中に入れる `messages.json` と `constants.json` の型と読み込み |
 | `src/Core/Sound.purs` | 譜面を、鳴らす時刻と高さの一覧に直す |
 | `src/Core/Dictionary.purs` | 単語の一覧の読み込みと検索 |
 | `src/Core/Random.purs` | 種から同じ列を返す乱数 |
@@ -205,13 +210,13 @@ index.html ─ Main ────────────────────
 | `src/theme.css`、`src/style.css` | 色と書体、部品の並べ方と動き |
 | `src/Tools/` | 単語の一覧の作成(`Dict`)と自動プレイ(`Simulate`)。`Files` はファイルの読み込みで、テストでも使う |
 | `tools/` | フォントとアイコンを作る |
-| `test/`、`e2e/` | ルールのテストと、画面のテスト。どちらも、くり返し使う部品は `Fixture.purs` と `helpers.js` にある |
+| `test/`、`e2e/` | ルールのテストと、画面のテスト。どちらも、くり返し使う部品は `Fixture.purs` と `helpers.js` にある。`test/saved/` は、公開した版が実際に保存した文字列 |
 
 ### 変えるとき
 
 - **設定の項目を足す:** `Core/Config.purs` の型、`Core/Config/Parse.purs` の `parse…`、JSON、この README の表を直します。
 - **操作を足す:** `Control` に足すと、対応が要る場所をコンパイラーが教えます。決まりは `Core/Mode/` に書きます。
-- **ルールの設定の項目名を変える:** 記録と途中のプレイは項目名を含む形で保存しているので、それまでの保存が読めなくなります。
+- **ルールの設定の項目名を変える:** 記録と途中のプレイは項目名を含む形で保存しているので、それまでの保存が読めなくなります。`test/saved/` を読むテストが失敗したら、ファイルではなく変更のほうを見直します。
 
 ## テスト
 

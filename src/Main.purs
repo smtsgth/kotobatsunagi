@@ -4,6 +4,7 @@ module Main (main) where
 import Prelude
 
 import App.Load (load)
+import Core.Bundled (messages)
 import Data.Either (Either(..))
 import Data.Maybe (Maybe(..))
 import Effect (Effect)
@@ -22,12 +23,12 @@ main = HA.runHalogenAff do
     Right loaded -> void (runUI App.component loaded body)
 
 -- | 設定を読めないときは、ゲームを始めずに理由を出す。
--- | text.json も読めていないかもしれないので、見出しはここに直接書く。
+-- | text.json も読めていないかもしれないので、見出しはビルドで中に入れたものを使う。
 failure :: forall query input output m. Array String -> H.Component query input output m
 failure problems = H.mkComponent
   { initialState: const unit
   , render: \_ -> HH.div [ HP.id "failure", HP.attr (HH.AttrName "role") "alert" ]
-      [ HH.h1_ [ HH.text "設定を読み込めませんでした" ]
+      [ HH.h1_ [ HH.text messages.heading ]
       , HH.ul_ (map (\problem -> HH.li_ [ HH.text problem ]) problems)
       ]
   , eval: H.mkEval H.defaultEval { initialize = Nothing :: Maybe Unit }

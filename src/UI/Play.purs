@@ -14,6 +14,7 @@ import Prelude
 
 import Control.Monad.Rec.Class (forever)
 import Core.Board (Pos, tileAt, vacant)
+import Core.Bundled (fill)
 import Core.Config as Config
 import Core.Game (Game, Move(..))
 import Core.Game as Game
@@ -41,7 +42,7 @@ import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween)
 import UI.Gesture as Gesture
 import UI.Play.View (Action(..), End(..), Input, Output(..), Phase(..), Start(..), State, boardRef, handRef, handSize, render)
 import UI.Play.View (Input, Output(..), Start(..)) as View
-import UI.Text (fill, foundText, openingText, rejectionText)
+import UI.Text (foundText, openingText, rejectionText)
 import Web.DOM.Element (getBoundingClientRect)
 import Web.Event.Event (Event, EventType(..)) as Web
 import Web.HTML (window)
@@ -89,7 +90,10 @@ next game movesLeft
 
 -- ------------------------------------------------------------- 操作への応答
 
-handleAction :: forall slots m. MonadAff m => Action -> H.HalogenM State Action slots Output m Unit
+-- | 画面の状態を変え、親に知らせ、待ったり音を鳴らしたりできる処理。
+type Run slots m = H.HalogenM State Action slots Output m
+
+handleAction :: forall slots m. MonadAff m => Action -> Run slots m Unit
 handleAction = case _ of
   Initialize -> do
     { phase, input: { setup, ui } } <- H.get
@@ -192,7 +196,7 @@ handleAction = case _ of
 -- ------------------------------------------------------------- 指とマウスの動き
 
 -- | 押したとき。置く操作では手持ちの駒を選び、ほかの操作では選択を始める。
-press :: forall slots m. MonadAff m => State -> Pointer -> H.HalogenM State Action slots Output m Unit
+press :: forall slots m. MonadAff m => State -> Pointer -> Run slots m Unit
 press state { point, button } = when (button == 0) do
   cell <- boardCell state point
   case controlOf state of
@@ -208,7 +212,7 @@ press state { point, button } = when (button == 0) do
   H.modify_ _ { lastPoint = Just point }
 
 -- | 押したまま動かしたとき。押していなければ何もしない。
-drag :: forall slots m. MonadAff m => State -> Pointer -> H.HalogenM State Action slots Output m Unit
+drag :: forall slots m. MonadAff m => State -> Pointer -> Run slots m Unit
 drag state { point, buttons } = for_ state.lastPoint \from ->
   -- 画面の外でボタンを離したとき
   if buttons == 0 then handleAction Cancel
@@ -229,7 +233,7 @@ drag state { point, buttons } = for_ state.lastPoint \from ->
   step outcome pos = if isJust outcome.swap then outcome else Gesture.swapMove pos outcome.gesture
 
 -- | 離したとき。選び終わっていれば、1手として試す。
-release :: forall slots m. MonadAff m => State -> Pointer -> H.HalogenM State Action slots Output m Unit
+release :: forall slots m. MonadAff m => State -> Pointer -> Run slots m Unit
 release state { point } = do
   H.modify_ _ { lastPoint = Nothing }
   case controlOf state of
@@ -246,7 +250,7 @@ release state { point } = do
       Nothing -> H.modify_ _ { held = Just held { at = Nothing } }
 
 -- | 選択を進め、入れ替える2つがそろっていれば1手として試す。
-swapWith :: forall slots m. MonadAff m => Swapping -> H.HalogenM State Action slots Output m Unit
+swapWith :: forall slots m. MonadAff m => Swapping -> Run slots m Unit
 swapWith { gesture, swap } = do
   H.modify_ _ { gesture = gesture }
   for_ swap \(Tuple a b) -> play (Swap a b)
@@ -260,7 +264,7 @@ occupied state pos = pos <$ tileAt state.game.state.board pos
 
 -- | 指の位置にある盤面のマス。
 -- | なぞる操作では斜めに動きやすいよう角を避け、置く操作ではマス全体で受ける。
-boardCell :: forall slots m. MonadAff m => State -> Point -> H.HalogenM State Action slots Output m (Maybe Pos)
+boardCell :: forall slots m. MonadAff m => State -> Point -> Run slots m (Maybe Pos)
 boardCell state point = locate boardRef (cellAt radius state.game.state.board.size <@> point)
   where
   radius = if controlOf state == Config.Place then wholeCell else state.input.ui.hitRadius
@@ -270,7 +274,7 @@ wholeCell :: Number
 wholeCell = 1.0
 
 -- | 駒が動いている間や中断中は、何もしない。
-whenIdle :: forall slots m. (State -> H.HalogenM State Action slots Output m Unit) -> H.HalogenM State Action slots Output m Unit
+whenIdle :: forall slots m. (State -> Run slots m Unit) -> Run slots m Unit
 whenIdle run = do
   state <- H.get
   when (state.phase == Idle) (run state)
@@ -282,8 +286,8 @@ type Pointer = { point :: Point, button :: Int, buttons :: Int }
 withPointer
   :: forall slots m
    . Web.Event
-  -> (Pointer -> H.HalogenM State Action slots Output m Unit)
-  -> H.HalogenM State Action slots Output m Unit
+  -> (Pointer -> Run slots m Unit)
+  -> Run slots m Unit
 withPointer event run = for_ (MouseEvent.fromEvent event) \mouse -> run
   { point: { x: Int.toNumber (MouseEvent.clientX mouse), y: Int.toNumber (MouseEvent.clientY mouse) }
   , button: MouseEvent.button mouse
@@ -296,7 +300,7 @@ locate
    . MonadAff m
   => H.RefLabel
   -> (Box -> Maybe a)
-  -> H.HalogenM State Action slots Output m (Maybe a)
+  -> Run slots m (Maybe a)
 locate label use = H.getHTMLElementRef label >>= case _ of
   Nothing -> pure Nothing
   Just element -> do
@@ -307,7 +311,7 @@ locate label use = H.getHTMLElementRef label >>= case _ of
 
 -- | 1手を試し、起きたことを順に見せる。
 -- | 見せている間は phase が Idle ではないので、次の操作は受け付けない。
-play :: forall slots m. MonadAff m => Move -> H.HalogenM State Action slots Output m Unit
+play :: forall slots m. MonadAff m => Move -> Run slots m Unit
 play move = do
   { game, input: { setup, text, ui } } <- H.get
   let
@@ -355,7 +359,7 @@ play move = do
       conclude
 
 -- | 1手が済んだ後、続けるか、終わるか、中断するかを決める。
-conclude :: forall slots m. MonadAff m => H.HalogenM State Action slots Output m Unit
+conclude :: forall slots m. MonadAff m => Run slots m Unit
 conclude = do
   { game, movesLeft, pauseNext } <- H.get
   H.modify_ _ { pauseNext = false }
@@ -365,7 +369,7 @@ conclude = do
     phase -> H.modify_ _ { phase = phase }
 
 -- | 結果を出し、記録を残すよう親に伝える。
-finish :: forall slots m. MonadAff m => End -> H.HalogenM State Action slots Output m Unit
+finish :: forall slots m. MonadAff m => End -> Run slots m Unit
 finish end = do
   { game: { state }, input: { best } } <- H.get
   H.modify_ _ { phase = Over end, newBest = state.score > fromMaybe 0 best }
@@ -373,15 +377,15 @@ finish end = do
   H.raise (Ended state)
 
 -- | 途中の状態を保存するよう親に伝える。
-progress :: forall slots m. H.HalogenM State Action slots Output m Unit
+progress :: forall slots m. Run slots m Unit
 progress = H.gets _.game.state >>= H.raise <<< Progress
 
 -- | 効果音を鳴らす。
-chime :: forall slots m. MonadAff m => (Effects -> Score) -> H.HalogenM State Action slots Output m Unit
+chime :: forall slots m. MonadAff m => (Effects -> Score) -> Run slots m Unit
 chime choose = do
   { effects, volume } <- H.gets _.input
   H.liftEffect (playEffect volume (choose effects))
 
 -- | 動きを見せるために待つ。
-wait :: forall slots m. MonadAff m => Int -> H.HalogenM State Action slots Output m Unit
+wait :: forall slots m. MonadAff m => Int -> Run slots m Unit
 wait ms = H.liftAff (delay (Milliseconds (Int.toNumber ms)))

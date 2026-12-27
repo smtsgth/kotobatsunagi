@@ -16,7 +16,8 @@ module Core.Sound
 
 import Prelude
 
-import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, check, child, distinct, key, number, object, parseFile, satisfying, string, within)
+import Core.Bundled (fill, messages)
+import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, check, child, distinct, key, number, object, oneOf, parseFile, satisfying, string, within)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Foldable (foldl, maximum)
@@ -99,8 +100,8 @@ parseSound file = parseFile file \at json -> do
   distinct (child at "tunes") tunes
   pure { playback, volumeSteps, musicVolume, musicStep, effectVolume, effectStep, effects, tunes }
   where
-  volume = satisfying (between 0.0 1.0) "0以上1以下にしてください" number
-  positive = satisfying (_ > 0.0) "0より大きくしてください" number
+  volume = satisfying (between 0.0 1.0) messages.volume number
+  positive = satisfying (_ > 0.0) messages.positive number
 
   playbackOf at json = do
     aheadSeconds <- key "aheadSeconds" positive at json
@@ -108,7 +109,7 @@ parseSound file = parseFile file \at json -> do
     startSeconds <- key "startSeconds" positive at json
     changeSeconds <- key "changeSeconds" positive at json
     fadeSeconds <- key "fadeSeconds" positive at json
-    check (aheadSeconds > checkSeconds) (child at "aheadSeconds") "checkSeconds より長くしてください"
+    check (aheadSeconds > checkSeconds) (child at "aheadSeconds") messages.tooShortAhead
     pure { aheadSeconds, checkSeconds, startSeconds, changeSeconds, fadeSeconds }
 
   effectsOf score at json = do
@@ -134,15 +135,15 @@ instrument id at json = do
   gain <- key "gain" number at json
   names <- case Object.lookup kind needed of
     Just names -> Right names
-    Nothing -> Left (ConfigError (child at "kind") (OutOfRange "\"string\"、\"wind\"、\"drum\"、\"struck\" のどれかにしてください"))
+    Nothing -> Left (ConfigError (child at "kind") (OutOfRange (oneOf (Object.keys needed))))
   params <- key "params" (\a j -> Object.fromFoldable <$> traverse (\name -> Tuple name <$> key name number a j) names) at json
   pure { id, kind, gain, params }
   where
   needed = Object.fromHomogeneous
-    { string: [ "decay", "brightness", "pluck", "drive", "release" ]
-    , wind: [ "attack", "release", "breath", "overtone", "thirdOvertone", "vibrato", "vibratoHz", "vibratoDelay", "vibratoRise", "scoop", "scoopTime", "puff", "puffTime" ]
-    , drum: [ "decay", "bend", "bendTime", "click", "clickTime", "release" ]
-    , struck: [ "decay", "partials", "stretch", "click", "clickTime", "release" ]
+    { string: [ "decay", "brightness", "pluck", "drive", "driveScale", "release", "seed" ]
+    , wind: [ "attack", "release", "breath", "overtone", "thirdOvertone", "vibrato", "vibratoHz", "vibratoDelay", "vibratoRise", "scoop", "scoopTime", "puff", "puffTime", "airSmoothing", "toneLevel", "level", "seed" ]
+    , drum: [ "decay", "decayRate", "bend", "bendTime", "click", "clickTime", "release", "seed" ]
+    , struck: [ "decay", "partials", "stretch", "decayRate", "click", "clickTime", "release", "seed" ]
     }
 
 -- | 1つの曲か効果音を読み、すべてのパートの音を時刻の順に混ぜる。
@@ -166,16 +167,16 @@ scoreOf tuning instruments at json = do
         , instrument: one.instrument
         }
   check (Array.all (\one -> one.beats > 0.0 && fits one) parts) (child at "parts")
-    "短いパートの長さは、最も長いパートをちょうど割り切るようにしてください"
+    messages.unevenParts
   pure { notes: Array.sortWith _.at (parts >>= sounding), seconds: beats * beat }
   where
   part partAt partJson = do
     id <- key "instrument" string partAt partJson
-    found <- maybe (Left (ConfigError (child partAt "instrument") (OutOfRange "instruments にある名前から選んでください"))) Right
+    found <- maybe (Left (ConfigError (child partAt "instrument") (OutOfRange messages.unknownInstrument))) Right
       (Object.lookup id instruments)
     source <- key "notes" string partAt partJson
     case readNotes tuning source of
-      Left token -> Left (ConfigError (child partAt "notes") (OutOfRange ("「" <> token <> "」を音として読めません")))
+      Left token -> Left (ConfigError (child partAt "notes") (OutOfRange (fill messages.unreadableNote [ Tuple "note" token ])))
       Right { notes, beats } -> Right { instrument: found, notes, beats }
 
 -- | 譜面に書いてあるままの音。単位は拍。

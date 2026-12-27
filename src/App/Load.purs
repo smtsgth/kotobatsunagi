@@ -1,5 +1,5 @@
 -- | 始めに1度だけ、設定ファイル、単語の一覧、絵柄を読み込む。
--- | 誤りの文は、text.json を読めないときにも出すので、ここに直接書いてある。
+-- | 誤りの文は、text.json を読めないときにも出すので、ビルドで中に入れてある(Core.Bundled)。
 module App.Load
   ( Design
   , Loaded
@@ -15,6 +15,7 @@ import Affjax.ResponseFormat as ResponseFormat
 import Affjax.StatusCode (StatusCode(..))
 import Affjax.Web as Affjax
 import Control.Monad.Except (ExceptT(..), runExceptT, withExceptT)
+import Core.Bundled (fill, messages)
 import Core.Config (Config)
 import Core.Config.Parse (describeError, parseConfig, readSources)
 import Core.Dictionary (Dictionary)
@@ -56,7 +57,7 @@ load = runExceptT do
   config <- except (lmap (map describeError) (parseConfig sources))
   let path = config.dictionary.wordList
   source <- fetch path
-  dictionary <- except (lmap (\e -> [ path <> " の " <> Dictionary.describeError e ]) (Dictionary.parse config.tiles source))
+  dictionary <- except (lmap (\e -> [ fill messages.inDictionary [ Tuple "path" path, Tuple "problem" (Dictionary.describeError e) ] ]) (Dictionary.parse config.tiles source))
   easy <- Set.fromFoldable <<< Dictionary.lines <$> fetch config.dictionary.easyWordList
   painted <- traverse paint config.backgrounds
   covered <- traverse cover config.surfaces
@@ -87,10 +88,10 @@ load = runExceptT do
 -- | public/ から見た場所のファイルを読む。
 fetch :: String -> ExceptT (Array String) Aff String
 fetch path = withExceptT Array.singleton $ ExceptT $ Affjax.get ResponseFormat.string path <#> case _ of
-  Left _ -> Left (path <> " を読み込めません")
+  Left _ -> Left (fill messages.unreadable [ Tuple "path" path ])
   Right { status: StatusCode status, body }
     | status == 200 -> Right body
-    | otherwise -> Left (path <> " を読み込めません(状態 " <> show status <> ")")
+    | otherwise -> Left (fill messages.badStatus [ Tuple "path" path, Tuple "status" (show status) ])
 
 -- | CSS の変数を決める指定。
 variables :: Array (Tuple String String) -> String

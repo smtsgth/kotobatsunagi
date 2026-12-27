@@ -16,6 +16,7 @@ module Core.Dictionary
 
 import Prelude
 
+import Core.Bundled (fill, messages)
 import Core.Config (Tiles, letters)
 import Data.Array ((!!))
 import Data.Array as Array
@@ -42,9 +43,11 @@ instance Show DictionaryError where
 -- | 画面とコンソールに出す説明。
 describeError :: DictionaryError -> String
 describeError = case _ of
-  Empty -> "単語が1つもありません"
-  OutOfOrder line -> show line <> "行目: 並び順が違うか、前の行と同じ単語です"
-  UnknownLetter line -> show line <> "行目: 駒にない文字があります"
+  Empty -> messages.noWords
+  OutOfOrder line -> at messages.outOfOrder line
+  UnknownLetter line -> at messages.unknownLetter line
+  where
+  at message line = fill message [ Tuple "line" (show line) ]
 
 -- | すべての単語。
 words :: Dictionary -> Array String

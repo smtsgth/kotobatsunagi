@@ -15,8 +15,9 @@ module Core.Config.Parse
 import Prelude
 
 import Core.Board (neighbours)
-import Core.Config (Amount(..), Background, Config, Design, DictionaryInfo, Pos, Rules, Surface, Text, Tiles, Ui, allowed, blank, controlNamed, notOffered, withId)
-import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, boolean, check, child, distinct, key, letters, nullable, number, object, oneLetter, parseFile, satisfying, string, strings, within)
+import Core.Bundled (messages)
+import Core.Config (Amount(..), Background, Config, Design, DictionaryInfo, Pos, Rules, Surface, Text, Tiles, Ui, allowed, blank, controlName, controlNamed, controls, notOffered, withId)
+import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, boolean, check, child, distinct, key, letters, nullable, number, object, oneLetter, oneOf, parseFile, satisfying, string, strings, within)
 import Core.Config.Decode (ConfigError(..), Problem(..), describeError) as Decode
 import Core.Sound (parseSound)
 import Data.Argonaut.Core (toNumber)
@@ -109,16 +110,16 @@ parseRules = parseFile configPaths.rules \at json -> do
   dealAttempts <- key "dealAttempts" (atLeast 1) at json
   -- 初期値が選択肢になければ、設定の画面で何も選ばれていないように見えてしまう
   for_ (notOffered choices defaults) \name ->
-    check false (child (child at "defaults") name) "choices にある値から選んでください"
+    check false (child (child at "defaults") name) messages.notInChoices
   check (Array.all (\id -> isJust (withId id shapes)) (Array.catMaybes choices.shape))
     (child (child at "choices") "shape")
-    "shapes にある id から選んでください"
+    messages.unknownShape
   check (Array.all (\{ drawings } -> Array.sort (map _.size drawings) == Array.sort choices.board) shapes)
     (child at "shapes")
-    "drawings には、choices.board の大きさごとに1つずつ描いてください"
+    messages.missingDrawing
   check (allowed defaults defaults.refill)
     (child (child at "defaults") "refill")
-    "無制限にできるのは、timeLimitSeconds があるときだけです"
+    messages.endless
   pure { defaults, choices, shapes, modes, maxWordLength, score, allowRepeatedWords, recordCount, dealAttempts }
   where
   settings maxWordLength at json = do
@@ -144,7 +145,7 @@ parseRules = parseFile configPaths.rules \at json -> do
   timeLimit = nullable (atLeast 1)
 
   controlOf at json = string at json >>= controlNamed >>>
-    note (ConfigError at (OutOfRange "\"trace\"、\"swap\"、\"place\" のどれかにしてください"))
+    note (ConfigError at (OutOfRange (oneOf (map controlName controls))))
 
   modesOf maxWordLength at json = do
     let minimumLength = key "minWordLength" (within 1 maxWordLength)
@@ -156,8 +157,8 @@ parseRules = parseFile configPaths.rules \at json -> do
   placeOf minimumLength at json = do
     minLength <- minimumLength at json
     handSize <- key "handSize" (within 1 10) at json
-    filledRatio <- key "filledRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) "0以上1未満にしてください" number) at json
-    lettersPerGap <- key "lettersPerGap" (satisfying (_ > 0.0) "0より大きくしてください" number) at json
+    filledRatio <- key "filledRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) messages.ratio number) at json
+    lettersPerGap <- key "lettersPerGap" (satisfying (_ > 0.0) messages.positive number) at json
     pure { minWordLength: minLength, handSize, filledRatio, lettersPerGap }
 
   scoreOf at json = do
@@ -182,9 +183,9 @@ parseRules = parseFile configPaths.rules \at json -> do
         if letter == mark then [ { column, row } ] else []
       cells = marked "#"
       missing = marked "."
-    check (Array.all (\line -> Array.length line == size.columns) lines) at "どの段も同じ長さにしてください"
-    check (Array.length cells + Array.length missing == size.columns * size.rows) at "マスは「#」か「.」で書いてください"
-    check (connected cells) at "「#」は、縦か横ですべてつながるようにしてください"
+    check (Array.all (\line -> Array.length line == size.columns) lines) at messages.unevenRows
+    check (Array.length cells + Array.length missing == size.columns * size.rows) at messages.unknownMark
+    check (connected cells) at messages.disconnected
     pure { size, missing }
 
   boardSize at json = do
@@ -202,11 +203,11 @@ parseTiles = parseFile configPaths.tiles \at json -> do
     listed = map _.letter tiles
     keys = Array.filter (_ /= blank) (keyboard >>= _.rows >>= letters)
   check (Array.length (Array.nub listed) == Array.length listed) (child at "tiles")
-    "同じ文字が2回以上あります"
+    messages.repeatedLetter
   check (sum (map _.weight tiles) > 0) (child at "tiles")
-    "weight が1以上の文字を、少なくとも1つ書いてください"
+    messages.noWeight
   check (Array.sort keys == Array.sort listed) (child at "keyboard")
-    "tiles の文字を、1回ずつすべて並べてください"
+    messages.wrongKeyboard
   pure { tiles, enlarge, keyboard }
   where
   keyPage at json = do
@@ -235,7 +236,7 @@ parseUi = parseFile configPaths.ui \at json -> do
   maxTickMs <- key "maxTickMs" (atLeast tickMs) at json
   minTilePx <- key "minTilePx" (atLeast 1) at json
   maxTilePx <- key "maxTilePx" (atLeast minTilePx) at json
-  hitRadius <- key "hitRadius" (satisfying (\radius -> radius > 0.0 && radius <= 0.5) "0より大きく0.5以下にしてください" number) at json
+  hitRadius <- key "hitRadius" (satisfying (\radius -> radius > 0.0 && radius <= 0.5) messages.radius number) at json
   tracePointsPerCell <- key "tracePointsPerCell" (atLeast 1) at json
   pure { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, hitRadius, tracePointsPerCell }
 
@@ -289,4 +290,4 @@ amount :: Decoder Amount
 amount at json = case decodeJson json, toNumber json of
   Right Unlimited, _ -> Right Unlimited
   _, Just _ -> Limited <$> atLeast 0 at json
-  _, Nothing -> Left (ConfigError at (WrongType "整数か \"unlimited\" "))
+  _, Nothing -> Left (ConfigError at (WrongType messages.amount))

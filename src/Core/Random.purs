@@ -1,7 +1,8 @@
 -- | 種から同じ列を返す乱数(xorshift32)。
 -- |
 -- | 標準の乱数は途中の状態を取り出せない。続きから遊んでも同じ補充になり、テストで同じ盤面を
--- | 作れるよう、状態を値として持ち回る。13、17、5 と 0x5bd1e995 は算法の一部で、調整する値ではない。
+-- | 作れるよう、状態を値として持ち回る。計算に使う数は src/constants.json にある。算法の一部で、
+-- | 調整する値ではない。変えると、保存してあるプレイの続きの補充も変わる。
 module Core.Random
   ( Gen
   , below
@@ -11,6 +12,7 @@ module Core.Random
 
 import Prelude
 
+import Core.Bundled (constants)
 import Core.Config (TileWeight)
 import Data.Argonaut.Decode (class DecodeJson)
 import Data.Argonaut.Encode (class EncodeJson)
@@ -30,9 +32,9 @@ derive newtype instance DecodeJson Gen
 
 -- | 近い種どうしの出だしが似ないよう、数回進めてから使う。
 fromSeed :: Int -> Gen
-fromSeed seed = advance 8 (Gen (if mixed == 0 then 1 else mixed))
+fromSeed seed = advance constants.random.warmUp (Gen (if mixed == 0 then 1 else mixed))
   where
-  mixed = seed `xor` 0x5bd1e995
+  mixed = seed `xor` constants.random.scramble
 
   advance :: Int -> Gen -> Gen
   advance 0 gen = gen
@@ -42,9 +44,10 @@ fromSeed seed = advance 8 (Gen (if mixed == 0 then 1 else mixed))
 step :: Gen -> Gen
 step (Gen x0) = Gen x3
   where
-  x1 = x0 `xor` (x0 `shl` 13)
-  x2 = x1 `xor` (x1 `zshr` 17)
-  x3 = x2 `xor` (x2 `shl` 5)
+  { shifts } = constants.random
+  x1 = x0 `xor` (x0 `shl` shifts.first)
+  x2 = x1 `xor` (x1 `zshr` shifts.second)
+  x3 = x2 `xor` (x2 `shl` shifts.third)
 
 -- | 0 以上 limit 未満の整数。符号を落とすために1ビットずらす。
 below :: Int -> Gen -> Tuple Int Gen

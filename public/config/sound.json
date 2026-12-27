@@ -7,17 +7,17 @@
   "playback": { "aheadSeconds": 2.5, "checkSeconds": 0.5, "startSeconds": 0.2, "changeSeconds": 0.05, "fadeSeconds": 0.1 },
   "tuningHz": 440,
   "instruments": {
-    "koto": {"kind": "string", "gain": 0.8, "params": {"decay": 2.6, "brightness": 0.55, "pluck": 0.12, "drive": 0, "release": 0.05}},
-    "shamisen": {"kind": "string", "gain": 0.42, "params": {"decay": 0.7, "brightness": 0.9, "pluck": 0.07, "drive": 0.8, "release": 0.05}},
-    "sanshin": {"kind": "string", "gain": 0.5, "params": {"decay": 0.9, "brightness": 0.75, "pluck": 0.1, "drive": 0.35, "release": 0.05}},
-    "shakuhachi": {"kind": "wind", "gain": 0.5, "params": {"attack": 0.09, "release": 0.18, "breath": 0.22, "vibrato": 0.006, "overtone": 0.25, "thirdOvertone": 0.4, "vibratoHz": 5, "vibratoDelay": 0.35, "vibratoRise": 0.5, "scoop": 0.03, "scoopTime": 0.05, "puff": 2, "puffTime": 0.06}},
-    "shinobue": {"kind": "wind", "gain": 0.32, "params": {"attack": 0.04, "release": 0.08, "breath": 0.1, "vibrato": 0.004, "overtone": 0.35, "thirdOvertone": 0.4, "vibratoHz": 5, "vibratoDelay": 0.35, "vibratoRise": 0.5, "scoop": 0.03, "scoopTime": 0.05, "puff": 2, "puffTime": 0.06}},
-    "taiko": {"kind": "drum", "gain": 0.75, "params": {"decay": 0.7, "bend": 0.6, "bendTime": 0.04, "click": 0.25, "clickTime": 0.008, "release": 0.02}},
-    "tsuzumi": {"kind": "drum", "gain": 0.7, "params": {"decay": 0.32, "bend": -0.25, "bendTime": 0.05, "click": 0.15, "clickTime": 0.008, "release": 0.02}},
-    "kane": {"kind": "struck", "gain": 0.12, "params": {"decay": 0.35, "partials": 5, "stretch": 1.45, "click": 0.1, "clickTime": 0.003, "release": 0.02}},
-    "suzu": {"kind": "struck", "gain": 0.3, "params": {"decay": 1.6, "partials": 4, "stretch": 1.5, "click": 0, "clickTime": 0.003, "release": 0.02}},
-    "hyoshigi": {"kind": "struck", "gain": 0.7, "params": {"decay": 0.13, "partials": 3, "stretch": 1.35, "click": 0.5, "clickTime": 0.003, "release": 0.02}},
-    "koma": {"kind": "struck", "gain": 0.7, "params": {"decay": 0.07, "partials": 3, "stretch": 1.6, "click": 0.8, "clickTime": 0.003, "release": 0.02}}
+    "koto": {"kind": "string", "gain": 0.8, "params": {"decay": 2.6, "brightness": 0.55, "pluck": 0.12, "drive": 0, "release": 0.05, "driveScale": 4, "seed": 7}},
+    "shamisen": {"kind": "string", "gain": 0.42, "params": {"decay": 0.7, "brightness": 0.9, "pluck": 0.07, "drive": 0.8, "release": 0.05, "driveScale": 4, "seed": 7}},
+    "sanshin": {"kind": "string", "gain": 0.5, "params": {"decay": 0.9, "brightness": 0.75, "pluck": 0.1, "drive": 0.35, "release": 0.05, "driveScale": 4, "seed": 7}},
+    "shakuhachi": {"kind": "wind", "gain": 0.5, "params": {"attack": 0.09, "release": 0.18, "breath": 0.22, "vibrato": 0.006, "overtone": 0.25, "thirdOvertone": 0.4, "vibratoHz": 5, "vibratoDelay": 0.35, "vibratoRise": 0.5, "scoop": 0.03, "scoopTime": 0.05, "puff": 2, "puffTime": 0.06, "airSmoothing": 0.25, "toneLevel": 0.6, "level": 0.7, "seed": 11}},
+    "shinobue": {"kind": "wind", "gain": 0.32, "params": {"attack": 0.04, "release": 0.08, "breath": 0.1, "vibrato": 0.004, "overtone": 0.35, "thirdOvertone": 0.4, "vibratoHz": 5, "vibratoDelay": 0.35, "vibratoRise": 0.5, "scoop": 0.03, "scoopTime": 0.05, "puff": 2, "puffTime": 0.06, "airSmoothing": 0.25, "toneLevel": 0.6, "level": 0.7, "seed": 11}},
+    "taiko": {"kind": "drum", "gain": 0.75, "params": {"decay": 0.7, "bend": 0.6, "bendTime": 0.04, "click": 0.25, "clickTime": 0.008, "release": 0.02, "decayRate": 5, "seed": 13}},
+    "tsuzumi": {"kind": "drum", "gain": 0.7, "params": {"decay": 0.32, "bend": -0.25, "bendTime": 0.05, "click": 0.15, "clickTime": 0.008, "release": 0.02, "decayRate": 5, "seed": 13}},
+    "kane": {"kind": "struck", "gain": 0.12, "params": {"decay": 0.35, "partials": 5, "stretch": 1.45, "click": 0.1, "clickTime": 0.003, "release": 0.02, "decayRate": 5, "seed": 17}},
+    "suzu": {"kind": "struck", "gain": 0.3, "params": {"decay": 1.6, "partials": 4, "stretch": 1.5, "click": 0, "clickTime": 0.003, "release": 0.02, "decayRate": 5, "seed": 17}},
+    "hyoshigi": {"kind": "struck", "gain": 0.7, "params": {"decay": 0.13, "partials": 3, "stretch": 1.35, "click": 0.5, "clickTime": 0.003, "release": 0.02, "decayRate": 5, "seed": 17}},
+    "koma": {"kind": "struck", "gain": 0.7, "params": {"decay": 0.07, "partials": 3, "stretch": 1.6, "click": 0.8, "clickTime": 0.003, "release": 0.02, "decayRate": 5, "seed": 17}}
   },
   "effects": {
     "start": {
