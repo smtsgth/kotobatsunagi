@@ -17,6 +17,7 @@ import Prelude
 import Control.Alt ((<|>))
 import Core.Config (Control, Settings, withId)
 import Core.Sound (Sound, Tune)
+import Core.Versus (Versus)
 import Data.Array as Array
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -42,6 +43,8 @@ type Prefs =
   , surface :: Maybe String
   -- | 駒の柄の id か designMixed。Nothing は一覧の先頭
   , design :: Maybe String
+  -- | 対戦の設定。Nothing は versus.json の初期値
+  , versus :: Maybe Versus
   }
 
 -- | まだ何も選んでいないとき。
@@ -56,6 +59,7 @@ fresh =
   , background: Nothing
   , surface: Nothing
   , design: Nothing
+  , versus: Nothing
   }
 
 -- | 曲の id の代わりに保存する、音楽を流さないという印。

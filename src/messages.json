@@ -40,6 +40,10 @@
   "unevenParts": "短いパートの長さは、最も長いパートをちょうど割り切るようにしてください",
   "unknownInstrument": "instruments にある名前から選んでください",
   "unreadableNote": "「{note}」を音として読めません",
+  "unknownPreset": "preset には、presets にある id を書いてください",
+  "fewSeats": "kind が none ではない席を、2つ以上書いてください",
+  "unknownParam": "groups にない項目です",
+  "wrongParams": "groups の項目が、ゲームの使う項目と合いません",
   "noWords": "単語が1つもありません",
   "outOfOrder": "{line}行目: 並び順が違うか、前の行と同じ単語です",
   "unknownLetter": "{line}行目: 駒にない文字があります"

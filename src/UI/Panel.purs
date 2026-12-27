@@ -107,24 +107,37 @@ choiceWith :: forall a slots action. Eq a => { enabled :: a -> Boolean, note :: 
 choiceWith { enabled, note } { name, label, options, describe, current, choose } = picker
   { name, label, kind: "words", options, current: Just current, choose, enabled, note, look: \value -> [ HH.span_ [ HH.text (describe value) ] ] }
 
--- | 0 から top までの段で音量を選ぶつまみ。done は、つまみを離したときにすること。
+-- | low から top まで、step ごとに選ぶつまみ。shown は今の値の見せ方、note は下に添える文(なければ空)、
+-- | done は、つまみを離したときにすること。
 level
   :: forall slots action
-   . { name :: String, label :: String, top :: Int, current :: Int, choose :: Int -> action, done :: Maybe action }
+   . { name :: String
+     , label :: String
+     , note :: String
+     , low :: Int
+     , top :: Int
+     , step :: Int
+     , shown :: String
+     , current :: Int
+     , choose :: Int -> action
+     , done :: Maybe action
+     }
   -> HH.HTML slots action
-level { name, label, top, current, choose, done } =
+level { name, label, note, low, top, step, shown, current, choose, done } =
   HH.label [ classes [ "level" ] ]
     [ HH.span_ [ HH.text label ]
-    , HH.span [ attr "aria-hidden" "true" ] [ HH.text (show current) ]
+    , HH.span [ attr "aria-hidden" "true" ] [ HH.text shown ]
     , HH.input
         [ HP.type_ HP.InputRange
         , HP.id name
-        , HP.min 0.0
+        , HP.min (Int.toNumber low)
         , HP.max (Int.toNumber top)
+        , HP.step (HP.Step (Int.toNumber step))
         , HP.value (show current)
         , HE.onValueInput (choose <<< fromMaybe current <<< Int.fromString)
         , HE.handler' EventTypes.change (const done)
         ]
+    , only (note /= "") (HH.small_ [ HH.text note ])
     ]
 
 -- | 選んでいる操作の遊び方。

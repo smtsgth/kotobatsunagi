@@ -43,6 +43,7 @@ import Prelude
 
 import Core.Config.Decode (letters) as Decode
 import Core.Sound (Sound)
+import Core.Versus (VersusInfo)
 import Data.Argonaut.Core (toString)
 import Data.Argonaut.Decode (class DecodeJson, JsonDecodeError(..), decodeJson)
 import Data.Argonaut.Encode (class EncodeJson, encodeJson)
@@ -343,6 +344,45 @@ type Text =
   , figurePlaceAfter :: String
   , figureFallBefore :: String
   , figureFallAfter :: String
+  -- 対戦の設定
+  , versus :: String
+  , versusHeading :: String
+  , versusStart :: String
+  , versusFew :: String
+  , seat :: String
+  , seatVacant :: String
+  , seatHuman :: String
+  , seatCpu :: String
+  , seatName :: String
+  , seatUnnamed :: String
+  , order :: String
+  , orderSeats :: String
+  , orderShuffled :: String
+  , turnTime :: String
+  , goal :: String
+  , goalNone :: String
+  , goalPoints :: String
+  -- CPU の考え方
+  , mind :: String
+  , mindHeading :: String
+  , mindPreset :: String
+  , mindReset :: String
+  , mindChanged :: String
+  , mindDone :: String
+  -- 対戦中と結果
+  , turnOf :: String
+  , thinking :: String
+  , pass :: String
+  , passed :: String
+  , turnTimeUp :: String
+  , turnLeft :: String
+  , winner :: String
+  , draw :: String
+  , place :: String
+  , allPassed :: String
+  , goalReached :: String
+  , confirmQuitVersus :: String
+  , howToVersus :: String
   }
 
 -- | 駒の柄。絵柄は color の上に、駒の大きさに合わせて広げる。
@@ -389,6 +429,7 @@ type Config =
   , designs :: Array Design
   , surfaces :: Array Surface
   , sound :: Sound
+  , versus :: VersusInfo
   }
 
 -- ------------------------------------------------------- 選んだ設定から決まること

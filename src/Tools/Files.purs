@@ -3,6 +3,7 @@
 module Tools.Files
   ( readConfig
   , readDictionary
+  , readEasy
   , readPublic
   , readSources
   ) where
@@ -15,6 +16,8 @@ import Core.Config.Parse as Parse
 import Core.Dictionary (Dictionary)
 import Core.Dictionary as Dictionary
 import Data.Either (either)
+import Data.Set (Set)
+import Data.Set as Set
 import Data.String (joinWith)
 import Effect (Effect)
 import Effect.Exception (throw)
@@ -37,3 +40,7 @@ readConfig = readSources >>= parseConfig >>> either (throw <<< joinWith "\n" <<<
 readDictionary :: Config -> Effect Dictionary
 readDictionary { dictionary, tiles } =
   readPublic dictionary.wordList >>= Dictionary.parse tiles >>> either (throw <<< Dictionary.describeError) pure
+
+-- | ヒントと CPU が先に選ぶやさしい語。
+readEasy :: Config -> Effect (Set String)
+readEasy { dictionary } = Set.fromFoldable <<< Dictionary.lines <$> readPublic dictionary.easyWordList

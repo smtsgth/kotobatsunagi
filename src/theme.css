@@ -33,6 +33,8 @@
   --page-margin: 16px;
   --chrome-height: 312px;
   --chrome-height-place: 248px;
+  --chrome-height-versus: 360px;
+  --chrome-height-versus-place: 296px;
   --content-width: 440px;
   /* letter-font は駒の文字、text-font はそれ以外の文字 */
   --letter-font: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;

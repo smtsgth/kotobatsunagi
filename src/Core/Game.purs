@@ -47,6 +47,13 @@ data Move
 
 derive instance Eq Move
 
+instance Show Move where
+  show = case _ of
+    Trace path -> "(Trace " <> show path <> ")"
+    Swap a b -> "(Swap " <> show a <> " " <> show b <> ")"
+    Place id pos -> "(Place " <> show id <> " " <> show pos <> ")"
+    Write letter pos -> "(Write " <> show letter <> " " <> show pos <> ")"
+
 -- | 種から始める。同じ設定と種なら、必ず同じ盤面と補充になる。
 start :: Setup -> Int -> Game
 start setup seed = { setup, state: begin setup.settings.control setup supply }

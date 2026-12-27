@@ -70,6 +70,10 @@ type Messages =
   , unevenParts :: String
   , unknownInstrument :: String
   , unreadableNote :: String
+  , unknownPreset :: String
+  , fewSeats :: String
+  , unknownParam :: String
+  , wrongParams :: String
   , noWords :: String
   , outOfOrder :: String
   , unknownLetter :: String

@@ -102,7 +102,11 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
   , level
       { name: "sound-volume"
       , label: text.soundVolume
+      , note: ""
+      , low: 0
       , top: sound.volumeSteps
+      , step: 1
+      , shown: show (effectStep sound prefs)
       , current: effectStep sound prefs
       , choose: \step -> change _ { soundStep = Just step }
       , done: Just tryEffect
@@ -118,7 +122,11 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
   , level
       { name: "music-volume"
       , label: text.musicVolume
+      , note: ""
+      , low: 0
       , top: sound.volumeSteps
+      , step: 1
+      , shown: show (musicStep sound prefs)
       , current: musicStep sound prefs
       , choose: setMusicStep
       , done: Nothing

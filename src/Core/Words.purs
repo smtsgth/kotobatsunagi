@@ -13,6 +13,7 @@ module Core.Words
   , longest
   , makeable
   , paths
+  , pathsFrom
   , through
   , validate
   ) where
@@ -82,12 +83,20 @@ makeable range dictionary accept board = Set.fromFoldable (map _.word (search ra
 paths :: Range -> Dictionary -> (String -> Boolean) -> Board -> Array Path
 paths range dictionary accept board = map _.path (search range dictionary accept board)
 
+-- | そのマスから始まるつなぎ方だけ。CPU が、盤面を少しずつ調べるのに使う。
+pathsFrom :: Range -> Dictionary -> (String -> Boolean) -> Board -> Pos -> Array Path
+pathsFrom range dictionary accept board = map _.path <<< searchFrom range dictionary accept board
+
 -- | すべての駒から始めて、隣の駒へ1つずつ伸ばす深さ優先探索。
 -- |
 -- | 総当たりでは組み合わせが多すぎるので、「今の文字で始まる語」が辞書になくなった所で打ち切る。
 -- | 辞書は並べ替え済みで、この確認は二分探索で済む。
 search :: Range -> Dictionary -> (String -> Boolean) -> Board -> Array Found
-search range dictionary accept board = placed board >>= \{ pos } -> extend [] "" pos
+search range dictionary accept board = placed board >>= searchFrom range dictionary accept board <<< _.pos
+
+-- | 1つの駒から始まる分。
+searchFrom :: Range -> Dictionary -> (String -> Boolean) -> Board -> Pos -> Array Found
+searchFrom range dictionary accept board = extend [] ""
   where
   -- before はここまでの経路、prefix はその文字。pos を足して調べ、さらに隣へ伸ばす
   extend :: Path -> String -> Pos -> Array Found

@@ -11,8 +11,9 @@ import Core.Bundled (constants)
 import Core.Records as Records
 import Data.Argonaut.Decode (class DecodeJson)
 import Data.Argonaut.Encode (class EncodeJson)
+import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..))
-import Data.String (trim)
+import Data.String (Pattern(..), Replacement(..), replace, trim)
 import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Node.Encoding (Encoding(..))
@@ -47,5 +48,9 @@ kept slot name check = do
   case decode slot source of
     Nothing -> fail "読めない"
     Just value -> do
-      encode slot value `shouldEqual` source
+      foldl (\text item -> replace (Pattern item) (Replacement "") text) (encode slot value) later
+        `shouldEqual` source
       check value
+  where
+  -- 保存した版より後に足した、なくてもよい項目。読み戻すと null になる
+  later = [ ",\"match\":null", "\"versus\":null," ]

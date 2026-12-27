@@ -9,6 +9,7 @@ module UI.Play.View
   , Input
   , Output(..)
   , Phase(..)
+  , Progress
   , Question(..)
   , Start(..)
   , State
@@ -26,10 +27,13 @@ import Core.Board (Placed, Pos, Tile, cells, placed, tileAt)
 import Core.Bundled (fill)
 import Core.Config (Amount(..), BoardSize, Text, Ui)
 import Core.Config as Config
+import Core.Cpu (Mind)
 import Core.Game (Game)
+import Core.Match (Finish(..), Match, current, rank, winners)
 import Core.Sound (Effects)
 import Core.State (Hint, Setup)
 import Core.State (State) as S
+import Core.Versus (Versus, VersusInfo)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Int as Int
@@ -54,6 +58,7 @@ type Input =
   { setup :: Setup
   , text :: Text
   , ui :: Ui
+  , versus :: VersusInfo
   , start :: Start
   , effects :: Effects
   , volume :: Number
@@ -61,14 +66,17 @@ type Input =
   , best :: Maybe Int
   }
 
--- | 乱数の種から新しく始めるか、保存してある状態から続けるか。
-data Start = New Int | Resume S.State
+-- | 乱数の種から新しく始めるか、保存してある状態から続けるか。Versus か match があれば対戦になる。
+data Start = New Int (Maybe Versus) | Resume Progress
+
+-- | 続きに要るもの。1人のプレイでは match が Nothing。
+type Progress = { state :: S.State, match :: Maybe Match }
 
 -- | 親に伝えること。Progress は状態が変わるたび、Ended は終わったときに1度だけ送る。
 -- | 保存と、上に重ねる画面は、呼び出した側が受け持つ。
 data Output
-  = Progress S.State
-  | Ended S.State
+  = Progress Progress
+  | Ended Progress
   | OpenHowTo
   | OpenPrefs
   | ToTitle
@@ -76,6 +84,8 @@ data Output
 -- | Idle 以外の間は、駒の操作を受け付けない。
 data Phase
   = Idle
+  -- | CPU が考えている間。時計は進み、中断できる
+  | Thinking
   -- | 駒が動いている間
   | Moving
   -- | 作れなかった経路を震わせている間
@@ -95,7 +105,7 @@ data Question = AskRestart | AskQuit
 derive instance Eq Question
 
 -- | 終わった理由。結果の見出しに使う。
-data End = NoMoves | ByPlayer | TimeUp
+data End = NoMoves | ByPlayer | TimeUp | Matched Finish
 
 derive instance Eq End
 
@@ -110,6 +120,12 @@ type State =
   -- 最高点を更新したか。結果の画面で使う
   , newBest :: Boolean
   , game :: Game
+  -- 対戦の様子。1人のプレイでは Nothing
+  , match :: Maybe Match
+  -- CPU の頭の中。席の種ごとに、最初に番が来たときに用意する
+  , minds :: Array { seed :: Int, mind :: Mind }
+  -- CPU が考えている処理。中断や時間切れで止める
+  , pondering :: Maybe H.ForkId
   -- 残りの手の数。数えるのに時間がかかるので、1手ごとに1度だけ数えて覚えておく
   , movesLeft :: Int
   , gesture :: Gesture
@@ -136,6 +152,7 @@ data Action
   -- 画面が見えなくなったか、また見えるようになった
   | Hidden
   | UseHint
+  | Pass
   -- 好きな文字を置く遊び方: マスを選ぶ、文字を選ぶ、一覧をめくる、やめる、置く
   | PickCell Web.Event
   | PickLetter String
@@ -173,7 +190,7 @@ handSize setup = { columns: setup.rules.modes.place.handSize, rows: 1 }
 render :: forall slots m. State -> H.ComponentHTML Action slots m
 render state =
   HH.div
-    [ classes [ "play", Config.controlName control ]
+    [ classes ([ "play", Config.controlName control ] <> given (isJust state.match) "versus")
     , HP.style (variables measures)
     , HE.handler (Web.EventType "pointerdown") Press
     , HE.handler (Web.EventType "pointermove") Move
@@ -181,12 +198,17 @@ render state =
     , HE.handler (Web.EventType "pointercancel") (const Cancel)
     ]
     [ HH.header_
-        [ HH.div_
-            [ HH.p [ HP.id "score" ] [ HH.text (scoreText text game.score) ]
-            , HH.p [ HP.id "best" ] [ HH.text (maybe "" (\points -> fill text.best [ Tuple "points" (show points) ]) best) ]
-            ]
+        [ case state.match of
+            Just match -> scoreboard text match
+            Nothing -> HH.div_
+              [ HH.p [ HP.id "score" ] [ HH.text (scoreText text game.score) ]
+              , HH.p [ HP.id "best" ] [ HH.text (maybe "" (\points -> fill text.best [ Tuple "points" (show points) ]) best) ]
+              ]
         , HH.dl_
-            [ case game.timeLeftMs of
+            [ case state.match >>= _.turnLeftMs of
+                Just left -> HH.dd [ HP.id "turn-time" ] [ HH.text (fill text.turnLeft [ Tuple "seconds" (show ((left + 999) / 1000)) ]) ]
+                Nothing -> HH.text ""
+            , case game.timeLeftMs of
                 Just left -> HH.dd [ HP.id "time" ] [ HH.text (clockText text left) ]
                 Nothing -> HH.text ""
             , HH.dd_ [ HH.text (counted text.wordCount (Array.length game.made)) ]
@@ -198,13 +220,14 @@ render state =
     , HH.p [ HP.id "message", attr "role" "status" ] [ HH.text state.message ]
     , boardView state
     , case control of
-        Config.Place | free -> maybe (HH.text "") (keyboard state) state.writing
+        Config.Place | free -> maybe (HH.text "") (keyboard state) (if state.phase == Idle then state.writing else Nothing)
         Config.Place -> HH.div [ HP.id "hand", HP.ref handRef ] (map (handTile state) game.hand)
         _ -> HH.p [ HP.id "left" ] [ HH.text leftText ]
     , HH.footer_
         [ HH.button [ HP.id "hint", classes (given noHints "spent"), HP.disabled (state.phase /= Idle || isJust state.hint || noHints), HE.onClick (const UseHint) ]
             [ HH.text hintLabel ]
-        , HH.button [ HP.id "pause", HP.disabled (state.phase /= Idle), HE.onClick (const Pause) ] [ HH.text text.pause ]
+        , only (isJust state.match) (HH.button [ HP.id "pass", HP.disabled (state.phase /= Idle), HE.onClick (const Pass) ] [ HH.text text.pass ])
+        , HH.button [ HP.id "pause", HP.disabled (state.phase /= Idle && state.phase /= Thinking), HE.onClick (const Pause) ] [ HH.text text.pause ]
         ]
     , case state.phase of
         Paused -> dialog true
@@ -219,8 +242,8 @@ render state =
               ]
           ]
         Asking AskRestart -> dialog true (question text text.confirmRestart Restart Pause)
-        Asking AskQuit -> dialog true (question text text.confirmQuit Quit Pause)
-        Over end -> dialog false (resultPanel state end)
+        Asking AskQuit -> dialog true (question text (if isJust state.match then text.confirmQuitVersus else text.confirmQuit) Quit Pause)
+        Over end -> dialog false (maybe (resultPanel state end) (rankingPanel state end) state.match)
         _ -> HH.text ""
     ]
   where
@@ -261,6 +284,12 @@ render state =
     , Tuple "fall" (show ui.fallMs <> "ms")
     , Tuple "shake" (show ui.shakeMs <> "ms")
     ]
+
+-- | 参加者の名前と得点。番の人を目立たせる。
+scoreboard :: forall slots m. Text -> Match -> H.ComponentHTML Action slots m
+scoreboard text match = HH.ol [ HP.id "players" ] $ match.players # Array.mapWithIndex \index { name, score } ->
+  HH.li (if index == match.turn then [ classes [ "now" ], attr "aria-current" "true" ] else [])
+    [ HH.span_ [ HH.text name ], HH.b_ [ HH.text (scoreText text score) ] ]
 
 -- | 盤面。下から、マス、駒、つないだ線、ヒントの印、置く前の文字を重ねる。
 boardView :: forall slots m. State -> H.ComponentHTML Action slots m
@@ -347,11 +376,13 @@ face designs id = variables [ Tuple "own-face" (designFace ((id + id / designs *
 handTile :: forall slots m. State -> Tile -> H.ComponentHTML Action slots m
 handTile state { id, letter } =
   HH.div
-    [ classes ([ "hand-tile" ] <> given isHeld "selected" <> given (isJust dragged) "dragged" <> given ((state.hint >>= _.tile) == Just id) "hinted")
+    [ classes ([ "hand-tile" ] <> given hidden "hidden" <> given isHeld "selected" <> given (isJust dragged) "dragged" <> given ((state.hint >>= _.tile) == Just id) "hinted")
     , HP.style (face state.input.designs id <> maybe "" follow dragged)
     ]
-    [ HH.span_ [ HH.text letter ] ]
+    [ HH.span_ [ HH.text (if hidden then "" else letter) ] ]
   where
+  -- CPU の手持ちは、置く駒のほかは見せない
+  hidden = isJust (state.match >>= current >>= _.cpu) && not isHeld
   isHeld = (_.id <$> state.held) == Just id
   dragged = if isHeld then state.held >>= _.at else Nothing
   follow point = ";left:" <> show point.x <> "px;top:" <> show point.y <> "px"
@@ -394,10 +425,44 @@ resultPanel { input: { text, setup }, game: { state: { score, made } }, newBest 
   , HH.footer_ [ button "again" Restart text.again, button "to-title" Leave text.toTitle ]
   ]
   where
-  heading = case end of
-    NoMoves -> text.overHeading
-    ByPlayer -> text.quitHeading
-    TimeUp -> text.timeUpHeading
+  heading = endText text end
+
+-- | 対戦が終わったときの、勝った人、順位、それぞれが作った単語。
+rankingPanel :: forall slots m. State -> End -> Match -> Array (H.ComponentHTML Action slots m)
+rankingPanel { input: { text, setup } } end match =
+  [ HH.h2 [ HP.id "winner" ]
+      [ HH.text case winners match of
+          [ { name } ] -> fill text.winner [ Tuple "name" name ]
+          _ -> text.draw
+      ]
+  , HH.p_ [ HH.text (endText text end) ]
+  , HH.div [ HP.id "ranking" ] (map row (rank match))
+  , HH.p [ classes [ "small" ] ] [ HH.text (text.usedRules <> ": " <> summary text setup.rules setup.settings) ]
+  , HH.footer_ [ button "again" Restart text.again, button "to-title" Leave text.toTitle ]
+  ]
+  where
+  -- 押すと、その人の作った単語が開く
+  row { place, player: { name, score, made } } = HH.details_
+    [ HH.summary_
+        [ HH.span_ [ HH.text (fill text.place [ Tuple "place" (show place) ]) ]
+        , HH.span_ [ HH.text name ]
+        , HH.b_ [ HH.text (scoreText text score) ]
+        , HH.span_ [ HH.text (counted text.wordCount (Array.length made)) ]
+        ]
+    , HH.ul_ (map (\one -> HH.li_ [ HH.span_ [ HH.text one.word ], HH.span_ [ HH.text (scoreText text one.points) ] ]) made)
+    ]
+
+-- | 終わった理由。
+endText :: Text -> End -> String
+endText text = case _ of
+  NoMoves -> text.overHeading
+  ByPlayer -> text.quitHeading
+  TimeUp -> text.timeUpHeading
+  Matched finish -> case finish of
+    Stuck -> text.overHeading
+    AllPassed -> text.allPassed
+    GoalReached -> text.goalReached
+    OutOfTime -> text.timeUpHeading
 
 scoreText :: Text -> Int -> String
 scoreText text points = fill text.score [ Tuple "points" (show points) ]

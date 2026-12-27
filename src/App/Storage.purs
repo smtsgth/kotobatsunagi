@@ -20,6 +20,7 @@ import App.Prefs (Prefs)
 import Core.Bundled (constants)
 import Core.Config (Settings)
 import Core.Records (Records)
+import Core.Match (Match)
 import Core.State (State)
 import Data.Argonaut.Core (stringify)
 import Data.Argonaut.Decode (class DecodeJson, decodeJson, parseJson)
@@ -36,8 +37,8 @@ import Web.Storage.Storage as Storage
 newtype Slot :: Type -> Type
 newtype Slot a = Slot String
 
--- | 途中のプレイ。始めたときのルールの設定も一緒に残す。
-type Saved = { settings :: Settings, state :: State }
+-- | 途中のプレイ。始めたときのルールの設定も一緒に残す。match は対戦の様子で、1人のプレイでは Nothing。
+type Saved = { settings :: Settings, state :: State, match :: Maybe Match }
 
 -- 名前は src/constants.json にある。題名を付ける前からのもので、保存を引き継ぐために変えない
 

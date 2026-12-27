@@ -201,6 +201,51 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 #keys footer { padding-top: 4px; }
 .tile.draft { animation: none; }
 .tile.draft > span { outline: 3px dashed var(--selected); outline-offset: -2px; }
+/* ---------------------------------------------------------------- 対戦 */
+.play.versus { --chrome-height: var(--chrome-height-versus); }
+.play.versus.place { --chrome-height: var(--chrome-height-versus-place); }
+.versus > header { flex-direction: column; align-items: stretch; gap: 4px; }
+.versus dl { display: flex; justify-content: space-between; gap: 12px; }
+.versus #time { font-size: 16px; line-height: 1.5; }
+/* できた単語と、次の人の番を2行で出す。行の数が変わっても盤面が動かないようにする */
+.versus #message { min-height: 48px; display: grid; align-content: center; white-space: pre-line; }
+#players { margin: 0; padding: 0; display: flex; gap: 4px; list-style: none; }
+#players li {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 2px 4px;
+  display: grid;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: var(--panel);
+  text-align: center;
+  text-shadow: none;
+}
+#players li.now { border-color: var(--gold); background: var(--ink); color: var(--panel); }
+#players span { overflow: hidden; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
+#players b { font-variant-numeric: tabular-nums; line-height: 1.3; }
+/* ほかの人の番の間は、使えないボタンを薄くする */
+.versus > footer button:disabled { opacity: 0.5; cursor: default; }
+/* CPU の手持ちは裏向きに見せる */
+.hand-tile.hidden { opacity: 0.6; }
+/* 対戦の設定の1席 */
+.seat { padding-bottom: 12px; display: grid; gap: 8px; border-bottom: 1px solid var(--gold); }
+.seat > input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--wood);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: 16px/1 var(--text-font);
+}
+.seat > input::placeholder { color: var(--ink); opacity: 0.6; }
+.seat > input:focus-visible, summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+summary { min-height: 44px; padding: 10px 4px; border-bottom: 1px solid var(--gold); font-weight: 700; text-align: left; cursor: pointer; }
+details > .level { margin-top: 12px; }
+#ranking summary span, #ranking summary b { margin-right: 10px; }
+#ranking summary b { font-variant-numeric: tabular-nums; }
 /* ------------------------------------------------------------ タイトル */
 main {
   max-width: var(--content-width);
@@ -307,6 +352,7 @@ fieldset .face.various { display: grid; grid-template-columns: 1fr 1fr; gap: 2px
 /* 音量のつまみ */
 .level { display: grid; grid-template-columns: 1fr auto; text-align: left; font-weight: 700; }
 .level input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--gold); cursor: pointer; }
+.level small { grid-column: 1 / -1; font-size: 13px; font-weight: 400; }
 .level input:focus-visible { outline: 3px solid var(--ink); }
 fieldset input:disabled { cursor: not-allowed; }
 fieldset input:disabled + span { border-style: dashed; opacity: 0.55; }

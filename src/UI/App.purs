@@ -15,11 +15,13 @@ import App.Storage as Storage
 import Core.Config (Settings, freeLetters, letters, offers)
 import Core.Records (Records)
 import Core.Records as Records
+import Core.Versus (Versus, offered)
+import Data.Array ((!!))
 import Data.Array as Array
 import Data.Foldable (for_)
 import Data.Int as Int
 import Data.JSDate as JSDate
-import Data.Maybe (Maybe(..), fromMaybe, isJust)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing)
 import Data.String (joinWith)
 import Data.Tuple (Tuple(..))
 import Effect.Aff.Class (class MonadAff)
@@ -36,6 +38,7 @@ import UI.Menu (prefsPanel, rulesPanel)
 import UI.Panel (attr, button, classes, dialog, given, howTo, question)
 import UI.Play as Play
 import UI.Text (entryText, summary)
+import UI.Versus (mindPanel, named, versusPanel)
 
 -- | 下に出している画面。
 data Screen
@@ -46,17 +49,22 @@ data Screen
 -- | 今の画面の上に重ねるもの。
 data Overlay
   = EditRules
-  -- | 閉じたら、そのまま始めるか
-  | HowTo Boolean
+  -- | 閉じたら、そのまま1人(Just Nothing)か対戦で始めるか。Nothing なら始めない
+  | HowTo (Maybe (Maybe Versus))
   -- | 記録を消した直後か
   | EditPrefs Boolean
   | AskClear
-  | AskDiscard
+  -- | 途中のプレイを捨てて、1人か対戦で始めるか
+  | AskDiscard (Maybe Versus)
+  | EditVersus
+  -- | 何番目の席の CPU か
+  | EditMind Int
 
 type State =
   { loaded :: Loaded
   , prefs :: Prefs
   , settings :: Settings
+  , versus :: Versus
   , records :: Records
   , saved :: Maybe Saved
   , screen :: Screen
@@ -67,15 +75,17 @@ type State =
 
 data Action
   = Initialize
-  -- 新しく始める。途中のプレイがあれば、先に確かめる
-  | Start
+  -- 新しく、1人か対戦で始める。途中のプレイがあれば、先に確かめる
+  | Start (Maybe Versus)
   -- 途中のプレイを捨てて始める
-  | Discard
+  | Discard (Maybe Versus)
   | Resume Saved
   | Open Overlay
   | Close
   -- 「ルールの設定」で選んだ
   | Choose Settings
+  -- 「対戦の設定」で選んだ
+  | ChooseVersus Versus
   -- 「設定」の画面。選ぶとすぐに効き、保存する。曲にかかわるもの以外は Change にまとめる
   | Change (Prefs -> Prefs)
   | SetMusic (Maybe String)
@@ -94,6 +104,7 @@ component = H.mkComponent
       { loaded
       , prefs: Prefs.fresh
       , settings: loaded.config.rules.defaults
+      , versus: loaded.config.versus.defaults
       , records: Object.empty
       , saved: Nothing
       , screen: Title
@@ -105,7 +116,7 @@ component = H.mkComponent
   }
 
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
-render { loaded, prefs, settings, records, saved, screen, overlay } =
+render { loaded, prefs, settings, versus, records, saved, screen, overlay } =
   HH.div [ HP.id "app", HE.onClick (const FirstTouch), HP.style (joinWith ";" paints), classes (given mixed "mixed") ]
     [ HH.div [ HP.id "backdrop" ] [], base, maybeOverlay ]
   where
@@ -127,6 +138,7 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
         { setup: { rules, settings: chosen, tiles: loaded.config.tiles, dictionary: loaded.dictionary, easy: loaded.easy }
         , text
         , ui: loaded.config.ui
+        , versus: loaded.config.versus
         , start
         , effects: loaded.config.sound.effects
         , volume: Prefs.effectVolume loaded.config.sound prefs
@@ -143,10 +155,11 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
       , case saved of
           Just game -> button "resume" (Resume game) text.resume
           Nothing -> HH.text ""
-      , button "start" Start text.start
+      , button "start" (Start Nothing) text.start
+      , button "open-versus" (Open EditVersus) text.versus
       , button "open-rules" (Open EditRules) text.openRules
       , HH.footer_
-          [ button "open-how-to" (Open (HowTo false)) text.howTo
+          [ button "open-how-to" (Open (HowTo Nothing)) text.howTo
           , button "open-prefs" (Open (EditPrefs false)) text.prefs
           ]
       , HH.section [ HP.id "records" ]
@@ -167,7 +180,31 @@ render { loaded, prefs, settings, records, saved, screen, overlay } =
           <> [ closing ]
       )
     Just AskClear -> dialog true (question text text.confirmClear ClearRecords (Open (EditPrefs false)))
-    Just AskDiscard -> dialog false (question text text.confirmDiscard Discard Close)
+    Just (AskDiscard opponents) -> dialog false (question text text.confirmDiscard (Discard opponents) Close)
+    Just EditVersus -> dialog false
+      ( versusPanel
+          { text
+          , info: loaded.config.versus
+          , versus
+          , summary: summary text rules settings
+          , choose: ChooseVersus
+          , openMind: Open <<< EditMind
+          , start: Start (Just (named text versus))
+          , close: Close
+          }
+      )
+    Just (EditMind index) -> case versus.seats !! index of
+      Just seat -> dialog false
+        ( mindPanel
+            { text
+            , info: loaded.config.versus
+            , index
+            , seat
+            , choose: \changed -> ChooseVersus versus { seats = fromMaybe versus.seats (Array.updateAt index changed versus.seats) }
+            , close: Open EditVersus
+            }
+        )
+      Nothing -> HH.text ""
 
   closing = HH.footer_ [ button "close" Close text.close ]
 
@@ -182,27 +219,29 @@ handleAction :: forall output m. MonadAff m => Action -> H.HalogenM State Action
 handleAction = case _ of
   Initialize -> do
     H.liftEffect followVisibility
-    rules <- H.gets _.loaded.config.rules
+    { rules, versus } <- H.gets _.loaded.config
     prefs <- H.liftEffect (Storage.load Storage.prefs)
     records <- H.liftEffect (Storage.load Storage.records)
     saved <- H.liftEffect (Storage.load Storage.game)
     for_ prefs \stored -> H.modify_ _
       { prefs = stored
       , settings = fromMaybe rules.defaults (Array.find (offers rules) (Array.fromFoldable stored.settings))
+      , versus = fromMaybe versus.defaults (Array.find (offered versus) (Array.fromFoldable stored.versus))
       }
     for_ records \stored -> H.modify_ _ { records = stored }
     H.modify_ _ { saved = Array.find (resumable rules) (Array.fromFoldable saved) }
 
-  Start -> do
+  Start opponents -> do
     saved <- H.gets _.saved
-    if isJust saved then handleAction (Open AskDiscard) else begin
+    H.modify_ _ { overlay = Nothing }
+    if isJust saved then handleAction (Open (AskDiscard opponents)) else begin opponents
 
-  Discard -> do
+  Discard opponents -> do
     forget
     H.modify_ _ { overlay = Nothing }
-    begin
+    begin opponents
 
-  Resume saved -> H.modify_ _ { screen = Playing saved.settings (Play.Resume saved.state) }
+  Resume { settings, state, match } -> H.modify_ _ { screen = Playing settings (Play.Resume { state, match }) }
 
   Open overlay -> H.modify_ _ { overlay = Just overlay }
 
@@ -210,14 +249,18 @@ handleAction = case _ of
     { overlay, settings } <- H.get
     H.modify_ _ { overlay = Nothing }
     case overlay of
-      Just (HowTo true) -> do
+      Just (HowTo (Just opponents)) -> do
         changePrefs \prefs -> prefs { seenHowTo = Array.snoc prefs.seenHowTo settings.control }
-        begin
+        begin opponents
       _ -> pure unit
 
   Choose settings -> do
     H.modify_ _ { settings = settings }
     changePrefs _ { settings = Just settings }
+
+  ChooseVersus versus -> do
+    H.modify_ _ { versus = versus }
+    changePrefs _ { versus = Just versus }
 
   Change change -> changePrefs change
 
@@ -248,19 +291,20 @@ handleAction = case _ of
     H.modify_ _ { records = Object.empty, overlay = Just (EditPrefs true) }
 
   FromPlay output -> case output of
-    Play.Progress state -> whilePlaying \settings -> do
-      let saved = { settings, state }
+    Play.Progress { state, match } -> whilePlaying \settings -> do
+      let saved = { settings, state, match }
       H.modify_ _ { saved = Just saved }
       H.liftEffect (Storage.save Storage.game saved)
-    Play.Ended state -> whilePlaying \settings -> do
+    Play.Ended { state, match } -> whilePlaying \settings -> do
       forget
-      when (state.score > 0) do
+      -- 対戦の得点は全員の合計なので、1人の記録には入れない
+      when (state.score > 0 && isNothing match) do
         { records, loaded: { config: { rules } } } <- H.get
         date <- today
         let added = Records.insert rules settings (Records.entryOf date state) records
         H.modify_ _ { records = added }
         H.liftEffect (Storage.save Storage.records added)
-    Play.OpenHowTo -> handleAction (Open (HowTo false))
+    Play.OpenHowTo -> handleAction (Open (HowTo Nothing))
     Play.OpenPrefs -> handleAction (Open (EditPrefs false))
     Play.ToTitle -> H.modify_ _ { screen = Title }
   where
@@ -274,12 +318,12 @@ handleAction = case _ of
     offers rules settings && not (freeLetters settings && not (Array.null state.hand))
 
   -- その操作で初めて遊ぶときは、先に遊び方を見せる
-  begin = do
+  begin opponents = do
     { prefs, settings } <- H.get
     if Array.elem settings.control prefs.seenHowTo then do
       seed <- H.liftEffect (randomInt 0 top)
-      H.modify_ _ { screen = Playing settings (Play.New seed) }
-    else H.modify_ _ { overlay = Just (HowTo true) }
+      H.modify_ _ { screen = Playing settings (Play.New seed opponents) }
+    else H.modify_ _ { overlay = Just (HowTo (Just opponents)) }
 
   -- 途中のプレイを捨てる
   forget = do
