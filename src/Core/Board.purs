@@ -2,13 +2,15 @@
 -- |
 -- | 「空き」は駒が入っていないマス、「欠け」は盤面の形にないマスのこと。
 module Core.Board
-  ( Board
+  ( Area
+  , Board
   , module Config
   , Placed
   , Supply
   , Tile
   , adjacent
   , cells
+  , cellsIn
   , draw
   , drawMany
   , empty
@@ -16,12 +18,14 @@ module Core.Board
   , gaps
   , neighbours
   , placed
+  , placedIn
   , put
   , refill
   , remove
   , settle
   , tileAt
   , vacant
+  , whole
   ) where
 
 import Prelude
@@ -34,6 +38,7 @@ import Data.Array as Array
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing)
 import Data.Ord (abs)
+import Data.Set as Set
 import Data.Tuple (Tuple(..))
 
 -- | 文字の駒。id は1回のプレイの中で重ならず、画面が同じ駒の動きを追うのに使う。
@@ -82,18 +87,41 @@ put pos tile board = board
 
 -- | 下の段から、同じ段では左の列から並べた、欠けていないすべてのマス。
 cells :: Board -> Array Pos
-cells board = Array.filter (exists board) do
-  row <- Array.range 0 (board.size.rows - 1)
-  column <- Array.range 0 (board.size.columns - 1)
-  pure { column, row }
+cells board = cellsIn (whole board.size) board
+
+-- | マスの範囲。left と right は列、bottom と top は段で、どれも端を含む。
+type Area = { left :: Int, right :: Int, bottom :: Int, top :: Int }
+
+-- | 盤面の全体。
+whole :: BoardSize -> Area
+whole { columns, rows } = { left: 0, right: columns - 1, bottom: 0, top: rows - 1 }
+
+-- | 範囲の中の、欠けていないマス。並びは cells と同じ。
+-- | 大きな盤面では欠けも多いので、1マスごとに一覧を端から探さず、集合に直してから調べる。
+cellsIn :: Area -> Board -> Array Pos
+cellsIn area board
+  | area.left > area.right || area.bottom > area.top = []
+  | otherwise =
+      Array.filter present do
+        row <- Array.range area.bottom area.top
+        column <- Array.range area.left area.right
+        pure { column, row }
+      where
+      present = if Array.null board.missing then const true else \pos -> not (Set.member (number pos) lacking)
+      lacking = Set.fromFoldable (map number board.missing)
+      number { column, row } = row * board.size.columns + column
 
 -- | 盤面にあるすべての駒。並びは cells と同じ。
 placed :: Board -> Array Placed
-placed board = Array.mapMaybe (\pos -> { tile: _, pos } <$> tileAt board pos) (cells board)
+placed board = placedIn (whole board.size) board
+
+-- | 範囲の中の駒。
+placedIn :: Area -> Board -> Array Placed
+placedIn area board = Array.mapMaybe (\pos -> { tile: _, pos } <$> tileAt board pos) (cellsIn area board)
 
 -- | 空いているマス。並びは cells と同じ。
 gaps :: Board -> Array Pos
-gaps board = Array.filter (vacant board) (cells board)
+gaps board = Array.filter (isNothing <<< tileAt board) (cells board)
 
 -- | 番号の駒を消して空きにする。まだ落とさない。
 remove :: Array Int -> Board -> Board
@@ -107,9 +135,10 @@ settle board = board { columns = Array.mapWithIndex fall board.columns }
   where
   fall column tiles = (foldl land { rest: Array.catMaybes tiles, landed: [] } (Array.range 0 (board.size.rows - 1))).landed
     where
+    lacking = _.row <$> Array.filter (\pos -> pos.column == column) board.missing
     -- 下の段から順に、欠けていないマスへ残りの駒を1つずつ入れる
     land { rest, landed } row
-      | exists board { column, row } = { rest: Array.drop 1 rest, landed: Array.snoc landed (Array.head rest) }
+      | not (Array.elem row lacking) = { rest: Array.drop 1 rest, landed: Array.snoc landed (Array.head rest) }
       | otherwise = { rest, landed: Array.snoc landed Nothing }
 
 -- | 駒を1個引く。補充が尽きていれば Nothing。

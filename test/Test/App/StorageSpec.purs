@@ -8,6 +8,7 @@ import Prelude
 import App.Storage (Slot, decode, encode)
 import App.Storage as Storage
 import Core.Bundled (constants)
+import Core.Config (Hand(..))
 import Core.Records as Records
 import Data.Argonaut.Decode (class DecodeJson)
 import Data.Argonaut.Encode (class EncodeJson)
@@ -27,13 +28,17 @@ spec = describe "App.Storage" do
     constants.storage `shouldEqual`
       { prefs: "letterclear.prefs", records: "letterclear.records", game: "letterclear.game" }
 
-  it "これまでの設定を読め、書き直しても同じ形になる" $
+  it "これまでの設定を読め、書き直しても同じ値になる" $
     kept Storage.prefs "prefs" \prefs -> do
+      -- 「置く」だけの設定は、選べるようになる前の値になる
+      map _.place prefs.settings `shouldEqual` Just { minWordLength: 3, hand: Drawn 5 }
+      map _.keep prefs.settings `shouldEqual` Just false
       prefs.background `shouldEqual` Just "shippo"
       prefs.music `shouldEqual` Just "asagiri"
 
-  it "途中のプレイを読め、書き直しても同じ形になる" $
-    kept Storage.game "game" \{ state } ->
+  it "途中のプレイを読め、書き直しても同じ値になる" $
+    kept Storage.game "game" \{ settings, state } -> do
+      settings.place `shouldEqual` { minWordLength: 3, hand: Drawn 5 }
       state.supply.nextId `shouldEqual` 30
 
   it "これまでの記録を読め、同じルールの記録として見つかる" do
@@ -47,5 +52,6 @@ kept slot name check = do
   case decode slot source of
     Nothing -> fail "読めない"
     Just value -> do
-      encode slot value `shouldEqual` source
+      -- 後から足した項目が増えるだけで、書き直したものからも同じ値を読める
+      map (encode slot) (decode slot (encode slot value)) `shouldEqual` Just (encode slot value)
       check value

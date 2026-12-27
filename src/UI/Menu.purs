@@ -9,7 +9,7 @@ import Prelude
 
 import App.Load (Loaded, Paint, variables)
 import App.Prefs (Prefs, chosen, designMixed, effectStep, musicOff, musicStep)
-import Core.Config (Control(..), Rules, Settings, Text, allowed, minWordLength, withId)
+import Core.Config (Control(..), Hand(..), Rules, Settings, Text, allowed, freeLetters, minWordLength, refills, withId)
 import Data.Array as Array
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.String (joinWith)
@@ -17,7 +17,7 @@ import Data.Tuple (Tuple(..))
 import Halogen.HTML as HH
 import Halogen.HTML.Properties as HP
 import UI.Panel (attr, button, choice, choiceWith, classes, level, picker)
-import UI.Text (boardText, controlText, counted, hintsText, minWordLengthText, refillText, shapeText, timeLimitText)
+import UI.Text (boardText, controlText, counted, handText, hintsText, keepText, minWordLengthText, refillText, shapeText, timeLimitText)
 
 -- -------------------------------------------------------------- ルールの設定
 
@@ -39,15 +39,21 @@ rulesPanel { text, rules, settings, choose, close } =
       , current: settings.refill
       , choose: choose <<< settings { refill = _ }
       }
-  , rule "board" text.board choices.board (boardText text) settings.board settings { board = _ }
+  , rule "keep" text.keep choices.keep (keepText text) settings.keep settings { keep = _ }
+  , rule "board" text.board choices.board.presets (boardText text) settings.board settings { board = _ }
+  , side "board-columns" text.boardColumns settings.board.columns \count -> settings { board { columns = count } }
+  , side "board-rows" text.boardRows settings.board.rows \count -> settings { board { rows = count } }
   , rule "shape" text.shape choices.shape (shapeText text rules) settings.shape settings { shape = _ }
   , case settings.control of
       Trace -> rule "min-word-length" text.minWordLength choices.minWordLength (minWordLengthText text) settings.minWordLength
         settings { minWordLength = _ }
-      _ -> HH.fieldset_
+      Place -> rule "min-word-length" text.minWordLength choices.place.minWordLength (minWordLengthText text) settings.place.minWordLength
+        \count -> settings { place { minWordLength = count } }
+      Swap -> HH.fieldset_
         [ HH.legend_ [ HH.text text.minWordLength ]
         , HH.p_ [ HH.text (counted text.minWordLengthFixed (minWordLength rules settings)) ]
         ]
+  , if settings.control == Place then hand else HH.text ""
   , rule "hints" text.hints choices.hints (hintsText text) settings.hints settings { hints = _ }
   , HH.footer_ [ button "reset-rules" (choose rules.defaults) text.resetRules, button "close-rules" close text.closeRules ]
   ]
@@ -59,9 +65,29 @@ rulesPanel { text, rules, settings, choose, close } =
   rule name label options describe current set =
     choice { name, label, options, describe, current, choose: choose <<< set }
 
+  -- 縦か横のマスの数を、1マスずつ選ぶつまみ
+  side name label current set = level
+    { name, label, least: choices.board.least, top: choices.board.most, current, choose: choose <<< set, done: Nothing }
+
+  -- 手持ち。よく使う数はボタンで、ほかの数はつまみで選ぶ
+  hand = HH.div [ classes [ "group" ] ] $
+    [ choiceWith { enabled: const true, note: if freeLetters settings then text.handUnused else "" }
+        { name: "hand-kind"
+        , label: text.hand
+        , options: choices.place.hands
+        , describe: handText text
+        , current: settings.place.hand
+        , choose: choose <<< withHand
+        }
+    ] <> case settings.place.hand of
+      OneEach -> []
+      Drawn count ->
+        [ level { name: "hand-count", label: text.handSize, least: 1, top: choices.place.mostHand, current: count, choose: choose <<< withHand <<< Drawn, done: Nothing } ]
+  withHand chosen = settings { place { hand = chosen } }
+
   refillNote = joinWith " " $
     (if Array.all (allowed settings) choices.refill then [] else [ text.refillNeedsTime ])
-      <> if settings.control == Place then [ text.refillNoneForPlace ] else []
+      <> if settings.control == Place then [ text.refillNoneForPlace ] else if refills settings then [] else [ text.refillUnused ]
 
   -- 無制限のまま制限時間をなくしたら、補充を選べる値に戻す
   withinLimit changed
@@ -102,6 +128,7 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
   , level
       { name: "sound-volume"
       , label: text.soundVolume
+      , least: 0
       , top: sound.volumeSteps
       , current: effectStep sound prefs
       , choose: \step -> change _ { soundStep = Just step }
@@ -118,6 +145,7 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
   , level
       { name: "music-volume"
       , label: text.musicVolume
+      , least: 0
       , top: sound.volumeSteps
       , current: musicStep sound prefs
       , choose: setMusicStep

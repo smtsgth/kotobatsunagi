@@ -10,7 +10,8 @@ module Core.Records
 
 import Prelude
 
-import Core.Config (Rules, Settings, freeLetters, minWordLength)
+import Core.Bundled (constants)
+import Core.Config (Control(..), Hand(..), Rules, Settings, freeLetters, minWordLength)
 import Core.State (State)
 import Data.Argonaut.Core (caseJsonObject, fromObject, fromString, jsonNull, stringify)
 import Data.Argonaut.Encode (encodeJson)
@@ -31,11 +32,17 @@ type Records = Object (Array Entry)
 -- | 記録を分ける鍵。項目を足したり名前を変えたりすると、保存してある記録に届かなくなる。
 -- | 操作によって最短の長さが決まるときは、選んだ値の違いで記録を分けない。
 keyOf :: Rules -> Settings -> String
-keyOf rules settings = stringify (caseJsonObject jsonNull (fromObject <<< dropShape <<< markFree) (encodeJson fixed))
+keyOf rules settings = stringify (caseJsonObject jsonNull (fromObject <<< dropShape <<< markKeep <<< markHand <<< Object.delete "place" <<< markFree) (encodeJson fixed))
   where
   fixed = settings { minWordLength = minWordLength rules settings }
   -- 配られた駒だけを置いていた頃の「補充なし」とは、条件が違うので分ける
   markFree = if freeLetters settings then Object.insert "letters" (fromString "free") else identity
+  -- 手持ちを選べるようにする前の記録も、そのときの数の記録として続ける
+  markHand =
+    if settings.control /= Place || freeLetters settings || settings.place.hand == Drawn constants.before.place.hand then identity
+    else Object.insert "hand" (encodeJson settings.place.hand)
+  -- 駒を残せるようにする前の記録も、消える記録として続ける
+  markKeep = if settings.keep then identity else Object.delete "keep"
   -- 形を選べるようにする前の記録も、長方形の記録として続ける
   dropShape = if settings.shape == Nothing then Object.delete "shape" else identity
 

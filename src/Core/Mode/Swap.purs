@@ -1,7 +1,8 @@
 -- | 自動判定の操作。上下左右の隣の駒と入れ替え、一直線に並んだ単語を自動で消す。
 -- | 落ちてきた駒や補充された駒でも単語が並べば、続けて消える(連鎖)。
 module Core.Mode.Swap
-  ( hint
+  ( countSwaps
+  , hint
   , play
   , start
   , swapped
@@ -10,17 +11,51 @@ module Core.Mode.Swap
 
 import Prelude
 
-import Core.Board (Board, Pos, Supply, neighbours, placed, put, tileAt)
-import Core.State (Event(..), Hint, Rejection(..), Setup, State, collapse, deal, dealUntil, isNew, lengths, lined, makes, newWord, preferEasy)
-import Core.Words (everywhere)
+import Core.Board (Board, Pos, Supply, cells, draw, empty, neighbours, placed, put, tileAt)
+import Core.Config (Amount(..), boardShape)
+import Core.Dictionary (contains)
+import Core.Random (Gen, weighted)
+import Core.State (Event(..), Hint, Rejection(..), Setup, State, collapse, dealUntil, fresh, isNew, lengths, lined, makes, newWord, preferEasy)
+import Core.Words (changed)
+import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..))
-import Data.Maybe (Maybe(..), isJust)
+import Data.Foldable (foldl)
+import Data.Maybe (Maybe(..), isJust, maybe)
 import Data.Tuple (Tuple(..))
 
 -- | 単語が1つも並んでおらず、作れる入れ替えが1か所以上ある盤面になるまで作り直す。
 start :: Setup -> Supply -> State
-start setup = dealUntil setup (\state -> not (lined setup state) && not (Array.null (swaps setup state))) (deal setup)
+start setup = dealUntil setup (\state -> not (lined setup state) && isJust (firstSwap (isNew setup state) setup state)) (scatter setup)
+
+-- | 下の段の左から順に駒を置く。単語が並ぶ駒が出たら、並ばない文字の中から引き直す。
+-- | すべて置いてから確かめると、大きな盤面では必ずどこかに単語が並び、いつまでも決まらない。
+scatter :: Setup -> Supply -> State
+scatter setup supply = fresh setup filled.board (filled.supply { remaining = supply.remaining })
+  where
+  blank = empty (boardShape setup.rules setup.settings)
+  filled = foldl fill { board: blank, supply: supply { remaining = Unlimited } } (cells blank)
+
+  fill current pos = case draw setup.tiles.tiles current.supply of
+    Nothing -> current
+    Just (Tuple tile left) ->
+      let
+        Tuple letter gen = pick redraws tile.letter left.gen
+      in
+        { board: put pos (Just tile { letter = letter }) current.board, supply: left { gen = gen } }
+    where
+    fits = not <<< makes (contains setup.dictionary) setup current.board pos
+
+    -- 並ばない文字をすべて調べるのは遅いので、先に何度か引き直してみる
+    pick :: Int -> String -> Gen -> Tuple String Gen
+    pick tries letter gen
+      | fits letter = Tuple letter gen
+      | tries > 0 = let Tuple other next = weighted setup.tiles.tiles gen in pick (tries - 1) other next
+      | otherwise = case Array.filter (fits <<< _.letter) setup.tiles.tiles of
+          -- どの文字でも単語が並ぶなら、そのまま置く。盤面ごと作り直すことになる
+          [] -> Tuple letter gen
+          others -> weighted others gen
+  redraws = 5
 
 -- | 2つのマスの駒を入れ替えた盤面。
 swapped :: Pos -> Pos -> Board -> Board
@@ -34,39 +69,58 @@ play setup state a b
       let
         moved = state { board = swapped a b state.board }
       in
-        case chain setup [] moved of
+        case chain setup state.board [] moved of
           [] -> Left NoWord
           events -> Right (Array.cons (Moved moved) events)
 
--- | 並んだ単語がなくなるまで、1つずつ消す。
+-- | 並んだ単語がなくなるか、maxChain 回になるまで、1つずつ消す。
+-- | 縦に長い盤面では、1語消えるたびに多くの駒がずれ、放っておくと連鎖が何百回も続く。
 -- | 同じ単語を何度も使える設定でも必ず止まるよう、1回の連鎖では同じ単語を1度しか消さない。
-chain :: Setup -> Array String -> State -> Array Event
-chain setup cleared state = case found of
-  Nothing -> []
-  Just { made, ids } ->
+-- |
+-- | before は手を打つ前の盤面。そこから変わったマスを通る並びだけを調べる。
+-- | 前の連鎖を途中で止めたときに残った単語は、駒が動くまで消さない。
+chain :: Setup -> Board -> Array String -> State -> Array Event
+chain setup before cleared state = case found of
+  Just { made, ids } | Array.length cleared < setup.rules.modes.swap.maxChain ->
     let
       next = collapse setup made ids state
     in
-      [ Cleared { made: [ made ], ids }, Settled next ] <> chain setup (Array.snoc cleared made.word) next
+      [ Cleared { made: [ made ], ids }, Settled next ] <> chain setup before (Array.snoc cleared made.word) next
+  _ -> []
   where
   -- 今の盤面に並んでいる単語のうち、次に消すもの。最も長いものを選ぶ
-  found = newWord setup state (Array.filter (\line -> not (Array.elem line.word cleared)) (everywhere (lengths setup) state.board))
+  found = newWord setup state (Array.filter (\line -> not (Array.elem line.word cleared)) (changed before (lengths setup) state.board))
 
--- | 入れ替えると単語ができる、2つのマスの組。空になったら終わり。
+-- | 入れ替えると単語ができる、2つのマスの組。
 swaps :: Setup -> State -> Array (Tuple Pos Pos)
-swaps setup state = swapsMaking (isNew setup state) setup state
+swaps setup state = placed state.board >>= (swapsAt (isNew setup state) setup state <<< _.pos)
+
+-- | 入れ替えの数。0 になったら終わり。countLimit を超えたら、そこで数えるのをやめる。
+countSwaps :: Setup -> State -> Int
+countSwaps setup state = go 0 0
+  where
+  tiles = placed state.board
+  go index count = case tiles !! index of
+    Just { pos } | count <= setup.rules.countLimit -> go (index + 1) (count + Array.length (swapsAt (isNew setup state) setup state pos))
+    _ -> count
+
+-- | accept が認める単語ができる、最初の入れ替え。見つかった所で探すのをやめる。
+firstSwap :: (String -> Boolean) -> Setup -> State -> Maybe (Tuple Pos Pos)
+firstSwap accept setup state = Array.findMap (Array.head <<< swapsAt accept setup state <<< _.pos) (placed state.board)
 
 -- | 単語ができる入れ替えを1つ、2つのマスで示す。
 hint :: Setup -> State -> Maybe Hint
-hint setup state = preferEasy setup state (\accept -> swapsMaking accept setup state)
+hint setup state = preferEasy setup state (\accept -> firstSwap accept setup state)
   <#> \(Tuple a b) -> { cells: [ a, b ], tile: Nothing, letter: Nothing }
 
--- | accept が認める単語ができる入れ替え。同じ組を2度数えないよう、右と上の隣だけを見る。
-swapsMaking :: (String -> Boolean) -> Setup -> State -> Array (Tuple Pos Pos)
-swapsMaking accept setup state = do
-  { pos } <- placed state.board
+-- | そのマスとの、accept が認める単語ができる入れ替え。同じ組を2度数えないよう、右と上の隣だけを見る。
+swapsAt :: (String -> Boolean) -> Setup -> State -> Pos -> Array (Tuple Pos Pos)
+swapsAt accept setup state pos = do
   other <- [ pos { column = pos.column + 1 }, pos { row = pos.row + 1 } ]
   if isJust (tileAt state.board other) && ready pos other then [ Tuple pos other ] else []
   where
   -- 並びが変わるのは入れ替えた2マスを通る所だけなので、そこだけを調べる
-  ready a b = Array.any (makes accept setup (swapped a b state.board)) [ a, b ]
+  ready a b = Array.any made [ a, b ]
+    where
+    after = swapped a b state.board
+    made at = maybe false (makes accept setup after at <<< _.letter) (tileAt after at)

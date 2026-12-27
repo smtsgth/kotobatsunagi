@@ -3,7 +3,7 @@ module Test.Core.GameSpec (spec) where
 import Prelude
 
 import Core.Board (gaps, placed)
-import Core.Config (Amount(..), Control)
+import Core.Config (Amount(..), Control, Hand(..))
 import Core.Config as Config
 import Core.Game (Game, Move(..), final, hint, movesLeft, play, start, tick, timeUp)
 import Core.Mode.Swap (swaps)
@@ -20,12 +20,14 @@ import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Set as Set
 import Data.String (joinWith)
 import Data.Tuple (Tuple(..))
-import Effect.Aff (Aff)
+import Effect.Aff (Aff, throwError)
+import Effect.Exception (error)
 import Effect.Class (liftEffect)
 import Test.Fixture (at, boardOf, drawn, evenly, failLeft, setupWith, shipped)
 import Test.QuickCheck ((<?>), quickCheck')
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (fail, shouldEqual)
+import Tools.Files (readDictionary)
 
 spec :: Spec Unit
 spec = do
@@ -112,6 +114,33 @@ spec = do
       Array.length game.state.hand `shouldEqual` 5
       game.state.supply.remaining `shouldEqual` Limited 30
 
+    it "手持ちの数を選べ、全文字を1個ずつ持って始めることもできる" do
+      prepared <- setup Config.Place
+      let begin hand = start prepared { settings { place { hand = hand } } } 1
+      Array.length (begin (Drawn 64)).state.hand `shouldEqual` 64
+      let every = (begin OneEach).state
+      map _.letter every.hand `shouldEqual` map _.letter prepared.tiles.tiles
+      -- 番号は、盤面の駒とも、これから引く駒とも重ならない
+      let ids = map _.id every.hand <> map _.tile.id (placed every.board)
+      Array.length (Array.nub ids) `shouldEqual` Array.length ids
+      Array.all (_ < every.supply.nextId) ids `shouldEqual` true
+
+    it "全文字を1個ずつ持つときは、補充がなくても手持ちを置き、使った駒は増えない" do
+      prepared <- setup Config.Place
+      let game = start prepared { settings { refill = Limited 0, place { hand = OneEach } } } 1
+      tile <- maybe (throwError (error "手持ちがない")) pure (Array.head game.state.hand)
+      pos <- maybe (throwError (error "空きがない")) pure (Array.head (gaps game.state.board))
+      next <- move (Place tile.id pos) game
+      Array.length next.state.hand `shouldEqual` (Array.length game.state.hand - 1)
+
+    it "最短を2文字にすると、2文字の単語も消える" do
+      game <- example Config.Place [ "ね.", ".." ]
+      let ready shortest = game { setup { settings { place { minWordLength = shortest } } }, state { hand = [ { id: 90, letter: "こ" } ] } }
+      two <- move (Place 90 (at 1 1)) (ready 2)
+      two.state.score `shouldEqual` 40
+      three <- move (Place 90 (at 1 1)) (ready 3)
+      three.state.score `shouldEqual` 0
+
     it "置いてできた単語だけを消し、落とさず、手持ちを1個足す" do
       game <- example Config.Place [ "とけい", "さ.ら", "..." ]
       let ready = game { state { hand = [ { id: 90, letter: "く" }, { id: 91, letter: "ま" } ] } }
@@ -196,6 +225,41 @@ spec = do
                 && (prepared.settings.control == Config.Trace || not hasWord)
         in
           Array.all check games <?> show { seed, picks }
+
+    it "駒を残す設定では、どの操作でも盤面から駒が減らず、同じ単語は2度数えない" do
+      let keeping game = game { setup { settings { keep = true } } }
+      trace <- keeping <$> example Config.Trace sample
+      traced <- move (Trace neko) trace
+      traced.state.board `shouldEqual` trace.state.board
+      traced.state.score `shouldEqual` 40
+      rejection (Trace neko) traced `shouldEqual` Just (AlreadyUsed "ねこ")
+      swap <- keeping <$> example Config.Swap [ "さらく", "いぬま" ]
+      swappedOnce <- move (Swap (at 1 1) (at 2 1)) swap
+      drawn swappedOnce.state.board `shouldEqual` [ "さくら", "いぬま" ]
+      swappedOnce.state.supply.remaining `shouldEqual` Limited 30
+      place <- keeping <$> example Config.Place [ "さく.", "..く", "..だ" ]
+      placedOnce <- move (Place 90 (at 2 2)) (place { state { hand = [ { id: 90, letter: "ら" } ] } })
+      drawn placedOnce.state.board `shouldEqual` [ "さくら", "..く", "..だ" ]
+      placedOnce.state.score `shouldEqual` 90
+
+    it "64×64でも、本物の単語の一覧で、単語の並ばない盤面から始まる" do
+      config <- shipped
+      dictionary <- liftEffect (readDictionary config)
+      for_ [ Config.Swap, Config.Place ] \control -> for_ [ Nothing, Just "bumpy" ] \shape -> do
+        let
+          prepared =
+            { rules: config.rules
+            , settings: config.rules.defaults { control = control, shape = shape, board = { columns: 64, rows: 64 }, place { minWordLength = 2 } }
+            , tiles: config.tiles
+            , dictionary
+            , easy: Set.empty
+            }
+          game = start prepared 1
+          tiles = Array.length (placed game.state.board)
+          room = 64 * 64 - Array.length game.state.board.missing
+        lined prepared game.state `shouldEqual` false
+        (movesLeft game > 0) `shouldEqual` true
+        tiles `shouldEqual` (if control == Config.Swap then room else room / 2)
 
   describe "Core.Game の時計" do
     it "経過した分だけ減り、0で時間切れになる" do

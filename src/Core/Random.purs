@@ -16,7 +16,7 @@ import Core.Bundled (constants)
 import Core.Config (TileWeight)
 import Data.Argonaut.Decode (class DecodeJson)
 import Data.Argonaut.Encode (class EncodeJson)
-import Data.Array as Array
+import Data.Array ((!!))
 import Data.Foldable (sum)
 import Data.Int.Bits (shl, xor, zshr)
 import Data.Maybe (Maybe(..))
@@ -57,14 +57,14 @@ below limit gen = Tuple ((x `zshr` 1) `mod` max 1 limit) next
 
 -- | weight に比例した確率で文字を1つ選ぶ。
 weighted :: Array TileWeight -> Gen -> Tuple String Gen
-weighted tiles gen = Tuple (pick roll tiles) next
+weighted tiles gen = Tuple (pick roll 0) next
   where
   Tuple roll next = below (sum (map _.weight tiles)) gen
 
   -- 重みの合計までの数を引き、先頭から重みを引いていって、尽きた所の文字を選ぶ
-  pick :: Int -> Array TileWeight -> String
-  pick rest items = case Array.uncons items of
+  pick :: Int -> Int -> String
+  pick rest index = case tiles !! index of
     Nothing -> ""
-    Just { head, tail }
-      | rest < head.weight -> head.letter
-      | otherwise -> pick (rest - head.weight) tail
+    Just { letter, weight }
+      | rest < weight -> letter
+      | otherwise -> pick (rest - weight) (index + 1)

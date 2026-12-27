@@ -1,5 +1,6 @@
 {
   "random": { "scramble": 1540483477, "warmUp": 8, "shifts": { "first": 13, "second": 17, "third": 5 } },
   "noise": { "multiplier": 1664525, "increment": 1013904223 },
-  "storage": { "prefs": "letterclear.prefs", "records": "letterclear.records", "game": "letterclear.game" }
+  "storage": { "prefs": "letterclear.prefs", "records": "letterclear.records", "game": "letterclear.game" },
+  "before": { "keep": false, "place": { "minWordLength": 3, "hand": 5 } }
 }

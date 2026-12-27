@@ -523,3 +523,135 @@ test("駒は明朝体、それ以外は丸ゴシックで出る", async ({ page 
   });
   expect(loaded).toEqual(["loaded", "loaded"]);
 });
+
+// 1つの辺が64マスの盤面で始める。どの駒も「ね」か「こ」
+async function openLarge(page, choices) {
+  await open(page, { letters: ["ね", "こ"], words: ["こねこね", "ねこ"] });
+  await setRules(page, { ...choices, 盤面: "64×64" });
+  await expect(page.locator("#summary")).toContainText("64×64");
+  await begin(page);
+  await ready(page);
+}
+const scrolled = (page) => page.locator("#view").evaluate((view) => [view.scrollLeft, view.scrollTop]);
+// 枠の真ん中に近い、見えている駒
+const inView = async (page) => {
+  const { x, y, width, height } = await page.locator("#view").boundingBox();
+  return (await readTiles(page)).filter((tile) => tile.x > x + 60 && tile.x < x + width - 60 && tile.y > y + 60 && tile.y < y + height - 60);
+};
+
+test("縦と横を1マスずつ選べ、64×64でも画面に収まり、見えている駒だけを描く", async ({ page }) => {
+  await openLarge(page, {});
+  await settled(page);
+  expect(await page.locator(".tile").count()).toBeLessThan(1000);
+  expect(await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
+
+  // 矢印で動かした先でも、なぞって単語を作れる
+  const before = await scrolled(page);
+  await press(page, "pan-right", "pan-up");
+  await expect.poll(async () => (await scrolled(page))[0]).toBeGreaterThan(before[0] + 100);
+  await expect.poll(async () => (await scrolled(page))[1]).toBeLessThan(before[1] - 100);
+  await page.waitForTimeout(500);
+  const tiles = await inView(page);
+  const from = tiles.find((a) => a.letter === "ね" && tiles.some((b) => b.letter === "こ" && isNext(a, b)));
+  await drag(page, from, tiles.find((b) => b.letter === "こ" && isNext(from, b)));
+  await expect(page.locator("#score")).toHaveText("40点");
+
+  await press(page, "pause", "to-title", "open-rules");
+  await page.locator("#board-columns").fill("37");
+  await page.locator("#board-rows").fill("9");
+  await page.locator("#close-rules").click();
+  await expect(page.locator("#summary")).toContainText("37×9");
+});
+
+test("大きな盤面では、ヒントの駒が見える所まで動く", async ({ page }) => {
+  await openLarge(page, {});
+  await press(page, "hint");
+  await page.waitForTimeout(700);
+  await expect(page.locator(".tile.hinted")).toHaveCount(2);
+  await expect(page.locator(".tile.hinted").first()).toBeInViewport({ ratio: 1 });
+});
+
+test("大きな盤面は、2本の指で動かせ、選びかけの駒は手放す", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "指のある端末だけ");
+  await openLarge(page, {});
+  const client = await page.context().newCDPSession(page);
+  const touch = (type, ...points) => client.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  const [left, top] = await scrolled(page);
+  await touch("touchStart", [100, 300]);
+  await touch("touchStart", [100, 300], [200, 300]);
+  await touch("touchMove", [70, 260], [170, 260]);
+  await touch("touchMove", [40, 220], [140, 220]);
+  await touch("touchEnd");
+  expect(await scrolled(page)).toEqual([left + 60, top + 80]);
+  await expect(page.locator(".tile.selected")).toHaveCount(0);
+  await expect(page.locator("#score")).toHaveText("0点");
+});
+
+test("置く操作の大きな盤面は、1本の指で動かせる", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "指のある端末だけ");
+  await openLarge(page, { 操作: "置く" });
+  const client = await page.context().newCDPSession(page);
+  const touch = (type, ...points) => client.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
+  const [, top] = await scrolled(page);
+  await touch("touchStart", [150, 320]);
+  for (const y of [300, 270, 240, 210]) await touch("touchMove", [150, y]);
+  await touch("touchEnd");
+  await expect.poll(async () => (await scrolled(page))[1]).toBeGreaterThan(top + 40);
+});
+
+test("手持ちを64個まで増やせ、置く操作だけの最短を2文字にできる", async ({ page }) => {
+  await open(page, { letters: ["ね"], words: ["ねね"], rules: withPlace({ filledRatio: 0 }) });
+  await setRules(page, { 操作: "置く", 単語の最短: "2文字", 手持ち: "64個" });
+  await expect(page.locator("#summary")).toContainText("手持ち 64個");
+  await begin(page);
+  const hand = page.locator(".hand-tile");
+  await expect(hand).toHaveCount(64);
+  for (const [column, tile] of [[0, 0], [1, 3]]) {
+    await hand.nth(tile).click();
+    const { x, y } = await cellPoint(page, column, 5);
+    await page.mouse.click(x, y);
+    await ready(page);
+  }
+  await expect(page.locator("#score")).toHaveText("40点");
+  // 横にはみ出した最後の駒も選べる
+  await hand.last().scrollIntoViewIfNeeded();
+  await hand.last().click();
+  await expect(hand.last()).toHaveClass(/selected/);
+  await press(page, "pause", "to-title", "open-rules");
+  await page.locator("#hand-count").fill("33");
+  await page.locator("#close-rules").click();
+  await expect(page.locator("#summary")).toContainText("手持ち 33個");
+});
+
+test("全文字を1個ずつ持つと、補充なしでも手持ちを置き、駒は減っていく", async ({ page }) => {
+  await page.goto("./");
+  await setRules(page, { 操作: "置く", 駒の補充: "なし", 手持ち: "全文字を1個ずつ" });
+  await begin(page);
+  const hand = page.locator(".hand-tile");
+  await expect(hand).toHaveCount(70);
+  expect(new Set(await hand.allTextContents()).size).toBe(70);
+  expect(await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
+  const taken = new Set((await readTiles(page)).map(({ column, row }) => `${column},${row}`));
+  // 縦の短い画面では上下の端の段が隠れるので、真ん中の段に置く
+  const [column, row] = [0, 1, 2, 3, 4].flatMap((c) => [2, 3].map((r) => [c, r])).find((p) => !taken.has(p.join()));
+  await hand.first().click();
+  const { x, y } = await cellPoint(page, column, row);
+  await page.mouse.click(x, y);
+  await expect(hand).toHaveCount(69);
+});
+
+test("つながった駒を残す設定では、単語を作っても駒が減らず、補充も使わない", async ({ page }) => {
+  await open(page, { letters: ["ね", "こ"], words: ["こねこね", "ねこ"] });
+  await setRules(page, { つながった駒: "残す" });
+  await expect(page.locator("#summary")).toContainText("つながった駒 残す");
+  await begin(page);
+  await ready(page);
+  const letters = async () => (await readTiles(page)).map((tile) => tile.letter).join("");
+  const before = await letters();
+  await makeCat(page);
+  await expect(page.locator("#score")).toHaveText("40点");
+  await ready(page);
+  expect(await letters()).toBe(before);
+  await expect(page.locator("#refill")).toHaveText("");
+  await expect(page.locator("#left")).toContainText("作れます");
+});

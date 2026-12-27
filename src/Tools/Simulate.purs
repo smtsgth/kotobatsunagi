@@ -2,7 +2,7 @@
 -- | 規則や確率を変えたときに、終わらなくなっていないか、点が偏っていないかを確かめるのに使う。
 -- |
 -- | 使い方: npm run simulate -- <trace|swap|place> <回数> [最初の種] [形] [大きさ] [補充の数]
--- | 形は rules.json の shapes の id か rectangle、大きさは choices.board の番号(0から)
+-- | 形は rules.json の shapes の id か rectangle、大きさは choices.board.presets の番号(0から)
 module Tools.Simulate (main) where
 
 import Prelude
@@ -60,7 +60,7 @@ main = do
       , settings: config.rules.defaults
           { control = control
           , shape = if shape == Just "rectangle" then Nothing else shape
-          , board = fromMaybe config.rules.defaults.board (size >>= (config.rules.choices.board !! _))
+          , board = fromMaybe config.rules.defaults.board (size >>= (config.rules.choices.board.presets !! _))
           , refill = maybe config.rules.defaults.refill Limited refill
           }
       , tiles: config.tiles

@@ -9,10 +9,13 @@ module Core.Words
   , Path
   , PathProblem(..)
   , Range
+  , changed
   , everywhere
+  , firstPath
   , longest
   , makeable
   , paths
+  , spelled
   , through
   , validate
   ) where
@@ -21,13 +24,13 @@ import Prelude
 
 import Core.Board (Board, Pos, Tile, adjacent, placed, tileAt)
 import Core.Dictionary (Dictionary, hasPrefix)
+import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..), note)
 import Data.Foldable (and, foldl)
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), maybe)
 import Data.Set (Set)
 import Data.Set as Set
-import Data.String (joinWith)
 import Data.Traversable (traverse)
 
 -- | つないだマス。先に通ったものから並べる。
@@ -75,19 +78,32 @@ validate length board path = do
 type Found = { word :: String, path :: Path }
 
 -- | accept が認める単語を、重複なしで集める。同じ単語を何通りにつなげても1つと数える。
-makeable :: Range -> Dictionary -> (String -> Boolean) -> Board -> Set String
-makeable range dictionary accept board = Set.fromFoldable (map _.word (search range dictionary accept board))
+-- | limit 語を超えたら、残りの駒は調べない。大きな盤面をすべて調べると、1手ごとに何秒もかかる。
+makeable :: Int -> Range -> Dictionary -> (String -> Boolean) -> Board -> Set String
+makeable limit range dictionary accept board = go 0 Set.empty
+  where
+  starts = placed board
+  go index found = case starts !! index of
+    Just { pos } | Set.size found <= limit ->
+      go (index + 1) (foldl (flip (Set.insert <<< _.word)) found (searchFrom range dictionary accept board pos))
+    _ -> found
 
 -- | accept が認める単語になる、すべてのつなぎ方。
 paths :: Range -> Dictionary -> (String -> Boolean) -> Board -> Array Path
-paths range dictionary accept board = map _.path (search range dictionary accept board)
+paths range dictionary accept board =
+  placed board >>= \{ pos } -> map _.path (searchFrom range dictionary accept board pos)
 
--- | すべての駒から始めて、隣の駒へ1つずつ伸ばす深さ優先探索。
+-- | paths の最初の1つ。見つかった所で探すのをやめる。
+firstPath :: Range -> Dictionary -> (String -> Boolean) -> Board -> Maybe Path
+firstPath range dictionary accept board =
+  Array.findMap (\{ pos } -> _.path <$> Array.head (searchFrom range dictionary accept board pos)) (placed board)
+
+-- | 1つの駒から始めて、隣の駒へ1つずつ伸ばす深さ優先探索。
 -- |
 -- | 総当たりでは組み合わせが多すぎるので、「今の文字で始まる語」が辞書になくなった所で打ち切る。
 -- | 辞書は並べ替え済みで、この確認は二分探索で済む。
-search :: Range -> Dictionary -> (String -> Boolean) -> Board -> Array Found
-search range dictionary accept board = placed board >>= \{ pos } -> extend [] "" pos
+searchFrom :: Range -> Dictionary -> (String -> Boolean) -> Board -> Pos -> Array Found
+searchFrom range dictionary accept board = extend [] ""
   where
   -- before はここまでの経路、prefix はその文字。pos を足して調べ、さらに隣へ伸ばす
   extend :: Path -> String -> Pos -> Array Found
@@ -118,41 +134,73 @@ type Line = { word :: String, path :: Array Pos }
 
 -- | 盤面全体の並び。横を先に下の段から、次に縦を左の列から並べる。
 everywhere :: Range -> Board -> Array Line
-everywhere range board =
-  (Array.range 0 (board.size.rows - 1) >>= rowLines range board)
-    <> (Array.range 0 (board.size.columns - 1) >>= columnLines range board)
+everywhere range board = linesWhere (\_ _ -> true) range board
 
--- | そのマスを含む並び。駒を1つ動かした後は、盤面全体の代わりにここだけを調べればよい。
+-- | before から駒が変わったマスを含む並び。並べる順は everywhere と同じ。
+-- | 大きな盤面で、1手ごとに全体を読み直さずに済ませる。
+changed :: Board -> Range -> Board -> Array Line
+changed before = linesWhere \pos tile -> map _.id (tileAt before pos) /= Just tile.id
+
+-- | そのマスを含む並び。
 through :: Range -> Board -> Pos -> Array Line
-through range board pos =
-  Array.filter (\line -> Array.elem pos line.path)
-    (rowLines range board pos.row <> columnLines range board pos.column)
+through range board pos = linesWhere (\at _ -> at == pos) range board
 
-rowLines :: Range -> Board -> Int -> Array Line
-rowLines range board row = windows range board do
-  column <- Array.range 0 (board.size.columns - 1)
-  pure { column, row }
+-- | wanted に合う駒を1つでも含む並び。
+linesWhere :: (Pos -> Tile -> Boolean) -> Range -> Board -> Array Line
+linesWhere wanted range board = (rows >>= windows wanted range board) <> (columns >>= windows wanted range board)
+  where
+  rows = do
+    row <- Array.range 0 (board.size.rows - 1)
+    pure (Array.range 0 (board.size.columns - 1) <#> \column -> { column, row })
+  -- 段は下から数えるので、上から読むために大きいほうから並べる
+  columns = do
+    column <- Array.range 0 (board.size.columns - 1)
+    pure (Array.range (board.size.rows - 1) 0 <#> \row -> { column, row })
 
--- | 段は下から数えるので、上から読むために大きいほうから並べる。
-columnLines :: Range -> Board -> Int -> Array Line
-columnLines range board column = windows range board do
-  row <- Array.range (board.size.rows - 1) 0
-  pure { column, row }
-
--- | 一直線のマスから、長さが範囲に入り、駒が途切れずに続く部分をすべて取り出す。
+-- | 一直線のマスから、長さが範囲に入り、駒が途切れずに続き、wanted に合う部分をすべて取り出す。
 -- | 「さくら」が並んでいれば、範囲によっては「さく」や「くら」も含む。
-windows :: Range -> Board -> Array Pos -> Array Line
-windows range board cells = do
-  start <- Array.range 0 (Array.length cells - 1)
-  let longestHere = min range.max (Array.length cells - start)
-  -- Array.range は上下が逆だと逆順に数えるので、短すぎるときは先に除く
-  if longestHere < range.min then []
-  else do
-    length <- Array.range range.min longestHere
-    let path = Array.slice start (start + length) cells
-    case traverse (tileAt board) path of
-      Nothing -> []
-      Just tiles -> [ { word: joinWith "" (map _.letter tiles), path } ]
+windows :: (Pos -> Tile -> Boolean) -> Range -> Board -> Array Pos -> Array Line
+windows wanted range board line = if Array.any (maybe false _.wanted) tiles then Array.mapWithIndex const line >>= from else []
+  where
+  tiles = line <#> \pos -> tileAt board pos <#> \tile -> { letter: tile.letter, wanted: wanted pos tile }
+  from start = extend start start "" false []
+
+  -- 始まりを決め、途切れるか最長になるまで1文字ずつ伸ばす
+  extend :: Int -> Int -> String -> Boolean -> Array Line -> Array Line
+  extend start index word hit found = case join (tiles !! index) of
+    Just tile | index - start < range.max ->
+      let
+        longer = word <> tile.letter
+        touched = hit || tile.wanted
+        line' = { word: longer, path: Array.slice start (index + 1) line }
+      in
+        extend start (index + 1) longer touched
+          (if touched && index - start + 1 >= range.min then Array.snoc found line' else found)
+    _ -> found
+
+-- | そのマスに letter を置いたときに、そのマスを通って並ぶ文字列。今そのマスにある駒は見ない。
+-- | 場所は返さない代わりに through より速い。周りを読むのは letter を渡す前の1度だけなので、
+-- | 同じマスでいくつもの文字を試すときは、letter の手前まで渡したものを使い回す。
+spelled :: Range -> Board -> Pos -> String -> Array String
+spelled range board pos = \letter -> map (\{ before, after } -> before <> letter <> after) around'
+  where
+  around' = axis (\n -> pos { column = pos.column + n }) <> axis (\n -> pos { row = pos.row - n })
+  axis at = do
+    before <- ends (\word next -> next <> word) (at <<< negate)
+    after <- ends (<>) at
+    let length = before.length + 1 + after.length
+    if length >= range.min && length <= range.max then [ { before: before.word, after: after.word } ] else []
+
+  -- 隣から外へ、途切れるまでの文字列。何もつなげない場合も含む
+  ends join' at = go 1 [ { word: "", length: 0 } ] ""
+    where
+    go n found word = case tileAt board (at n) of
+      Just tile | n < range.max ->
+        let
+          longer = join' word tile.letter
+        in
+          go (n + 1) (Array.snoc found { word: longer, length: n }) longer
+      _ -> found
 
 -- | 最も長いもの。同じ長さなら先に並んでいるもの。
 longest :: Array Line -> Maybe Line
