@@ -69,7 +69,5 @@
   --shake-width: 5px;
   /* letter-font は駒の文字、text-font はそれ以外の文字 */
   --letter-font: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
-  /* 意味には、同梱のフォントにない漢字が多く出るので、端末の書体でそろえる */
-  --meaning-font: "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
   --text-font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
 }

@@ -1,12 +1,16 @@
 // 駒以外の文字に使う丸ゴシックから、画面に出る文字だけを取り出し、小さなフォントを作る。
 //
-// 元のフォントの場所、書体の太さ、いつも入れる文字の範囲は tools/settings.json の font にある。
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+// - いつも使う文字(英数字、かな、設定ファイルの漢字)は、太さごとに1つのファイルにする。theme.css から使う。
+// - 単語の意味だけに出る漢字は約4,300字あり、まとめると約1MBになる。よく出る順に小さなファイルに分け、
+//   どのファイルにどの字があるか(unicode-range)を meaning.css に書く。ブラウザは、画面に出た文字の入っている
+//   ファイルだけを読む。meaning.css も小さくないので、題名画面を待たせないよう index.html が後から読む。
+// 書体の場所、太さ、分ける大きさ、いつも入れる文字の範囲は settings.json の font にある。
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import subsetFont from "subset-font";
 import settings from "./settings.json" with { type: "json" };
 
+const { family, source, target, ranges, weights, meaning, lettersPerFile } = settings.font;
 const config = "public/config/";
-const { source, target, ranges, weights } = settings.font;
 
 // 範囲の両端は、文字コードを16進数で書いた文字列
 const range = ([first, last]) => {
@@ -14,12 +18,38 @@ const range = ([first, last]) => {
   return Array.from({ length: high - low + 1 }, (_, n) => String.fromCodePoint(low + n)).join("");
 };
 
-// 英数字と記号、かなはすべて入れる。漢字は設定ファイルにあるものだけ
 const texts = await Promise.all((await readdir(config)).map((name) => readFile(config + name, "utf8")));
-const letters = [...ranges.map(range), ...texts].join("");
+// 英数字と記号、かな。漢字は設定ファイルにあるものだけ
+const always = new Set([...ranges.map(range), ...texts].join(""));
 
+// 意味だけに出る文字を、よく出る順に並べる
+const { meaningList } = JSON.parse(await readFile(`${config}dictionary.json`, "utf8"));
+const counts = new Map();
+for (const letter of await readFile(`public/${meaningList}`, "utf8"))
+  if (!always.has(letter)) counts.set(letter, (counts.get(letter) ?? 0) + 1);
+const rare = [...counts].sort(([a, m], [b, n]) => n - m || (a < b ? -1 : 1)).map(([letter]) => letter);
+
+// 前に作ったものが残らないよう、作り直す
+await rm(target, { recursive: true, force: true });
 await mkdir(target, { recursive: true });
-for (const { from, to } of weights) {
-  const font = await subsetFont(await readFile(source + from), letters, { targetFormat: "woff2" });
-  await writeFile(target + to, font);
+
+// 選んだ文字だけのフォントを、name という名前で作る
+async function make(name, file, letters) {
+  const font = await subsetFont(await readFile(source + file), letters.join(""), { targetFormat: "woff2" });
+  await writeFile(`${target}${name}.woff2`, font);
 }
+
+for (const { name, file } of weights) await make(name, file, [...always]);
+
+// 意味だけに出る文字のフォントと、それを使い分けるための CSS
+const rules = [];
+for (let start = 0; start < rare.length; start += lettersPerFile) {
+  const name = `meaning-${start / lettersPerFile}`;
+  const letters = rare.slice(start, start + lettersPerFile);
+  await make(name, meaning.file, letters);
+  const codes = letters.map((letter) => `U+${letter.codePointAt(0).toString(16)}`).sort();
+  rules.push(
+    `@font-face { font-family: "${family}"; font-weight: ${meaning.css}; font-display: swap; src: url("./${name}.woff2") format("woff2"); unicode-range: ${codes.join(",")}; }`,
+  );
+}
+await writeFile(`${target}meaning.css`, `${rules.join("\n")}\n`);

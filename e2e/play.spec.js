@@ -591,11 +591,28 @@ test("駒は明朝体、それ以外は丸ゴシックで出る", async ({ page 
   expect(await family("#word")).toContain("Zen Maru Gothic");
   expect(await family("#pause")).toContain("Zen Maru Gothic");
   expect(await family(".tile > span")).not.toContain("Zen Maru Gothic");
+  // 意味だけに出る漢字のファイルは、まだ読まない
   const loaded = await page.evaluate(async () => {
     await document.fonts.ready;
-    return [...document.fonts].map((font) => font.status);
+    return [...document.fonts].filter((font) => font.status !== "unloaded").map((font) => `${font.weight} ${font.status}`);
   });
-  expect(loaded).toEqual(["loaded", "loaded"]);
+  expect(loaded).toEqual(["400 loaded", "700 loaded"]);
+});
+
+test("単語の意味も、設定にない漢字まで丸ゴシックで出る", async ({ page }) => {
+  await page.route("**/dict/meanings.txt", (route) => route.fulfill({ body: "ねこ 猫:齧歯類を捕る哺乳類の獣\n" }));
+  await openWithCats(page);
+  await makeCat(page);
+  await expect(page.locator("#word p")).toHaveCount(1);
+  // 指定ではなく、実際に描いた書体を調べる
+  const session = await page.context().newCDPSession(page);
+  await session.send("DOM.enable");
+  await session.send("CSS.enable");
+  const { root } = await session.send("DOM.getDocument");
+  const { nodeId } = await session.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#word p" });
+  await expect
+    .poll(async () => (await session.send("CSS.getPlatformFontsForNode", { nodeId })).fonts.map((font) => font.familyName))
+    .toEqual([expect.stringContaining("Zen Maru Gothic")]);
 });
 
 // 1つの辺が64マスの盤面で始める。どの駒も「ね」か「こ」

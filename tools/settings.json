@@ -2,6 +2,7 @@
   "simulate": { "count": 100, "firstSeed": 1, "moveLimit": 1000 },
   "versus": { "count": 10, "refill": 30 },
   "font": {
+    "family": "Zen Maru Gothic",
     "source": "node_modules/@expo-google-fonts/zen-maru-gothic/",
     "target": "src/fonts/",
     "ranges": [
@@ -9,9 +10,11 @@
       ["3000", "30ff"]
     ],
     "weights": [
-      { "from": "500Medium/ZenMaruGothic_500Medium.ttf", "to": "maru-500.woff2" },
-      { "from": "700Bold/ZenMaruGothic_700Bold.ttf", "to": "maru-700.woff2" }
-    ]
+      { "name": "maru-500", "file": "500Medium/ZenMaruGothic_500Medium.ttf" },
+      { "name": "maru-700", "file": "700Bold/ZenMaruGothic_700Bold.ttf" }
+    ],
+    "meaning": { "css": 400, "file": "500Medium/ZenMaruGothic_500Medium.ttf" },
+    "lettersPerFile": 200
   },
   "icon": {
     "source": "public/favicon.svg",
