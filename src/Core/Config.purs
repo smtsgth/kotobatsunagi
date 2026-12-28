@@ -408,6 +408,7 @@ type Text =
   , refillNeedsTime :: String
   , refillNoneForPlace :: String
   , refillUnused :: String
+  , refillLocked :: String
   , board :: String
   , boardSize :: String
   , boardColumns :: String
