@@ -28,18 +28,19 @@ module Core.State
 
 import Prelude
 
-import Core.Board (Board, Pos, Supply, Tile, empty, refill, remove, settle, tileAt)
+import Core.Board (Board, Letters, Pos, Supply, Tile, empty, refill, remove, settle, tileAt)
 import Core.Config (Amount(..), Rules, Score, Settings, Tiles, boardShape, minWordLength)
-import Core.Dictionary (Dictionary, contains, hasPrefix)
-import Core.Words (Line, PathProblem, Range, Reading, everywhere, spells, steps, together)
+import Core.Dictionary (Dictionary, contains, letterCount)
+import Core.Words (Line, PathProblem, Range, Reading, everywhere, spelled, steps, together)
 import Data.Array as Array
-import Data.Either (Either(..), hush, isRight)
+import Data.Either (Either(..), hush)
 import Data.Foldable (foldl)
 import Data.Int as Int
 import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
-import Data.String.CodePoints as String
+import Data.Tuple (Tuple(..))
+import Foreign.Object as Object
 
 -- | プレイの間は変わらないもの。easy は、ヒントで先に選ぶやさしい語。
 type Setup =
@@ -162,12 +163,13 @@ points score length = Int.pow length score.exponent * score.coefficient
 judge :: Setup -> State -> String -> Either Rejection WordMade
 judge setup state word
   | not (contains setup.dictionary word) = Left (NotInDictionary word)
-  | not setup.rules.allowRepeatedWords && Array.any (\made -> made.word == word) state.made = Left (AlreadyUsed word)
-  | otherwise = Right { word, points: points setup.rules.score (String.length word) }
+  | not (isNew setup state word) = Left (AlreadyUsed word)
+  | otherwise = Right { word, points: points setup.rules.score (letterCount word) }
 
--- | 今作れば得点になる単語か。
+-- | 今作れば得点になる単語か。辞書は調べ直さないので、word には辞書にある語だけを渡す。
+-- | Core.Words の探索は辞書にある語しか返さないので、その結果にそのまま使える。
 isNew :: Setup -> State -> String -> Boolean
-isNew setup state word = isRight (judge setup state word)
+isNew setup state word = setup.rules.allowRepeatedWords || not (Array.any (\made -> made.word == word) state.made)
 
 -- | isNew のうち、やさしい語。ヒントで先に選ぶ。
 isEasy :: Setup -> State -> String -> Boolean
@@ -182,34 +184,46 @@ preferEasy setup state search = case search (isEasy setup state) of
 
 -- | 盤面のどこかに、今作れば得点になる単語が一直線に並んでいるか。
 lined :: Setup -> State -> Boolean
-lined setup state = Array.any (isNew setup state <<< _.word) (everywhere (hasPrefix setup.dictionary) (reading setup) state.board)
+lined setup state = Array.any (isNew setup state <<< _.word) (everywhere setup.dictionary (reading setup) state.board)
 
 -- | そのマスに letter を置くと、そこを通る並びに accept が認める単語ができるか。
-makes :: (String -> Boolean) -> Setup -> Board -> Pos -> String -> Boolean
-makes accept setup = spells (hasPrefix setup.dictionary) accept (reading setup)
+-- | accept には、辞書にある語だけを渡す。
+makes :: (String -> Boolean) -> Setup -> Letters -> Pos -> String -> Boolean
+makes accept setup letters pos = Array.any accept <<< spelled setup.dictionary (reading setup) letters pos
 
--- | 並びのうち、今作れば得点になり、一度に成り立つ単語。長いものから並べる。1つもなければ Nothing。
-newWords :: Setup -> State -> Array Line -> Maybe Cleared
-newWords setup state lines = case together (Array.filter (isNew setup state <<< _.word) lines) of
+-- | 並びのうち、今作れば得点になり、一度に成り立つ単語と、そのマス。長いものから並べる。1つもなければ Nothing。
+newWords :: Setup -> State -> Array Line -> Maybe { cleared :: Cleared, cells :: Array Pos }
+newWords setup state lines = case together (if setup.rules.allowRepeatedWords then lines else Array.filter fresh' lines) of
   [] -> Nothing
-  chosen -> Just
-    { made: Array.mapMaybe (hush <<< judge setup state <<< _.word) chosen
-    , ids: Array.nub (chosen >>= _.path >>> Array.mapMaybe (map _.id <<< tileAt state.board))
-    }
+  chosen ->
+    let
+      cells = Array.nub (chosen >>= _.path)
+    in
+      Just
+        { cleared:
+            { made: Array.mapMaybe (hush <<< judge setup state <<< _.word) chosen
+            , ids: Array.mapMaybe (map _.id <<< tileAt state.board) cells
+            }
+        , cells
+        }
+  where
+  -- isNew と同じだが、連鎖では並びも使用済みの単語も多いので、先に表にしてから調べる
+  used = Object.fromFoldable (map (\made -> Tuple made.word unit) state.made)
+  fresh' line = not (Object.member line.word used)
 
 -- | 単語を記録に加え、得点を足す。盤面は変えない。
 award :: Array WordMade -> State -> State
 award made state = state { score = foldl (\sum one -> sum + one.points) state.score made, made = state.made <> made }
 
 -- | 単語になった駒を消した盤面。駒を残す設定では、そのまま返す。
-without :: Setup -> Array Int -> Board -> Board
-without { settings } ids board = if settings.keep then board else remove ids board
+without :: Setup -> Array Pos -> Board -> Board
+without { settings } cells board = if settings.keep then board else remove cells board
 
 -- | 単語の駒を消し、上の駒を落とし、空いた所を fill で補充する。なぞる操作と「隣と入替え」で使う。
 -- | 駒を残す設定では、得点を足すだけで盤面は変えない。
-collapse :: Filling -> Setup -> Cleared -> State -> State
-collapse fill setup { made, ids } state
+collapse :: Filling -> Setup -> Array WordMade -> Array Pos -> State -> State
+collapse fill setup made cells state
   | setup.settings.keep = award made state
   | otherwise = award made state { board = filled.board, supply = filled.supply }
       where
-      filled = fill (settle (remove ids state.board)) state.supply
+      filled = fill (settle (Array.nub (map _.column cells)) (remove cells state.board)) state.supply

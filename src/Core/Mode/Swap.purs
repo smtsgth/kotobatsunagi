@@ -7,21 +7,23 @@ module Core.Mode.Swap
   , start
   , swapped
   , swaps
+  , swapsAt
   ) where
 
 import Prelude
 
-import Core.Board (Board, Pos, Supply, draw, empty, gaps, neighbours, placed, put, tileAt)
+import Core.Board (Board, Pos, Supply, draw, empty, gaps, letterAt, neighbours, placed, put, tileAt)
 import Core.Config (Amount(..), boardShape)
 import Core.Dictionary (contains)
 import Core.Random (Gen, weighted)
 import Core.State (Event(..), Filling, Hint, Rejection(..), Setup, State, collapse, dealUntil, fresh, isNew, lined, makes, newWords, preferEasy, reading)
-import Core.Words (changed)
+import Core.Words (Line, changed, renewed)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Foldable (foldl)
-import Data.Maybe (Maybe(..), isJust, maybe)
+import Data.Function.Uncurried (mkFn2, runFn2)
+import Data.Maybe (Maybe(..), isJust)
 import Data.Tuple (Tuple(..))
 
 -- | 単語が1つも並んでおらず、作れる入れ替えが1か所以上ある盤面になるまで作り直す。
@@ -38,27 +40,30 @@ scatter setup supply = fresh setup filled.board (filled.supply { remaining = sup
 -- | 空いたマスを、下の段の左から順に埋める。単語が並ぶ駒が出たら、並ばない文字の中から引き直す。
 -- | 補充にも使う。読む向きが多いと、入った駒だけで次々に単語が並び、1、2手で補充を使い切ってしまうため。
 fillQuietly :: Setup -> Filling
-fillQuietly setup open supply = foldl fill { board: open, supply } (gaps open)
-  where
-  fill current pos = case draw setup.tiles.tiles current.supply of
-    Nothing -> current
-    Just (Tuple tile left) ->
-      let
-        Tuple letter gen = pick setup.rules.modes.swap.redraws tile.letter left.gen
-      in
-        { board: put pos (Just tile { letter = letter }) current.board, supply: left { gen = gen } }
-    where
-    fits = not <<< makes (contains setup.dictionary) setup current.board pos
+fillQuietly setup open supply
+  -- 尽きていれば、空きを探すまでもない
+  | supply.remaining == Limited 0 = { board: open, supply }
+  | otherwise = foldl fill { board: open, supply } (gaps open)
+      where
+      fill current pos = case draw setup.tiles.tiles current.supply of
+        Nothing -> current
+        Just (Tuple tile left) ->
+          let
+            Tuple letter gen = pick setup.rules.modes.swap.redraws tile.letter left.gen
+          in
+            { board: put pos (Just tile { letter = letter }) current.board, supply: left { gen = gen } }
+        where
+        fits = not <<< makes (contains setup.dictionary) setup (letterAt current.board) pos
 
-    -- 並ばない文字をすべて調べるのは遅いので、先に何度か引き直してみる
-    pick :: Int -> String -> Gen -> Tuple String Gen
-    pick tries letter gen
-      | fits letter = Tuple letter gen
-      | tries > 0 = let Tuple other next = weighted setup.tiles.tiles gen in pick (tries - 1) other next
-      | otherwise = case Array.filter (fits <<< _.letter) setup.tiles.tiles of
-          -- どの文字でも単語が並ぶなら、そのまま置く
-          [] -> Tuple letter gen
-          others -> weighted others gen
+        -- 並ばない文字をすべて調べるのは遅いので、先に何度か引き直してみる
+        pick :: Int -> String -> Gen -> Tuple String Gen
+        pick tries letter gen
+          | fits letter = Tuple letter gen
+          | tries > 0 = let Tuple other next = weighted setup.tiles.tiles gen in pick (tries - 1) other next
+          | otherwise = case Array.filter (fits <<< _.letter) setup.tiles.tiles of
+              -- どの文字でも単語が並ぶなら、そのまま置く
+              [] -> Tuple letter gen
+              others -> weighted others gen
 
 -- | 2つのマスの駒を入れ替えた盤面。
 swapped :: Pos -> Pos -> Board -> Board
@@ -72,7 +77,7 @@ play setup state a b
       let
         moved = state { board = swapped a b state.board }
       in
-        case chain setup state.board 0 [] moved of
+        case chain setup state.board moved of
           [] -> Left NoWord
           events -> Right (Array.cons (Moved moved) events)
 
@@ -82,18 +87,21 @@ play setup state a b
 -- |
 -- | before は手を打つ前の盤面。そこから変わったマスを通る並びだけを調べる。
 -- | 前の連鎖を途中で止めたときに残った単語は、駒が動くまで消さない。
--- | count はこれまでに消えた回数、used はこの1手で消した単語。
-chain :: Setup -> Board -> Int -> Array String -> State -> Array Event
-chain setup before count used state = case found of
-  Just cleared | count < setup.rules.modes.swap.maxChain ->
-    let
-      next = collapse (fillQuietly setup) setup cleared state
-    in
-      [ Cleared cleared, Settled next ] <> chain setup before (count + 1) (used <> map _.word cleared.made) next
-  _ -> []
+chain :: Setup -> Board -> State -> Array Event
+chain setup before moved = go 0 [] moved (changed setup.dictionary before (reading setup) moved.board)
   where
-  -- 今の盤面に並んでいる単語のうち、次に消すもの
-  found = newWords setup state (Array.filter (\line -> not (Array.elem line.word used)) (changed setup.dictionary before (reading setup) state.board))
+  -- count はこれまでに消えた回数、used はこの1手で消した単語。
+  -- lines は今の盤面に並んでいる単語で、使用済みや、この1手で消したものも含む。
+  -- 同じ単語を何度も使えない設定では、この1手で消したものも newWords が使用済みとして除く
+  go :: Int -> Array String -> State -> Array Line -> Array Event
+  go count used state lines = case newWords setup state (if setup.rules.allowRepeatedWords then Array.filter (\line -> not (Array.elem line.word used)) lines else lines) of
+    Just { cleared, cells } | count < setup.rules.modes.swap.maxChain ->
+      let
+        next = collapse (fillQuietly setup) setup cleared.made cells state
+      in
+        [ Cleared cleared, Settled next ]
+          <> go (count + 1) (used <> map _.word cleared.made) next (renewed setup.dictionary before (reading setup) state.board next.board lines)
+    _ -> []
 
 -- | 入れ替えると単語ができる、2つのマスの組。
 swaps :: Setup -> State -> Array (Tuple Pos Pos)
@@ -124,7 +132,14 @@ swapsAt accept setup state pos = do
   if isJust (tileAt state.board other) && ready pos other then [ Tuple pos other ] else []
   where
   -- 並びが変わるのは入れ替えた2マスを通る所だけなので、そこだけを調べる
-  ready a b = Array.any made [ a, b ]
+  ready a b = Array.any made [ { at: a, letter: second }, { at: b, letter: first } ]
     where
-    after = swapped a b state.board
-    made at = maybe false (makes accept setup after at <<< _.letter) (tileAt after at)
+    -- 盤面を作り直さず、2マスだけを読み替える
+    read = runFn2 (letterAt state.board)
+    first = read a.column a.row
+    second = read b.column b.row
+    after = mkFn2 \column row ->
+      if column == a.column && row == a.row then second
+      else if column == b.column && row == b.row then first
+      else read column row
+    made { at, letter } = letter /= "" && makes accept setup after at letter

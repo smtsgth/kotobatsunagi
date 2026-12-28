@@ -2,7 +2,7 @@ module Test.Core.DictionarySpec (spec) where
 
 import Prelude
 
-import Core.Dictionary (DictionaryError(..), contains, hasPrefix, normalize, parse, words)
+import Core.Dictionary (DictionaryError(..), contains, hasPrefix, letterCount, normalize, only, parse, places, words)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Maybe (isJust)
@@ -27,6 +27,17 @@ spec = describe "Core.Dictionary" do
     map words (parse tiles "𠮷野\n") `shouldEqual` Right [ "𠮷野" ]
     normalize (tiles { enlarge = Object.fromFoldable [ Tuple "𠮷" "吉" ] }) "𠮷野" `shouldEqual` "吉野"
 
+  it "文字数を、2つに割れやすい漢字も1文字と数える" do
+    map letterCount [ "", "あい", "𠮷野", "野𠮷𠮷" ] `shouldEqual` [ 0, 2, 2, 3 ]
+
+  it "条件に合う語だけを残し、語の位置を探せる" do
+    dictionary <- failLeft (parse (tilesOf [ "あ", "い", "う" ]) "あ\nあい\nいう\nう")
+    let some = only (\index word -> index > 0 && word /= "いう") dictionary
+    words some `shouldEqual` [ "あい", "う" ]
+    map (contains some) [ "あ", "あい", "いう", "う" ] `shouldEqual` [ false, true, false, true ]
+    hasPrefix some "あ" `shouldEqual` true
+    places dictionary [ "う", "い", "あい" ] `shouldEqual` [ 3, 1 ]
+
   it "並び順の誤り、重複、駒にない文字、空の一覧を拒む" do
     let tiles = tilesOf [ "あ", "い" ]
     map words (parse tiles "いあ\nあい\n") `shouldEqual` Left (OutOfOrder 2)
@@ -34,7 +45,7 @@ spec = describe "Core.Dictionary" do
     map words (parse tiles "あい\nあう\n") `shouldEqual` Left (UnknownLetter 2)
     map words (parse tiles "\n") `shouldEqual` Left Empty
 
-  it "二分探索の結果が、端から調べた結果と一致する" do
+  it "木で探した結果が、端から調べた結果と一致する" do
     let
       letters = [ "あ", "い", "う" ]
       -- 数を3進数とみなして、短い語に直す

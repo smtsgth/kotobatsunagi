@@ -10,7 +10,7 @@ import Data.Foldable (and)
 import Data.Maybe (Maybe(..))
 import Data.Tuple (Tuple(..), fst)
 import Effect.Class (liftEffect)
-import Test.Fixture (boardOf, drawn, evenly)
+import Test.Fixture (at, boardOf, drawn, evenly)
 import Test.QuickCheck ((<?>), quickCheck)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
@@ -18,9 +18,9 @@ import Test.Spec.Assertions (shouldEqual)
 spec :: Spec Unit
 spec = describe "Core.Board" do
   it "抜けた駒の上が真下に落ちる" do
-    let board = remove [ 4, 5 ] (boardOf [ "さくら", "いねこ", "ぬやま" ])
+    let board = remove [ at 1 1, at 2 1 ] (boardOf [ "さくら", "いねこ", "ぬやま" ])
     drawn board `shouldEqual` [ "さくら", "い..", "ぬやま" ]
-    drawn (settle board) `shouldEqual` [ "さ..", "いくら", "ぬやま" ]
+    drawn (settle [ 1, 2 ] board) `shouldEqual` [ "さ..", "いくら", "ぬやま" ]
 
   it "足りない補充は、下の段から、同じ段では左の列から埋める" do
     let
@@ -34,8 +34,8 @@ spec = describe "Core.Board" do
     let
       board = boardOf [ "×あ×", "い×う", "え..", "×..", "お.×" ]
       supply = supplyOf Unlimited 1
-      result = refill (evenly [ "ん" ]) (settle board) supply
-    drawn (settle board) `shouldEqual` [ "×.×", "い×.", "え..", "×.う", "おあ×" ]
+      result = refill (evenly [ "ん" ]) (settle (everyColumn board) board) supply
+    drawn (settle (everyColumn board) board) `shouldEqual` [ "×.×", "い×.", "え..", "×.う", "おあ×" ]
     drawn result.board `shouldEqual` [ "×ん×", "い×ん", "えんん", "×んう", "おあ×" ]
 
   it "weight が 0 の文字は出ない" do
@@ -48,7 +48,7 @@ spec = describe "Core.Board" do
       -- 消す番号を 0〜29 から選べるよう、0番から並べる
       full = (refill weights blank (supplyOf Unlimited seed) { nextId = 0 }).board
       gone = Array.nub (map (_ `mod` 30) (holes :: Array Int))
-      left = settle (remove gone full)
+      left = settle (everyColumn full) (remove (_.pos <$> Array.filter (\{ tile } -> Array.elem tile.id gone) (placed full)) full)
       result = refill weights left (supplyOf (Limited limit) seed)
       expected = min limit (Array.length gone)
       kept = and (Array.zipWith (\before after -> Array.take (Array.length before) after == before) (ids left) (ids result.board))
@@ -74,6 +74,9 @@ spec = describe "Core.Board" do
   -- 盤面にすでにある駒と番号が重ならないよう、100番から始める
   supplyOf remaining seed = { remaining, nextId: 100, gen: fromSeed seed }
   weights = [ { letter: "あ", weight: 2 }, { letter: "い", weight: 1 }, { letter: "う", weight: 0 } ]
+
+everyColumn :: Board -> Array Int
+everyColumn board = Array.range 0 (board.size.columns - 1)
 
 ids :: Board -> Array (Array Int)
 ids board = map (map _.id <<< Array.catMaybes) board.columns

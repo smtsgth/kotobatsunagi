@@ -15,7 +15,7 @@ module Core.Mode.Place
 
 import Prelude
 
-import Core.Board (Pos, Supply, Tile, draw, drawMany, empty, gaps, put, vacant)
+import Core.Board (Pos, Supply, Tile, draw, drawMany, empty, gaps, letterAt, put, vacant)
 import Core.Config (Amount(..), Hand(..), boardShape, freeLetters, less)
 import Core.Dictionary (contains)
 import Core.Random (Gen, below)
@@ -58,7 +58,7 @@ start setup supply =
 
     search :: Int -> Int
     search index = case order !! index of
-      Just pos | not (vacant current.board pos) || makes (contains setup.dictionary) setup current.board pos tile.letter -> search (index + 1)
+      Just pos | not (vacant current.board pos) || makes (contains setup.dictionary) setup (letterAt current.board) pos tile.letter -> search (index + 1)
       _ -> index
 
   -- 好きな文字を置ける数。最初の空きマスの数から決める
@@ -112,9 +112,9 @@ write setup state letter pos = do
 
 -- | pos に置いた後の出来事。置いた駒を通る単語が、いくつもの向きに並べば、すべてまとめて成り立つ。
 joined :: Setup -> Pos -> State -> Array Event
-joined setup pos moved = case newWords setup moved (through (reading setup) moved.board pos) of
+joined setup pos moved = case newWords setup moved (through setup.dictionary (reading setup) moved.board pos) of
   Nothing -> [ Moved moved ]
-  Just cleared -> [ Moved moved, Cleared cleared, Settled (award cleared.made moved { board = without setup cleared.ids moved.board }) ]
+  Just { cleared, cells } -> [ Moved moved, Cleared cleared, Settled (award cleared.made moved { board = without setup cells moved.board }) ]
 
 -- | あと何個置けるか。0 になったら終わり。
 movesLeft :: Setup -> State -> Int
@@ -132,7 +132,7 @@ hint setup state = preferEasy setup state if freeLetters setup.settings then wri
 
   -- 見つかった所で探すのをやめる
   writing accept = open # Array.findMap \pos -> setup.tiles.tiles # Array.findMap \{ letter } ->
-    if makes accept setup state.board pos letter then Just { cells: [ pos ], tile: Nothing, letter: Just letter } else Nothing
+    if makes accept setup (letterAt state.board) pos letter then Just { cells: [ pos ], tile: Nothing, letter: Just letter } else Nothing
 
   placing accept = state.hand # Array.findMap \tile -> open # Array.findMap \pos ->
-    if makes accept setup state.board pos tile.letter then Just { cells: [ pos ], tile: Just tile.id, letter: Nothing } else Nothing
+    if makes accept setup (letterAt state.board) pos tile.letter then Just { cells: [ pos ], tile: Just tile.id, letter: Nothing } else Nothing

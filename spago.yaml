@@ -29,6 +29,7 @@ package:
     - ordered-collections
     - orders
     - parallel
+    - partial
     - prelude
     - random
     - record
