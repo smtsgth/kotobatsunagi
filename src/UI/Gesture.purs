@@ -13,6 +13,7 @@ module UI.Gesture
   , cancel
   , cellAt
   , cellsBetween
+  , drawnArea
   , idle
   , move
   , press
@@ -72,6 +73,24 @@ visible size box frame =
   cell = box.width / Int.toNumber size.columns
   columnAt x = clamp 0 (size.columns - 1) (Int.floor ((x - box.left) / cell))
   rowAt y = clamp 0 (size.rows - 1) (Int.floor ((box.bottom - y) / cell))
+
+-- | 大きな盤面で、描いておくマスの範囲。seen は見えている範囲、before はこれまで描いていた範囲。
+-- | 動かしている途中で端が欠けて見えないよう、spare マス外側まで描く。少し動くたびに描き直さなくて
+-- | 済むよう、まだ1マス以上の余裕があれば、これまでの範囲をそのまま使う。
+drawnArea :: Int -> BoardSize -> Area -> Area -> Area
+drawnArea spare size before seen = if enough && not excessive then before else widened spare
+  where
+  widened by =
+    { left: max 0 (seen.left - by)
+    , right: min (size.columns - 1) (seen.right + by)
+    , bottom: max 0 (seen.bottom - by)
+    , top: min (size.rows - 1) (seen.top + by)
+    }
+  least = widened (min 1 spare)
+  enough = before.left <= least.left && before.right >= least.right && before.bottom <= least.bottom && before.top >= least.top
+  -- 画面が小さくなった後などに、要らないマスを描き続けない
+  excessive = before.right - before.left > seen.right - seen.left + 2 * spare + 2
+    || before.top - before.bottom > seen.top - seen.bottom + 2 * spare + 2
 
 -- | from から to まで動いた間に通ったマス。
 -- | 速く動かすと、ブラウザは途中の位置を知らせない。マスを飛ばさないよう、2点の間を

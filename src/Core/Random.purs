@@ -55,11 +55,12 @@ below limit gen = Tuple ((x `zshr` 1) `mod` max 1 limit) next
   where
   next@(Gen x) = step gen
 
--- | weight に比例した確率で文字を1つ選ぶ。
+-- | weight に比例した確率で文字を1つ選ぶ。重みの合計は tiles を渡したときに1度だけ計算するので、
+-- | 続けて選ぶときは、tiles まで渡したものを使い回す。
 weighted :: Array TileWeight -> Gen -> Tuple String Gen
-weighted tiles gen = Tuple (pick roll 0) next
+weighted tiles = \gen -> let Tuple roll next = below total gen in Tuple (pick roll 0) next
   where
-  Tuple roll next = below (sum (map _.weight tiles)) gen
+  total = sum (map _.weight tiles)
 
   -- 重みの合計までの数を引き、先頭から重みを引いていって、尽きた所の文字を選ぶ
   pick :: Int -> Int -> String

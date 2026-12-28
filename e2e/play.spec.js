@@ -163,6 +163,31 @@ test("設定に誤りがあれば、始めずにファイル名と項目名を�
   await expect(page.locator("#board")).toHaveCount(0);
 });
 
+test("題名画面は単語の一覧を待たずに出て、先に押した「始める」は、届くと始まる", async ({ page }) => {
+  let arrive;
+  const arrived = new Promise((resolve) => (arrive = resolve));
+  await page.route("**/dict/words.txt", async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await page.goto("./");
+  await begin(page);
+  await expect(page.locator("#loading-words")).toBeVisible();
+  // 待つのをやめると題名に戻り、もう一度押せる
+  await press(page, "close", "start");
+  await expect(page.locator("#loading-words")).toBeVisible();
+  await expect(page.locator("#board")).toHaveCount(0);
+  arrive();
+  await ready(page);
+  await expect(page.locator("#loading-words")).toHaveCount(0);
+});
+
+test("単語の一覧を読めなければ、理由を出す", async ({ page }) => {
+  await page.route("**/dict/words.txt", (route) => route.abort());
+  await page.goto("./");
+  await expect(page.locator("#failure")).toContainText("dict/words.txt を読み込めません");
+});
+
 test("文言のファイルを読めなくても、理由を出す", async ({ page }) => {
   await page.route("**/config/text.json", (route) => route.abort());
   await page.goto("./");
@@ -431,7 +456,7 @@ test("背景を選ぶと変わり、開き直しても残る", async ({ page }) 
   const picture = () => page.locator("#backdrop").evaluate((element) => getComputedStyle(element).backgroundImage);
   expect(await picture()).toBe("none");
   await choose(page, "背景", "青海波");
-  expect(await picture()).toContain("data:image/svg+xml");
+  expect(await picture()).toContain("/backgrounds/seigaiha.svg");
   await expect(page.locator("#backdrop")).toHaveCSS("background-color", "rgb(23, 64, 107)");
   await page.reload();
   await expect(page.locator("#backdrop")).toHaveCSS("background-color", "rgb(23, 64, 107)");
@@ -456,7 +481,7 @@ test("盤面の柄を選ぶと変わり、開き直しても残る", async ({ pa
   await expect(page.locator("#surface input")).toHaveCount(6);
   await choose(page, "盤面の柄", "藍染");
   await expect(board).toHaveCSS("background-color", "rgb(44, 90, 138)");
-  await expect(board).toHaveCSS("background-image", /data:image\/svg\+xml/);
+  await expect(board).toHaveCSS("background-image", /\/surfaces\/aizome\.svg/);
   await expectKept(page, "盤面の柄", "藍染");
 });
 

@@ -21,8 +21,8 @@ module UI.Play.View
 
 import Prelude
 
-import App.Load (designFace, variables)
-import Core.Board (Area, Placed, Pos, Tile, cellsIn, placedIn, tileAt)
+import App.Load (variables)
+import Core.Board (Area, Pos, Tile, tileAt)
 import Core.Bundled (fill)
 import Core.Config (Amount(..), Hand(..), Text, Ui)
 import Core.Config as Config
@@ -30,7 +30,7 @@ import Core.Cpu (Mind)
 import Core.Game (Game)
 import Core.Match (Finish(..), Match, current, rank, winners)
 import Core.Meanings (Glossary)
-import Core.Sound (Effects)
+import Core.Sound (Sound)
 import Core.State (Hint, Setup, WordMade)
 import Core.State (State) as S
 import Core.Versus (Versus, VersusInfo)
@@ -46,6 +46,7 @@ import Halogen.HTML.Elements.Keyed as HK
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import UI.Gesture (Gesture, Point)
+import UI.Play.Board (cellLayer, face, position, tileLayer)
 import UI.Panel (attr, button, classes, dialog, given, only, question)
 import UI.Text (clockText, counted, explanation, summary)
 import Web.Event.Event (Event, EventType(..)) as Web
@@ -61,7 +62,7 @@ type Input =
   , ui :: Ui
   , versus :: VersusInfo
   , start :: Start
-  , effects :: Effects
+  , sound :: Sound
   , volume :: Number
   , designs :: Int
   , best :: Maybe Int
@@ -145,8 +146,9 @@ type State =
   , tickedAt :: Maybe Number
   -- 駒が動いている間に画面を離れたので、動き終えたら中断する
   , pauseNext :: Boolean
-  -- 盤面のうち、今見えている範囲。大きな盤面では、この近くだけを描く
+  -- 盤面のうち、今見えている範囲と、描いておく範囲
   , area :: Area
+  , near :: Area
   -- 盤面が枠に収まらず、動かして見るか
   , wide :: Boolean
   -- この番号より前の駒は、上から落ちてくる動きを済ませている
@@ -362,29 +364,34 @@ board state =
     , HE.handler (Web.EventType "click") PickCell
     , classes (given isShaking "shaking" <> given isWhole "whole")
     ]
-    [ HH.div [ HP.id "cells" ] (map (\pos -> HH.div [ classes [ "cell" ], HP.style (position pos) ] []) (cellsIn near tiles))
-    , HK.div [ HP.id "tiles" ] (map tile (Array.sortWith _.tile.id (placedIn near tiles)))
+    [ cellLayer { board: tiles, near }
+    , tileLayer
+        { board: tiles
+        , near
+        , chosen: path <> Array.fromFoldable state.gesture.pressed
+        , hinted: maybe [] _.cells state.hint
+        , cleared
+        , keep
+        , settledId: state.settledId
+        , designs
+        , designShift
+        }
     , line
     , HH.div_ target
     , HH.div_ draft
     ]
   where
-  { input: { designs, ui, setup: { settings: { control, keep } } }, game: { state: { board: tiles } }, area } = state
+  { input: { designs, ui: { designShift }, setup: { settings: { control, keep } } }, game: { state: { board: tiles } }, near } = state
   { size } = tiles
   path = selected state
-
-  -- 動かしたときに端が欠けて見えないよう、少し外側まで描く
-  near =
-    { left: max 0 (area.left - ui.spareCells)
-    , right: min (size.columns - 1) (area.right + ui.spareCells)
-    , bottom: max 0 (area.bottom - ui.spareCells)
-    , top: min (size.rows - 1) (area.top + ui.spareCells)
-    }
 
   isWhole = Array.null tiles.missing
   isShaking = case state.phase of
     Shaking _ -> true
     _ -> false
+  cleared = case state.phase of
+    Vanishing ids -> ids
+    _ -> []
 
   -- つないだ順が、色だけに頼らず分かるようにする
   line = case control of
@@ -394,23 +401,6 @@ board state =
     _ -> HH.text ""
   svg name = HH.elementNS (HH.Namespace "http://www.w3.org/2000/svg") (HH.ElemName name)
   centre { column, row } = show (Int.toNumber column + 0.5) <> "," <> show (Int.toNumber (size.rows - row) - 0.5)
-
-  -- 番号を鍵にして同じ駒の要素を使い回すと、場所が変わったときに CSS で滑らかに動く
-  tile :: Placed -> Tuple String (H.ComponentHTML Action slots m)
-  tile { tile: { id, letter }, pos } = Tuple (show id) $
-    HH.div
-      [ classes ([ "tile" ] <> given chosen "selected" <> given (vanishing && not keep) "vanishing" <> given (vanishing && keep) "joined" <> given hinted "hinted" <> given (id < state.settledId) "settled")
-      , HP.style (position pos <> ";" <> face designs id)
-      , attr "data-column" (show pos.column)
-      , attr "data-row" (show pos.row)
-      ]
-      [ HH.span_ [ HH.text letter ] ]
-    where
-    chosen = Array.elem pos path || state.gesture.pressed == Just pos
-    vanishing = case state.phase of
-      Vanishing ids -> Array.elem id ids
-      _ -> false
-    hinted = maybe false (Array.elem pos <<< _.cells) state.hint
 
   -- 置く操作のヒントは空きマスを指すので、駒とは別に印を付ける
   target = case control, state.hint of
@@ -432,21 +422,12 @@ selected state = case state.phase of
   Shaking path -> path
   _ -> state.gesture.selection
 
--- | マスの場所。画面上の位置への計算は style.css でする。
-position :: Pos -> String
-position pos = variables [ Tuple "column" (show pos.column), Tuple "row" (show pos.row) ]
-
--- | 柄を取り混ぜるときに、番号 id の駒に使う柄。同じ列に同じ柄が並ばないよう、ひと回りごとにずらす。
--- | 2 は、柄が5種類、列が5つのときに市松のように散らばるずらし方。
-face :: Int -> Int -> String
-face designs id = variables [ Tuple "own-face" (designFace ((id + id / designs * 2) `mod` designs)) ]
-
 -- | 手持ちの駒。押したまま動かしている間は、手持ちの列から離れて指に付いてくる。
 handTile :: forall slots m. State -> Tile -> H.ComponentHTML Action slots m
 handTile state { id, letter } =
   HH.div
     [ classes ([ "hand-tile" ] <> given hidden "hidden" <> given isHeld "selected" <> given (isJust dragged) "dragged" <> given ((state.hint >>= _.tile) == Just id) "hinted")
-    , HP.style (face state.input.designs id <> maybe "" follow dragged)
+    , HP.style (face { designs: state.input.designs, designShift: state.input.ui.designShift } id <> maybe "" follow dragged)
     , attr "data-id" (show id)
     ]
     [ HH.span_ [ HH.text (if hidden then "" else letter) ] ]

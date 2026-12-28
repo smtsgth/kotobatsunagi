@@ -9,7 +9,7 @@ import Data.Tuple (Tuple(..))
 import Test.Fixture (at)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
-import UI.Gesture (Gesture, Outcome, cellAt, cellsBetween, idle, move, press, release, swapMove, swapRelease, visible)
+import UI.Gesture (Gesture, Outcome, cellAt, cellsBetween, drawnArea, idle, move, press, release, swapMove, swapRelease, visible)
 
 spec :: Spec Unit
 spec = do
@@ -67,6 +67,16 @@ spec = do
     it "速く動かしても途中のマスを拾う" do
       let cells = cellsBetween { hitRadius: 0.44, tracePointsPerCell: 5 } size box { x: 10.0, y: 30.0 } { x: 50.0, y: 30.0 }
       (foldl (flip move) (press (Just (at 0 0)) idle) cells).selection `shouldEqual` [ at 0 0, at 1 0, at 2 0 ]
+
+  it "描く範囲は、端に近づいたときだけ動かす" do
+    let
+      whole = { left: 0, right: 63, bottom: 0, top: 63 }
+      seen left = { left, right: left + 6, bottom: 0, top: 7 }
+      draw = drawnArea 3 { columns: 64, rows: 64 }
+      first = draw whole (seen 20)
+    first `shouldEqual` { left: 17, right: 29, bottom: 0, top: 10 }
+    draw first (seen 22) `shouldEqual` first
+    draw first (seen 23) `shouldEqual` { left: 20, right: 32, bottom: 0, top: 10 }
   where
   size = { columns: 3, rows: 2 }
   box = { left: 0.0, bottom: 40.0, width: 60.0 }

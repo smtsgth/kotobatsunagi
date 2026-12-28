@@ -3,10 +3,13 @@
 -- | - messages(src/messages.json): 設定を読めないときの文。text.json を読めないときにも出せる
 -- | - constants(src/constants.json): 乱数の計算に使う数と、保存する場所の名前。変えると、同じ種から
 -- |   違う盤面ができ、保存してあるものは読めなくなる
+-- | - files(src/files.json): 設定ファイルの場所。vite.config.js も、先に読み始めるために使う
 module Core.Bundled
   ( Constants
   , Messages
+  , Sources
   , constants
+  , files
   , fill
   , messages
   ) where
@@ -81,7 +84,24 @@ type Messages =
   , unknownLetter :: String
   }
 
+-- | 設定ファイルごとの値。場所にも、読み込んだ中身にも使う。
+type Sources =
+  { rules :: String
+  , tiles :: String
+  , ui :: String
+  , text :: String
+  , dictionary :: String
+  , backgrounds :: String
+  , designs :: String
+  , surfaces :: String
+  , sound :: String
+  , versus :: String
+  }
+
 foreign import constants :: Constants
+
+-- | public/ から見た、設定ファイルの場所。
+foreign import files :: Sources
 
 foreign import messages :: Messages
 

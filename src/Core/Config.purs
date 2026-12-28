@@ -190,11 +190,12 @@ type BoardChoices = { least :: Int, most :: Int, presets :: Array BoardSize }
 -- |
 -- | - hintLetters: ヒントで光らせる、単語の最初の文字の数
 -- | - maxChain: 1手で続けて消える回数の上限
+-- | - redraws: 始めの盤面で単語が並んだとき、並ばない文字を選び出す前に、引き直してみる回数
 -- | - filledRatio: 始めに駒を置いておくマスの割合
 -- | - lettersPerGap: 好きな文字を置くときに置ける数。最初の空きマス1つ当たり
 type Modes =
   { trace :: { hintLetters :: Int }
-  , swap :: { minWordLength :: Int, maxChain :: Int }
+  , swap :: { minWordLength :: Int, maxChain :: Int, redraws :: Int }
   , place :: { filledRatio :: Number, lettersPerGap :: Number }
   }
 
@@ -260,8 +261,14 @@ type Ui =
   , handRows :: Int
   -- | 大きな盤面で、見えている範囲の外側にも描いておくマスの数
   , spareCells :: Int
+  -- | 盤面のどこが見えているかを測るまでの間に、描いておく縦と横のマスの数
+  , firstCells :: Int
   -- | 矢印のボタンで1度に動かす、見えている幅に対する割合
   , panRatio :: Number
+  -- | 矢印のボタンで動かし終わるまでの時間。その間にまた押すと、行き先を足す
+  , panMs :: Int
+  -- | 駒の柄を取り混ぜるとき、1回りごとにずらす数
+  , designShift :: Int
   }
 
 -- | text.json の中身。画面に出す文言で、{ } の部分は Core.Bundled の fill が値に置き換える。
@@ -275,6 +282,8 @@ type Text =
   , yes :: String
   , no :: String
   , toTitle :: String
+  -- | 始めるボタンを押したのに、単語の一覧がまだ届いていないとき
+  , loadingWords :: String
   -- プレイ中の数値とボタン
   , score :: String
   , best :: String

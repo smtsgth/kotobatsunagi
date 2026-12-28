@@ -64,7 +64,7 @@
   ],
   "modes": {
     "trace": { "hintLetters": 2 },
-    "swap": { "minWordLength": 3, "maxChain": 10 },
+    "swap": { "minWordLength": 3, "maxChain": 10, "redraws": 5 },
     "place": { "filledRatio": 0.5, "lettersPerGap": 1 }
   },
   "maxWordLength": 8,

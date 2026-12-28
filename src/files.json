@@ -1,0 +1,12 @@
+{
+  "rules": "config/rules.json",
+  "tiles": "config/tiles.json",
+  "ui": "config/ui.json",
+  "text": "config/text.json",
+  "dictionary": "config/dictionary.json",
+  "backgrounds": "config/backgrounds.json",
+  "designs": "config/designs.json",
+  "surfaces": "config/surfaces.json",
+  "sound": "config/sound.json",
+  "versus": "config/versus.json"
+}

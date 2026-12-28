@@ -7,19 +7,20 @@ module UI.App (component) where
 
 import Prelude
 
-import App.Load (Loaded, loadMeanings, variables)
+import App.Load (Loaded, Words, loadMeanings, loadPictures, loadWords, variables)
 import App.Prefs (Prefs)
 import App.Prefs as Prefs
-import App.Storage (Saved)
+import App.Storage (Kept, Saved)
 import App.Storage as Storage
 import Core.Config (Settings, freeLetters, letters, offers)
 import Core.Meanings (Glossary(..))
 import Core.Records (Records)
 import Core.Records as Records
+import Core.State (Setup)
 import Core.Versus (Versus, offered)
 import Data.Array ((!!))
 import Data.Array as Array
-import Data.Foldable (for_)
+import Data.Either (Either(..))
 import Data.Int as Int
 import Data.JSDate as JSDate
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing)
@@ -36,7 +37,7 @@ import Halogen.HTML.Properties as HP
 import Type.Proxy (Proxy(..))
 import UI.Browser (followVisibility, playEffect, playMusic, setMusicVolume)
 import UI.Menu (prefsPanel, rulesPanel)
-import UI.Panel (attr, button, classes, dialog, given, howTo, question)
+import UI.Panel (attr, button, classes, dialog, failure, given, howTo, question)
 import UI.Play as Play
 import UI.Text (entryText, summary)
 import UI.Versus (mindPanel, named, versusPanel)
@@ -44,8 +45,8 @@ import UI.Versus (mindPanel, named, versusPanel)
 -- | 下に出している画面。
 data Screen
   = Title
-  -- | 始めたときのルールの設定と、始め方。途中で設定を変えても、続いているプレイには効かない
-  | Playing Settings Play.Start
+  -- | 始めたときのルールの設定などと、始め方。途中で設定を変えても、続いているプレイには効かない
+  | Playing Setup Play.Start
 
 -- | 今の画面の上に重ねるもの。
 data Overlay
@@ -60,9 +61,14 @@ data Overlay
   | EditVersus
   -- | 何番目の席の CPU か
   | EditMind Int
+  -- | 始めるボタンを押したが、単語の一覧がまだ届いていない。届いたら、この設定と始め方で始める
+  | AwaitWords Settings Play.Start
 
 type State =
   { loaded :: Loaded
+  -- 後から届く。problems は、届かなかったわけ
+  , words :: Maybe Words
+  , problems :: Array String
   , glossary :: Glossary
   , prefs :: Prefs
   , settings :: Settings
@@ -100,27 +106,43 @@ data Action
 
 type Slots = (play :: forall query. H.Slot query Play.Output Unit)
 
-component :: forall query output m. MonadAff m => H.Component query Loaded output m
+-- | 読み込んだ設定と、端末に保存してあった値。
+type Input = { loaded :: Loaded, kept :: Kept }
+
+component :: forall query output m. MonadAff m => H.Component query Input output m
 component = H.mkComponent
-  { initialState: \loaded ->
-      { loaded
-      , glossary: Loading
-      , prefs: Prefs.fresh
-      , settings: loaded.config.rules.defaults
-      , versus: loaded.config.versus.defaults
-      , records: Object.empty
-      , saved: Nothing
-      , screen: Title
-      , overlay: Nothing
-      , silent: true
-      }
+  { initialState
   , render
   , eval: H.mkEval H.defaultEval { handleAction = handleAction, initialize = Just Initialize }
   }
 
+-- | 保存してある値は、最初に描く前に入れる。後から入れると、選んだ背景に替わる前の画面が一瞬見える。
+initialState :: Input -> State
+initialState { loaded, kept } =
+  { loaded
+  , words: Nothing
+  , problems: []
+  , glossary: Loading
+  , prefs: fromMaybe Prefs.fresh kept.prefs
+  , settings: fromMaybe rules.defaults (Array.find (offers rules) (Array.fromFoldable (kept.prefs >>= _.settings)))
+  , versus: fromMaybe versus.defaults (Array.find (offered versus) (Array.fromFoldable (kept.prefs >>= _.versus)))
+  , records: fromMaybe Object.empty kept.records
+  , saved: Array.find resumable (Array.fromFoldable kept.game)
+  , screen: Title
+  , overlay: Nothing
+  , silent: true
+  }
+  where
+  { rules, versus } = loaded.config
+
+  -- 補充なしで配られた駒を置いていた頃の続きは、今のルールでは続けられない
+  resumable { settings, state } =
+    offers rules settings && not (freeLetters settings && not (Array.null state.hand))
+
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
-render { loaded, glossary, prefs, settings, versus, records, saved, screen, overlay } =
-  HH.div [ HP.id "app", HE.onClick (const FirstTouch), HP.style (joinWith ";" paints), classes (given mixed "mixed") ]
+render { loaded, problems, glossary, prefs, settings, versus, records, saved, screen, overlay } =
+  if not (Array.null problems) then failure problems
+  else HH.div [ HP.id "app", HE.onClick (const FirstTouch), HP.style (joinWith ";" paints), classes (given mixed "mixed") ]
     [ HH.div [ HP.id "backdrop" ] [], base, maybeOverlay ]
   where
   { rules, text } = loaded.config
@@ -136,18 +158,18 @@ render { loaded, glossary, prefs, settings, versus, records, saved, screen, over
 
   base = case screen of
     Title -> title
-    Playing chosen start ->
+    Playing setup start ->
       HH.slot (Proxy :: Proxy "play") unit Play.component
-        { setup: { rules, settings: chosen, tiles: loaded.config.tiles, dictionary: loaded.dictionary, easy: loaded.easy }
+        { setup
         , text
         , glossary
         , ui: loaded.config.ui
         , versus: loaded.config.versus
         , start
-        , effects: loaded.config.sound.effects
+        , sound: loaded.config.sound
         , volume: Prefs.effectVolume loaded.config.sound prefs
         , designs: Array.length loaded.designs
-        , best: Records.best rules chosen records
+        , best: Records.best rules setup.settings records
         }
         FromPlay
 
@@ -209,12 +231,13 @@ render { loaded, glossary, prefs, settings, versus, records, saved, screen, over
             }
         )
       Nothing -> HH.text ""
+    Just (AwaitWords _ _) -> dialog false [ HH.p [ HP.id "loading-words", attr "role" "status" ] [ HH.text text.loadingWords ], closing ]
 
   closing = HH.footer_ [ button "close" Close text.close ]
 
   -- 途中のプレイは、始めたときの設定のまま続く
   playing = case screen of
-    Playing chosen _ -> chosen
+    Playing setup _ -> setup.settings
     Title -> settings
 
 -- ------------------------------------------------------------- 操作への応答
@@ -224,20 +247,17 @@ handleAction = case _ of
   Initialize -> do
     H.liftEffect followVisibility
     config <- H.gets _.loaded.config
-    let { rules, versus } = config
-    void $ H.fork do
-      glossary <- H.liftAff (loadMeanings config)
-      H.modify_ _ { glossary = glossary }
-    prefs <- H.liftEffect (Storage.load Storage.prefs)
-    records <- H.liftEffect (Storage.load Storage.records)
-    saved <- H.liftEffect (Storage.load Storage.game)
-    for_ prefs \stored -> H.modify_ _
-      { prefs = stored
-      , settings = fromMaybe rules.defaults (Array.find (offers rules) (Array.fromFoldable stored.settings))
-      , versus = fromMaybe versus.defaults (Array.find (offered versus) (Array.fromFoldable stored.versus))
-      }
-    for_ records \stored -> H.modify_ _ { records = stored }
-    H.modify_ _ { saved = Array.find (resumable rules) (Array.fromFoldable saved) }
+    -- 遊び始めるのに要るものから順に読む
+    H.liftAff (loadWords config) >>= case _ of
+      Left problems -> H.modify_ _ { problems = problems }
+      Right words -> do
+        { overlay } <- H.modify _ { words = Just words }
+        case overlay of
+          Just (AwaitWords settings start) -> enter settings start
+          _ -> pure unit
+        H.liftEffect (loadPictures config)
+        glossary <- H.liftAff (loadMeanings config)
+        H.modify_ _ { glossary = glossary }
 
   Start opponents -> do
     saved <- H.gets _.saved
@@ -249,7 +269,7 @@ handleAction = case _ of
     H.modify_ _ { overlay = Nothing }
     begin opponents
 
-  Resume { settings, state, match } -> H.modify_ _ { screen = Playing settings (Play.Resume { state, match }) }
+  Resume { settings, state, match } -> enter settings (Play.Resume { state, match })
 
   Open overlay -> H.modify_ _ { overlay = Just overlay }
 
@@ -287,7 +307,7 @@ handleAction = case _ of
   -- 新しい音量を耳で確かめられるようにする
   TryEffect -> do
     { prefs, loaded: { config: { sound } } } <- H.get
-    H.liftEffect (playEffect (Prefs.effectVolume sound prefs) sound.effects.made)
+    H.liftEffect (playEffect sound.playback (Prefs.effectVolume sound prefs) sound.effects.made)
 
   SetMusicStep step -> do
     changePrefs _ { musicStep = Just step }
@@ -321,16 +341,19 @@ handleAction = case _ of
     { prefs, loaded: { config: { sound } } } <- H.get
     H.liftEffect (playMusic sound.playback (Prefs.musicVolume sound prefs) (Prefs.playlist sound prefs))
 
-  -- 補充なしで配られた駒を置いていた頃の続きは、今のルールでは続けられない
-  resumable rules { settings, state } =
-    offers rules settings && not (freeLetters settings && not (Array.null state.hand))
+  -- プレイ画面に移る。単語の一覧がまだなら、届くまで待つ
+  enter settings start = do
+    { words, loaded: { config: { rules, tiles } } } <- H.get
+    H.modify_ case words of
+      Just { dictionary, easy } -> _ { screen = Playing { rules, settings, tiles, dictionary, easy } start, overlay = Nothing }
+      Nothing -> _ { overlay = Just (AwaitWords settings start) }
 
   -- その操作で初めて遊ぶときは、先に遊び方を見せる
   begin opponents = do
     { prefs, settings } <- H.get
     if Array.elem settings.control prefs.seenHowTo then do
       seed <- H.liftEffect (randomInt 0 top)
-      H.modify_ _ { screen = Playing settings (Play.New seed opponents) }
+      enter settings (Play.New seed opponents)
     else H.modify_ _ { overlay = Just (HowTo (Just opponents)) }
 
   -- 途中のプレイを捨てる
@@ -346,7 +369,7 @@ handleAction = case _ of
 
   -- プレイ画面からの知らせは、始めたときの設定と合わせて使う
   whilePlaying run = H.gets _.screen >>= case _ of
-    Playing settings _ -> run settings
+    Playing { settings } _ -> run settings
     Title -> pure unit
 
 -- | 端末の時計での今日の日付。

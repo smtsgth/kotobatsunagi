@@ -6,8 +6,9 @@ import Prelude
 import Core.Board (empty, refill)
 import Core.Config (Amount(..))
 import Core.Dictionary (contains, parse)
+import Core.Mode.Swap (swapped)
 import Core.Random (fromSeed)
-import Core.Words (Path, PathProblem(..), everywhere, firstPath, longest, makeable, paths, through, validate)
+import Core.Words (Path, PathProblem(..), changed, everywhere, firstPath, longest, makeable, paths, through, validate)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Maybe (Maybe(..))
@@ -84,6 +85,16 @@ lining = describe "Core.Words の一直線の並び" do
     words (everywhere range (boardOf [ "あいう", "え.か", "きくけ" ])) `shouldEqual` [ "きくけ", "あいう", "あえき", "うかけ" ]
   it "そのマスを含む並びだけを選ぶ" do
     words (through range (boardOf [ "あいう", "えおか", "きくけ" ]) { column: 1, row: 2 }) `shouldEqual` [ "あいう", "いおく" ]
+  it "入れ替えた駒を含む単語だけを、全体から探したときと同じ順に読む" do
+    let tiles = tilesOf [ "あ", "い", "う" ]
+    dictionary <- failLeft (parse tiles "あいう\nいいあ\nいいあう\nううう")
+    liftEffect $ quickCheck' 200 \seed -> do
+      let
+        before = (refill tiles.tiles (empty { size: { columns: 12, rows: 11 }, missing: [ at 4 4 ] }) { remaining: Unlimited, nextId: 0, gen: fromSeed seed }).board
+        after = swapped (at 1 2) (at 9 7) before
+        known = Array.filter (contains dictionary <<< _.word)
+        expected = Array.filter (Array.any (\pos -> pos == at 1 2 || pos == at 9 7) <<< _.path) (known (everywhere range after))
+      (known (changed dictionary before range after) == expected) <?> show { seed, expected }
   it "最も長いものを選び、同じ長さなら先のものを選ぶ" do
     (_.word <$> longest (everywhere range (boardOf [ "あいう", "えおか" ]))) `shouldEqual` Just "えおか"
     (_.word <$> longest (everywhere range (boardOf [ "あい", "えお", "きく", "けこ" ]))) `shouldEqual` Just "あえきけ"

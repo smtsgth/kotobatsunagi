@@ -44,7 +44,7 @@ import Effect.Random (randomInt)
 import Halogen as H
 import Halogen.Query.Event (eventListener)
 import UI.Browser (isHidden, isPrimary, panBy, panWithTwoFingers, playEffect, reveal, showMiddle)
-import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween, visible)
+import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween, drawnArea, visible)
 import UI.Gesture as Gesture
 import UI.Play.View (Action(..), End(..), Input, Output(..), Phase(..), Start(..), State, boardRef, render, viewRef)
 import UI.Play.View (Input, Output(..), Progress, Start(..)) as View
@@ -86,7 +86,8 @@ initialState input@{ setup, text } =
   , tickedAt: Nothing
   , pauseNext: false
   -- 描いた後で測るまでの、仮の範囲
-  , area: { left: 0, right: min 20 size.columns - 1, bottom: 0, top: min 20 size.rows - 1 }
+  , area: first
+  , near: first
   , wide: false
   , settledId: 0
   }
@@ -97,6 +98,7 @@ initialState input@{ setup, text } =
     Resume { state, match } -> { game: { setup, state }, match }
   movesLeft = Game.movesLeft begun.game
   { size } = begun.game.state.board
+  first = { left: 0, right: min input.ui.firstCells size.columns - 1, bottom: 0, top: min input.ui.firstCells size.rows - 1 }
 
 -- | 1手が済んだときに、続けられるか、終わりか。
 next :: Game -> Int -> Phase
@@ -138,14 +140,17 @@ handleAction = case _ of
   Tick -> do
     at <- H.liftEffect clock
     state <- H.get
-    H.modify_ _ { tickedAt = Just at }
-    when (state.phase == Idle || state.phase == Thinking) $ for_ state.tickedAt \before -> do
+    let
       -- 端末の時計が変わっても、大きく進めたり戻したりしない
-      let elapsed = clamp 0 state.input.ui.maxTickMs (Int.round (at - before))
-      H.modify_ _ { game = Game.tick elapsed state.game, match = Match.tick elapsed <$> state.match }
-      over <- H.gets outOfTime
+      elapsed = maybe 0 (clamp 0 state.input.ui.maxTickMs <<< Int.round <<< (at - _)) state.tickedAt
+      running = isJust state.tickedAt && (state.phase == Idle || state.phase == Thinking)
+      ticked = state { tickedAt = Just at }
+    if not running then H.put ticked
+    else do
+      let now' = ticked { game = Game.tick elapsed state.game, match = Match.tick elapsed <$> state.match }
+      H.put now'
       -- 時間が切れたとき、なぞっている途中の単語があれば、それまでを判定する
-      when over do
+      when (outOfTime now') do
         stopPondering
         H.modify_ letGo
         let selection = state.gesture.selection
@@ -200,8 +205,8 @@ handleAction = case _ of
     -- 画面に入ってきた駒が、上から落ちてくるように見えないようにする
     H.modify_ \s -> if s.phase == Idle then s { settledId = s.game.state.supply.nextId } else s
   Pan x y -> do
-    ratio <- H.gets _.input.ui.panRatio
-    onView \view -> panBy view (Int.toNumber x * ratio) (Int.toNumber y * ratio)
+    { panRatio, panMs } <- H.gets _.input.ui
+    onView \view -> panBy panMs view (Int.toNumber x * panRatio) (Int.toNumber y * panRatio)
 
   Press event -> do
     slot <- H.liftEffect (handTileId event)
@@ -246,13 +251,14 @@ onView run = H.getRef viewRef >>= traverse_ (H.liftEffect <<< run)
 -- | 盤面のどこが見えているかを測る。変わっていなければ描き直さない。
 look :: forall slots m. MonadAff m => Run slots m Unit
 look = do
-  { area, wide, game: { state: { board: { size } } } } <- H.get
+  { area, near, wide, game: { state: { board: { size } } }, input: { ui } } <- H.get
   measured <- rectOf viewRef \frame -> rectOf boardRef \box -> pure
     { area: visible size (toBox box) { left: frame.left, right: frame.right, top: frame.top, bottom: frame.bottom }
     -- 1px は、端数の丸めの違い
     , wide: box.width > frame.width + 1.0 || box.height > frame.height + 1.0
     }
-  for_ (join measured) \now' -> when (now' /= { area, wide }) (H.modify_ _ { area = now'.area, wide = now'.wide })
+  for_ (join measured) \now' -> when (now' /= { area, wide })
+    (H.modify_ _ { area = now'.area, near = drawnArea ui.spareCells size near now'.area, wide = now'.wide })
 
 -- | ヒントや CPU の手が指すマスを、見えるところまで動かす。
 revealCell :: Config.BoardSize -> Array Pos -> Element -> Effect Unit
@@ -290,15 +296,16 @@ drag :: forall slots m. MonadAff m => State -> Pointer -> Run slots m Unit
 drag state { point, buttons } = for_ state.lastPoint \from ->
   -- 画面の外でボタンを離したとき
   if buttons == 0 then handleAction Cancel
+  -- 指が動くたびに呼ばれるので、画面を作り直すのは1度で済ませる
   else do
-    H.modify_ _ { lastPoint = Just point }
     case controlOf state of
-      Config.Place -> H.modify_ _ { held = state.held <#> _ { at = Just point } }
+      Config.Place -> H.modify_ _ { lastPoint = Just point, held = state.held <#> _ { at = Just point } }
       Config.Trace -> do
         tiles <- passed from
-        H.modify_ _ { gesture = foldl (flip Gesture.move) state.gesture tiles }
+        H.modify_ _ { lastPoint = Just point, gesture = foldl (flip Gesture.move) state.gesture tiles }
       Config.Swap -> do
         tiles <- passed from
+        H.modify_ _ { lastPoint = Just point }
         swapWith (foldl step { gesture: state.gesture, swap: Nothing } tiles)
   where
   -- 前の位置から動く間に通った駒
@@ -533,8 +540,8 @@ ponder game match player = for_ player.cpu \thought -> do
   when (not (isJust known)) (H.modify_ \s -> s { minds = Array.snoc s.minds { seed: player.seed, mind } })
   began <- H.liftEffect clock
   let
-    Tuple pause gen = pauseMs mind game match match.gen
-    budget = maybe limits.budgetMs (\ms -> min limits.budgetMs (ms / 2)) (Match.left game match)
+    Tuple pause gen = pauseMs limits mind game match match.gen
+    budget = maybe limits.budgetMs (\ms -> min limits.budgetMs (ms / limits.budgetShare)) (Match.left game match)
     thinking = begin limits mind game.state match { gen = gen }
   Tuple move after <- H.liftAff (reason limits.sliceMs (began + Int.toNumber budget) thinking)
   ended <- H.liftEffect clock
@@ -608,8 +615,8 @@ progress = do
 -- | 効果音を鳴らす。
 chime :: forall slots m. MonadAff m => (Effects -> Score) -> Run slots m Unit
 chime choose = do
-  { effects, volume } <- H.gets _.input
-  H.liftEffect (playEffect volume (choose effects))
+  { sound: { playback, effects }, volume } <- H.gets _.input
+  H.liftEffect (playEffect playback volume (choose effects))
 
 -- | 動きを見せるために待つ。
 wait :: forall slots m. MonadAff m => Int -> Run slots m Unit

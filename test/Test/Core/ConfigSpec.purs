@@ -27,6 +27,13 @@ spec = describe "Core.Config" do
     config <- shipped
     void (liftEffect (readDictionary config))
 
+  it "背景、盤面、駒の柄の絵が、すべてある" do
+    config <- shipped
+    let images = Array.mapMaybe _.image config.backgrounds <> map _.image config.surfaces <> map _.image config.designs
+    for_ images \path -> do
+      drawing <- liftEffect (readPublic path)
+      drawing `shouldSatisfy` contains (Pattern "<svg")
+
   it "やさしい語は、すべて単語の一覧にある" do
     config <- shipped
     easy <- liftEffect (readPublic config.dictionary.easyWordList)

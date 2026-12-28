@@ -8,6 +8,20 @@ import { render } from "../../src/UI/Synth.js";
 
 export const isHidden = () => document.visibilityState === "hidden";
 
+// ------------------------------------------------------------- 絵柄の読み込み
+
+export const addressOf = (path) => new URL(path, document.baseURI).href;
+
+// 持っている間は、CSS で同じ URL を使っても通信が起きない
+const pictures = [];
+export const keepPictures = (addresses) => () => {
+  for (const address of addresses) {
+    const picture = new Image();
+    picture.src = address;
+    pictures.push(picture);
+  }
+};
+
 // ------------------------------------------------------- 大きな盤面を動かす
 
 // 2本目より後の指ではないか
@@ -39,15 +53,14 @@ const smoothly = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ?
 let goal;
 
 // 見えている幅と高さに対する割合で動かす
-export const panBy = (view) => (x) => (y) => () => {
+export const panBy = (ms) => (view) => (x) => (y) => () => {
   const within = (at, most) => Math.min(Math.max(at, 0), most);
   const from = goal ?? { left: view.scrollLeft, top: view.scrollTop };
   clearTimeout(from.timer);
   goal = {
     left: within(from.left + view.clientWidth * x, view.scrollWidth - view.clientWidth),
     top: within(from.top + view.clientHeight * y, view.scrollHeight - view.clientHeight),
-    // ブラウザがなめらかに動かし終えるまでの時間
-    timer: setTimeout(() => (goal = undefined), 600),
+    timer: setTimeout(() => (goal = undefined), ms),
   };
   view.scrollTo({ left: goal.left, top: goal.top, behavior: smoothly() });
 };
@@ -114,11 +127,10 @@ const quietly = (run) => () => {
 
 // ------------------------------------------------------------------ 効果音
 
-export const playNotes = (volume) => (notes) =>
+export const playNotes = (playback) => (volume) => (notes) =>
   quietly(() => {
     open();
-    // 波形の計算で少し遅れても、和音がそろうようにする
-    const start = context.currentTime + 0.01;
+    const start = context.currentTime + playback.leadSeconds;
     for (const note of notes) schedule(output, volume, note, start + note.at);
   });
 
@@ -133,8 +145,7 @@ const stop = () => {
   const { gain, timer, playback } = music;
   clearInterval(timer);
   gain.gain.setTargetAtTime(0, context.currentTime, playback.fadeSeconds);
-  // setTargetAtTime は fadeSeconds ごとに約 1/3 になる。8回分待てば聞こえない
-  setTimeout(() => gain.disconnect(), playback.fadeSeconds * 8 * 1000);
+  setTimeout(() => gain.disconnect(), playback.fadeSeconds * playback.fadeTimes * 1000);
   music = undefined;
 };
 

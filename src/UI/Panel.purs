@@ -6,6 +6,7 @@ module UI.Panel
   , choiceWith
   , classes
   , dialog
+  , failure
   , given
   , howTo
   , level
@@ -18,7 +19,7 @@ module UI.Panel
 import Prelude
 
 import Core.Config (Amount(..), Control(..), Rules, Settings, Text, fits, freeLetters, minWordLength)
-import Core.Bundled (fill)
+import Core.Bundled (fill, messages)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
@@ -50,6 +51,14 @@ dialog :: forall slots action. Boolean -> Array (HH.HTML slots action) -> HH.HTM
 dialog hides content =
   HH.div [ classes ([ "cover" ] <> given hides "opaque") ]
     [ HH.div [ classes [ "panel" ], attr "role" "dialog" ] content ]
+
+-- | データを読めず、ゲームを始められない理由。
+-- | text.json も読めていないかもしれないので、見出しはビルドで中に入れたものを使う。
+failure :: forall slots action. Array String -> HH.HTML slots action
+failure problems = HH.div [ HP.id "failure", attr "role" "alert" ]
+  [ HH.h1_ [ HH.text messages.heading ]
+  , HH.ul_ (map (\problem -> HH.li_ [ HH.text problem ]) problems)
+  ]
 
 -- | 条件に合うときだけ出す部品。
 only :: forall slots action. Boolean -> HH.HTML slots action -> HH.HTML slots action
