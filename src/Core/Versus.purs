@@ -144,7 +144,22 @@ type Preset = { id :: String, name :: String, note :: String, values :: Object I
 -- | - sliceMs: 画面を止めずに、続けて計算する長さ
 -- | - surveySpots: 見渡すマスの数の上限
 -- | - replySpots: 先読みで調べるマスの数の上限
-type Limits = { budgetMs :: Int, sliceMs :: Int, surveySpots :: Int, replySpots :: Int }
+-- | - budgetShare: 残り時間のうち計算に使うのは、この数で割った分まで
+-- | - pauseShare: 残り時間のうち考えて見せるのは、この数で割った分まで
+-- | - hurryShare: 残り時間が、始めの時間をこの数で割った分を切ったら急ぐ
+-- | - closingTurns: 好きな文字を置ける数が、全員のこの手数分以下になったら終盤とみなす
+-- | - plainLength: この文字数までの単語は、長さのために見落とすことがない
+type Limits =
+  { budgetMs :: Int
+  , sliceMs :: Int
+  , surveySpots :: Int
+  , replySpots :: Int
+  , budgetShare :: Int
+  , pauseShare :: Int
+  , hurryShare :: Int
+  , closingTurns :: Int
+  , plainLength :: Int
+  }
 
 -- | versus.json の中身。
 type VersusInfo =
@@ -288,7 +303,12 @@ parseVersus file = parseFile file \at json -> do
     sliceMs <- key "sliceMs" (atLeast 1) at json
     surveySpots <- key "surveySpots" (atLeast 1) at json
     replySpots <- key "replySpots" (atLeast 1) at json
-    pure { budgetMs, sliceMs, surveySpots, replySpots }
+    budgetShare <- key "budgetShare" (atLeast 1) at json
+    pauseShare <- key "pauseShare" (atLeast 1) at json
+    hurryShare <- key "hurryShare" (atLeast 1) at json
+    closingTurns <- key "closingTurns" (atLeast 0) at json
+    plainLength <- key "plainLength" (atLeast 0) at json
+    pure { budgetMs, sliceMs, surveySpots, replySpots, budgetShare, pauseShare, hurryShare, closingTurns, plainLength }
 
   showOf at json = do
     letter <- key "letter" (atLeast 0) at json

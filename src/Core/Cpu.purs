@@ -65,12 +65,18 @@ mindOf :: Setup -> Int -> Thought -> Mind
 mindOf setup seed thought =
   { thought, setup: setup { dictionary = only known setup.dictionary }, rarity: rarityOf setup.tiles.tiles }
   where
-  known index word = fits (String.length word) && luck index (if Set.member word setup.easy then thought.easyWords else thought.vocabulary)
+  -- 約10万語を調べるので、くじの結果だけで決まる語では、長さや、やさしい語かどうかを調べない
+  known index word =
+    if roll >= most then false
+    else if not (fits (String.length word)) then false
+    else roll < least || roll < (if Set.member word setup.easy then thought.easyWords else thought.vocabulary)
+    where
+    roll = if sure then 0 else fst (below 100 (fromSeed (seed + index)))
+  least = min thought.easyWords thought.vocabulary
+  most = max thought.easyWords thought.vocabulary
   fits count = count >= thought.shortest && count <= thought.longest
-  luck index percent
-    | percent >= 100 = true
-    | percent <= 0 = false
-    | otherwise = fst (below 100 (fromSeed (seed + index))) < percent
+  -- すべての単語を知っているなら、くじは要らない
+  sure = least >= 100
 
 rarityOf :: Array TileWeight -> Object Number
 rarityOf tiles = Object.fromFoldable (tiles <#> \{ letter, weight } -> Tuple letter (1.0 - Int.toNumber weight / most))
@@ -93,7 +99,7 @@ type Candidate =
 type Thinking =
   { mind :: Mind
   , view :: View
-  , replySpots :: Int
+  , limits :: Limits
   , gen :: Gen
   -- | まだ調べていないマスと、少なくともあと何マス調べるか
   , spots :: Array Pos
@@ -116,7 +122,7 @@ type View =
   -- | ほかの人の最高点
   , rival :: Int
   , turns :: Int
-  -- | 終盤か。補充が尽きたか、好きな文字を置ける数が全員の2手分以下になったとき
+  -- | 終盤か。補充が尽きたか、好きな文字を置ける数が残り少ないとき
   , closing :: Boolean
   }
 
@@ -125,7 +131,7 @@ type View =
 -- | 番の人として考え始める。
 begin :: Limits -> Mind -> State -> Match -> Thinking
 begin limits mind state match =
-  { mind, view, replySpots: limits.replySpots, gen, spots, quota, found: [], stage: Surveying }
+  { mind, view, limits, gen, spots, quota, found: [], stage: Surveying }
   where
   player = current match
   view =
@@ -136,7 +142,7 @@ begin limits mind state match =
     , rival: fromMaybe 0 (maximum (map _.score (others match)))
     , turns: maybe 0 _.turns player
     , closing: case state.supply.remaining of
-        Limited count | freeLetters mind.setup.settings -> count <= 2 * Array.length match.players
+        Limited count | freeLetters mind.setup.settings -> count <= limits.closingTurns * Array.length match.players
         remaining -> remaining == Limited 0
     }
   Tuple spots gen = shuffled (spotsOf mind.setup state) match.gen
@@ -181,16 +187,16 @@ think :: Thinking -> Tuple (Maybe Move) Gen
 think now = either think identity (step now)
 
 -- | 考えているように見せる時間。計算が先に終わっても、ここまで待つ。
--- | 残り時間が半分を切ると、hurry の割合だけ早める。残りの4分の1より長くは待たない。
-pauseMs :: Mind -> Game.Game -> Match -> Gen -> Tuple Int Gen
-pauseMs { thought } game match gen = Tuple (maybe hurried (\ms -> min hurried (ms / 4)) time) next
+-- | 残り時間が少なくなると、hurry の割合だけ早める。どちらの境目も limits で決まる。
+pauseMs :: Limits -> Mind -> Game.Game -> Match -> Gen -> Tuple Int Gen
+pauseMs limits { thought } game match gen = Tuple (maybe hurried (\ms -> min hurried (ms / limits.pauseShare)) time) next
   where
   time = left game match
   Tuple roll next = below 201 gen
   swayed = Int.toNumber thought.think * (1.0 + Int.toNumber (thought.sway * (roll - 100)) / 10000.0)
   whole = (_ * 1000) <$> game.setup.settings.timeLimitSeconds
   pressed = case game.state.timeLeftMs, whole of
-    Just rest, Just full -> rest * 2 < full
+    Just rest, Just full -> rest * limits.hurryShare < full
     _, _ -> false
   hurried = Int.round (if pressed then swayed * portion (100 - thought.hurry) else swayed)
 
@@ -246,10 +252,10 @@ notice now = now { gen = seen.gen, found = kept, stage = Weighing (Array.take th
     in
       { gen: next, kept: if roll < missing candidate then before else Array.snoc before candidate }
 
-  -- 長い単語ほど見落としやすい。3文字までは miss のまま
+  -- 長い単語ほど見落としやすい。plainLength 文字までは miss のまま
   missing { words } = case maximum (map String.length words) of
     Nothing -> 0
-    Just length -> thought.miss + thought.longMiss * max 0 (length - 3)
+    Just length -> thought.miss + thought.longMiss * max 0 (length - now.limits.plainLength)
 
   -- 単語をすべて見落としたら、最も目立つ(点の低い、短い)1つには気づく
   kept
@@ -296,7 +302,7 @@ growing dictionary board pos =
 
 -- | 打った後の depth 手について、それぞれが最も点の高い手を打つとして、ほかの人の点を引き、自分の点を足す。
 foresee :: Thinking -> Candidate -> Candidate
-foresee { mind, view, replySpots } candidate = candidate { value = go 1 candidate.after candidate.value }
+foresee { mind, view, limits } candidate = candidate { value = go 1 candidate.after candidate.value }
   where
   { thought, setup } = mind
   count = Array.length view.match.players
@@ -322,7 +328,7 @@ foresee { mind, view, replySpots } candidate = candidate { value = go 1 candidat
     * (if (_.score <$> view.match.players !! mover) == Just view.rival then 1.0 + portion thought.leader else 1.0)
 
   -- その人の最も点の高い手。盤面が広いときは、打った所に近いマスだけを調べる
-  reply mine state = best (Array.take replySpots (Array.sortWith near (spotsOf setup state)) >>= consider)
+  reply mine state = best (Array.take limits.replySpots (Array.sortWith near (spotsOf setup state)) >>= consider)
     where
     hidden = setup.settings.control == Config.Place && not (freeLetters setup.settings) && not mine
     consider spot

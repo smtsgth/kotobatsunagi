@@ -4,7 +4,7 @@
   "musicStep": 5,
   "effectVolume": 1,
   "effectStep": 6,
-  "playback": { "aheadSeconds": 2.5, "checkSeconds": 0.5, "startSeconds": 0.2, "changeSeconds": 0.05, "fadeSeconds": 0.1 },
+  "playback": { "aheadSeconds": 2.5, "checkSeconds": 0.5, "startSeconds": 0.2, "changeSeconds": 0.05, "fadeSeconds": 0.1, "fadeTimes": 8, "leadSeconds": 0.01 },
   "tuningHz": 440,
   "instruments": {
     "koto": {"kind": "string", "gain": 0.8, "params": {"decay": 2.6, "brightness": 0.55, "pluck": 0.12, "drive": 0, "release": 0.05, "driveScale": 4, "seed": 7}},

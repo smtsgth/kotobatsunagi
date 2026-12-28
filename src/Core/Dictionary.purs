@@ -1,6 +1,7 @@
 -- | 判定に使う単語の一覧。
 -- |
 -- | 約10万語あるので、読み込みを軽くするため、木や表を作らずに並べ替え済みの配列を二分探索する。
+-- | 探す計算は1手ごとに何千回も使うので、Dictionary.js に書いて速くしてある。
 -- | 小さい文字は、一覧を作る時点(Tools.Dict)で大きい文字に直してある。
 module Core.Dictionary
   ( Dictionary
@@ -23,6 +24,7 @@ import Core.Config (Tiles, letters)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..))
+import Data.Function.Uncurried (Fn2, runFn2)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.String (Pattern(..), joinWith, split, stripPrefix)
 import Data.Tuple (Tuple(..))
@@ -30,6 +32,12 @@ import Foreign.Object as Object
 
 -- | 文字コード順に並び、重複がないことを parse が確かめた一覧。
 newtype Dictionary = Dictionary (Array String)
+
+foreign import lowerBoundImpl :: Fn2 (Array String) String Int
+
+foreign import firstDescent :: Array String -> Int
+
+foreign import distinctUnits :: String -> Array String
 
 -- | 数は、一覧の何行目かを表す。
 data DictionaryError
@@ -73,34 +81,26 @@ lines = Array.filter (_ /= "") <<< split (Pattern "\n")
 -- | 1行1語の一覧を読む。二分探索が誤らないよう、並び順も確かめる。
 parse :: Tiles -> String -> Either DictionaryError Dictionary
 parse tiles source =
-  case Array.findIndex identity outOfOrder, Array.findIndex unknown list of
-    _, _ | Array.null list -> Left Empty
-    Just index, _ -> Left (OutOfOrder (index + 2))
-    _, Just index -> Left (UnknownLetter (index + 1))
-    _, _ -> Right (Dictionary list)
+  if Array.null list then Left Empty
+  else if descent >= 0 then Left (OutOfOrder (descent + 1))
+  else if not suspicious then Right (Dictionary list)
+  else maybe (Right (Dictionary list)) (Left <<< UnknownLetter <<< (_ + 1)) (Array.findIndex unknown list)
   where
   list = lines source
-  -- 前の行が次の行以上なら、並び順の誤りか重複。1つ目の組は1行目と2行目なので、行番号は2を足す
-  outOfOrder = Array.zipWith (>=) list (Array.drop 1 list)
+  -- 前の行が次の行以上なら、並び順の誤りか重複
+  descent = firstDescent list
+  -- 1語ずつ調べるのは遅いので、先に全体に出てくる文字を調べ、知らない文字があるときだけ、その行を探す
+  suspicious = Array.any (\letter -> letter /= "\n" && not (Object.member letter known)) (distinctUnits source)
   known = Object.fromFoldable (map (\tile -> Tuple tile.letter unit) tiles.tiles)
   unknown word = Array.any (\letter -> not (Object.member letter known)) (letters word)
 
 -- | 一覧の中で word 以上になる最初の位置。
 lowerBound :: Array String -> String -> Int
-lowerBound list word = go 0 (Array.length list)
-  where
-  go low high
-    | low >= high = low
-    | otherwise =
-        let
-          middle = (low + high) / 2
-        in
-          if maybe false (_ < word) (list !! middle) then go (middle + 1) high
-          else go low middle
+lowerBound list word = runFn2 lowerBoundImpl list word
 
 -- | 一覧にある単語か。
 contains :: Dictionary -> String -> Boolean
-contains (Dictionary list) word = list !! lowerBound list word == Just word
+contains (Dictionary list) word = maybe false (_ == word) (list !! lowerBound list word)
 
 -- | word で始まる語があるか。word そのものも含む。
 hasPrefix :: Dictionary -> String -> Boolean

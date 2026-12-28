@@ -63,13 +63,17 @@ type Tune = { id :: String, name :: String, repeat :: Int, score :: Score }
 -- | - checkSeconds: 予約を足す間隔
 -- | - startSeconds: 曲を選んでから鳴り始めるまで
 -- | - changeSeconds: 音量を変えるときの滑らかさ
--- | - fadeSeconds: 止めるときの消え方
+-- | - fadeSeconds: 止めるときの消え方。この時間ごとに約 1/3 になる
+-- | - fadeTimes: fadeSeconds の何回分たったら、聞こえなくなったとみなして片付けるか
+-- | - leadSeconds: 効果音を鳴らすまでの間。波形の計算で少し遅れても、和音がそろうようにする
 type Playback =
   { aheadSeconds :: Number
   , checkSeconds :: Number
   , startSeconds :: Number
   , changeSeconds :: Number
   , fadeSeconds :: Number
+  , fadeTimes :: Number
+  , leadSeconds :: Number
   }
 
 -- | musicVolume と effectVolume は、音量をいちばん上の段(volumeSteps)にしたときの大きさ。
@@ -109,8 +113,10 @@ parseSound file = parseFile file \at json -> do
     startSeconds <- key "startSeconds" positive at json
     changeSeconds <- key "changeSeconds" positive at json
     fadeSeconds <- key "fadeSeconds" positive at json
+    fadeTimes <- key "fadeTimes" positive at json
+    leadSeconds <- key "leadSeconds" positive at json
     check (aheadSeconds > checkSeconds) (child at "aheadSeconds") messages.tooShortAhead
-    pure { aheadSeconds, checkSeconds, startSeconds, changeSeconds, fadeSeconds }
+    pure { aheadSeconds, checkSeconds, startSeconds, changeSeconds, fadeSeconds, fadeTimes, leadSeconds }
 
   effectsOf score at json = do
     start <- key "start" score at json

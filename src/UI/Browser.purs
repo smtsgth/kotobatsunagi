@@ -2,11 +2,14 @@
 -- |
 -- | - Web Audio で曲と効果音を鳴らす(波形の計算は Synth.js)
 -- | - 大きな盤面を、枠の中で動かす
+-- | - 絵柄を先に読んでおく
 -- | - 画面が隠れているかを調べる。web-html 4.1.1 の visibilityState は、誤って readyState を返すので使えない
 module UI.Browser
-  ( followVisibility
+  ( addressOf
+  , followVisibility
   , isHidden
   , isPrimary
+  , keepPictures
   , panBy
   , panWithTwoFingers
   , playEffect
@@ -24,8 +27,14 @@ import Effect (Effect)
 import Web.DOM.Element (Element)
 import Web.Event.Event (Event)
 
-foreign import playNotes :: Number -> Array Note -> Effect Unit
+foreign import playNotes :: Playback -> Number -> Array Note -> Effect Unit
 foreign import playTunes :: Playback -> Number -> Array Score -> Effect Unit
+
+-- | public/ から見た場所を、完全な URL に直す。
+foreign import addressOf :: String -> String
+
+-- | 画像を読み、画面を閉じるまで持っておく。
+foreign import keepPictures :: Array String -> Effect Unit
 
 -- | 1本目の指かマウスの出来事か。
 foreign import isPrimary :: Event -> Boolean
@@ -33,8 +42,8 @@ foreign import isPrimary :: Event -> Boolean
 -- | 2本の指で、枠の中の盤面を動かせるようにする。枠を作ったときに1度だけ呼ぶ。
 foreign import panWithTwoFingers :: Element -> Effect Unit
 
--- | 枠の大きさに対する割合で、右と下へ動かす。負なら左と上。
-foreign import panBy :: Element -> Number -> Number -> Effect Unit
+-- | 枠の大きさに対する割合で、右と下へ動かす。負なら左と上。始めの数は、動かし終わるまでの時間(ミリ秒)。
+foreign import panBy :: Int -> Element -> Number -> Number -> Effect Unit
 
 -- | 盤面の真ん中が見えるように動かす。
 foreign import showMiddle :: Element -> Effect Unit
@@ -52,8 +61,8 @@ foreign import followVisibility :: Effect Unit
 foreign import setMusicVolume :: Number -> Effect Unit
 
 -- | 効果音を、流れている曲に重ねて鳴らす。大きさが 0 なら何もしない。
-playEffect :: Number -> Score -> Effect Unit
-playEffect volume score = when (volume > 0.0) (playNotes volume score.notes)
+playEffect :: Playback -> Number -> Score -> Effect Unit
+playEffect playback volume score = when (volume > 0.0) (playNotes playback volume score.notes)
 
 -- | 曲を順に、終わりなく流す。前の曲は止まる。空なら止めるだけ。
 playMusic :: Playback -> Number -> Array Tune -> Effect Unit

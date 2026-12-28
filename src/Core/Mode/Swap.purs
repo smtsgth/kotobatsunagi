@@ -40,7 +40,7 @@ scatter setup supply = fresh setup filled.board (filled.supply { remaining = sup
     Nothing -> current
     Just (Tuple tile left) ->
       let
-        Tuple letter gen = pick redraws tile.letter left.gen
+        Tuple letter gen = pick setup.rules.modes.swap.redraws tile.letter left.gen
       in
         { board: put pos (Just tile { letter = letter }) current.board, supply: left { gen = gen } }
     where
@@ -55,7 +55,6 @@ scatter setup supply = fresh setup filled.board (filled.supply { remaining = sup
           -- どの文字でも単語が並ぶなら、そのまま置く。盤面ごと作り直すことになる
           [] -> Tuple letter gen
           others -> weighted others gen
-  redraws = 5
 
 -- | 2つのマスの駒を入れ替えた盤面。
 swapped :: Pos -> Pos -> Board -> Board
@@ -89,7 +88,7 @@ chain setup before cleared state = case found of
   _ -> []
   where
   -- 今の盤面に並んでいる単語のうち、次に消すもの。最も長いものを選ぶ
-  found = newWord setup state (Array.filter (\line -> not (Array.elem line.word cleared)) (changed before (lengths setup) state.board))
+  found = newWord setup state (Array.filter (\line -> not (Array.elem line.word cleared)) (changed setup.dictionary before (lengths setup) state.board))
 
 -- | 入れ替えると単語ができる、2つのマスの組。
 swaps :: Setup -> State -> Array (Tuple Pos Pos)

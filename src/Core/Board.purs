@@ -36,7 +36,7 @@ import Core.Random (Gen, weighted)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Foldable (foldl)
-import Data.Maybe (Maybe(..), fromMaybe, isNothing)
+import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Ord (abs)
 import Data.Set as Set
 import Data.Tuple (Tuple(..))
@@ -72,7 +72,9 @@ exists { size, missing } pos =
 
 -- | そのマスの駒。盤面の外、欠け、空きなら Nothing。
 tileAt :: Board -> Pos -> Maybe Tile
-tileAt board pos = join (board.columns !! pos.column >>= (_ !! pos.row))
+tileAt board { column, row } = case board.columns !! column of
+  Just tiles | Just tile <- tiles !! row -> tile
+  _ -> Nothing
 
 -- | 駒を置ける、空いているマスか。
 vacant :: Board -> Pos -> Boolean
@@ -101,15 +103,18 @@ whole { columns, rows } = { left: 0, right: columns - 1, bottom: 0, top: rows - 
 cellsIn :: Area -> Board -> Array Pos
 cellsIn area board
   | area.left > area.right || area.bottom > area.top = []
-  | otherwise =
-      Array.filter present do
-        row <- Array.range area.bottom area.top
-        column <- Array.range area.left area.right
-        pure { column, row }
-      where
-      present = if Array.null board.missing then const true else \pos -> not (Set.member (number pos) lacking)
-      lacking = Set.fromFoldable (map number board.missing)
-      number { column, row } = row * board.size.columns + column
+  | otherwise = Array.filter (present board) (crossings (Array.range area.bottom area.top) (Array.range area.left area.right))
+
+-- | 段と列の組み合わせ。下の段から、同じ段では左の列から並べる。
+crossings :: Array Int -> Array Int -> Array Pos
+crossings rows columns = rows >>= \row -> columns <#> \column -> { column, row }
+
+-- | 欠けていないマスか。盤面を渡したときに集合を作るので、続けて調べるときは盤面まで渡したものを使い回す。
+present :: Board -> Pos -> Boolean
+present { size, missing } = if Array.null missing then const true else \pos -> not (Set.member (number pos) lacking)
+  where
+  lacking = Set.fromFoldable (map number missing)
+  number { column, row } = row * size.columns + column
 
 -- | 盤面にあるすべての駒。並びは cells と同じ。
 placed :: Board -> Array Placed
@@ -119,22 +124,34 @@ placed board = placedIn (whole board.size) board
 placedIn :: Area -> Board -> Array Placed
 placedIn area board = Array.mapMaybe (\pos -> { tile: _, pos } <$> tileAt board pos) (cellsIn area board)
 
--- | 空いているマス。並びは cells と同じ。
+-- | 空いているマス。並びは cells と同じ。空きのない列は飛ばす。
 gaps :: Board -> Array Pos
-gaps board = Array.filter (isNothing <<< tileAt board) (cells board)
+gaps board =
+  if Array.null open then []
+  else Array.filter (\pos -> isNothing (tileAt board pos) && there pos) (crossings (Array.range 0 (board.size.rows - 1)) open)
+  where
+  there = present board
+  open = Array.catMaybes (Array.mapWithIndex (\column tiles -> if Array.any isNothing tiles then Just column else Nothing) board.columns)
 
 -- | 番号の駒を消して空きにする。まだ落とさない。
 remove :: Array Int -> Board -> Board
-remove ids board = board { columns = map (map (_ >>= keep)) board.columns }
+remove ids board = board { columns = map clear board.columns }
   where
-  keep tile = if Array.elem tile.id ids then Nothing else Just tile
+  -- 消す駒のない列は、そのまま使う
+  clear tiles = if Array.any (maybe false gone) tiles then map (_ >>= keep) tiles else tiles
+  keep tile = if gone tile then Nothing else Just tile
+  gone tile = Array.elem tile.id ids
 
 -- | 上の駒を真下に落とす。途中の欠けは通り抜け、空きは上に集まる。
 settle :: Board -> Board
 settle board = board { columns = Array.mapWithIndex fall board.columns }
   where
-  fall column tiles = (foldl land { rest: Array.catMaybes tiles, landed: [] } (Array.range 0 (board.size.rows - 1))).landed
+  -- 駒で埋まった列は、何も落ちない
+  fall column tiles =
+    if Array.length standing + Array.length lacking == board.size.rows then tiles
+    else (foldl land { rest: standing, landed: [] } (Array.range 0 (board.size.rows - 1))).landed
     where
+    standing = Array.catMaybes tiles
     lacking = _.row <$> Array.filter (\pos -> pos.column == column) board.missing
     -- 下の段から順に、欠けていないマスへ残りの駒を1つずつ入れる
     land { rest, landed } row
@@ -143,17 +160,22 @@ settle board = board { columns = Array.mapWithIndex fall board.columns }
 
 -- | 駒を1個引く。補充が尽きていれば Nothing。
 draw :: Array TileWeight -> Supply -> Maybe (Tuple Tile Supply)
-draw weights supply = case supply.remaining of
+draw weights = \supply -> case supply.remaining of
   Limited 0 -> Nothing
-  _ -> Just (Tuple { id: supply.nextId, letter } { remaining: less supply.remaining, nextId: supply.nextId + 1, gen })
+  _ ->
+    let
+      Tuple letter gen = pick supply.gen
+    in
+      Just (Tuple { id: supply.nextId, letter } { remaining: less supply.remaining, nextId: supply.nextId + 1, gen })
   where
-  Tuple letter gen = weighted weights supply.gen
+  pick = weighted weights
 
 -- | count 個を続けて引く。補充が尽きたら、引けた分だけを返す。
 drawMany :: Int -> Array TileWeight -> Supply -> Tuple (Array Tile) Supply
 drawMany count weights supply = foldl add (Tuple [] supply) (Array.replicate count unit)
   where
-  add drawn@(Tuple tiles rest) _ = case draw weights rest of
+  next = draw weights
+  add drawn@(Tuple tiles rest) _ = case next rest of
     Nothing -> drawn
     Just (Tuple tile left) -> Tuple (Array.snoc tiles tile) left
 

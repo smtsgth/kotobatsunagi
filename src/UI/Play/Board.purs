@@ -1,0 +1,88 @@
+-- | 盤面のマスと駒の描画。
+-- |
+-- | 時計が進むたび、指が動くたびに画面全体を作り直すと、大きな盤面では重い。マスと駒は、見え方を
+-- | 決める値が変わったときだけ作り直す(memoized)。盤面の中身は、変わると必ず新しい値になるので、
+-- | 1マスずつ比べずに、同じ値かどうか(unsafeRefEq)だけを見る。
+module UI.Play.Board
+  ( Tiles
+  , cellLayer
+  , face
+  , position
+  , tileLayer
+  ) where
+
+import Prelude
+
+import App.Load (designFace, variables)
+import Core.Board (Area, Board, Placed, Pos, cellsIn, placedIn)
+import Data.Array as Array
+import Data.Tuple (Tuple(..))
+import Halogen as H
+import Halogen.HTML as HH
+import Halogen.HTML.Elements.Keyed as HK
+import Halogen.HTML.Properties as HP
+import UI.Panel (attr, classes, given)
+import Unsafe.Reference (unsafeRefEq)
+
+-- | 駒の見え方を決める、すべての値。
+type Tiles =
+  { board :: Board
+  -- | 描く範囲
+  , near :: Area
+  -- | 選んでいるマス
+  , chosen :: Array Pos
+  -- | ヒントで光らせるマス
+  , hinted :: Array Pos
+  -- | 単語になった駒の番号。keep なら光らせ、そうでなければ消していく
+  , cleared :: Array Int
+  , keep :: Boolean
+  -- | これより小さい番号の駒は、上から落ちてこない
+  , settledId :: Int
+  -- | 駒の柄の数と、取り混ぜるときに1回りごとにずらす数
+  , designs :: Int
+  , designShift :: Int
+  }
+
+-- | 盤面のマス。欠けた所は描かない。
+cellLayer :: forall action slots m. { board :: Board, near :: Area } -> H.ComponentHTML action slots m
+cellLayer = HH.memoized same draw
+  where
+  -- 駒が動いても、マスは変わらない
+  same a b = a.near == b.near && a.board.size == b.board.size && unsafeRefEq a.board.missing b.board.missing
+
+  -- マスの場所を鍵にして、動かしたときに入ってきたマスだけを作る
+  draw { board, near } = HK.div [ HP.id "cells" ] $ cellsIn near board <#> \pos ->
+    Tuple (show pos.column <> "," <> show pos.row) (HH.div [ classes [ "cell" ], HP.style (position pos) ] [])
+
+-- | 盤面の駒。
+tileLayer :: forall action slots m. Tiles -> H.ComponentHTML action slots m
+tileLayer = HH.memoized same draw
+  where
+  same a b = unsafeRefEq a.board b.board && a { board = unit } == b { board = unit }
+
+  -- 番号を鍵にして同じ駒の要素を使い回すと、場所が変わったときに CSS で滑らかに動く
+  draw tiles@{ board, near } = HK.div [ HP.id "tiles" ] (map (tile tiles) (Array.sortWith _.tile.id (placedIn near board)))
+
+  tile :: Tiles -> Placed -> Tuple String (H.ComponentHTML action slots m)
+  tile { chosen, hinted, cleared, keep, settledId, designs, designShift } { tile: { id, letter }, pos } = Tuple (show id) $
+    HH.div
+      [ classes
+          ( [ "tile" ]
+              <> given (Array.elem pos chosen) "selected"
+              <> given (Array.elem id cleared) (if keep then "joined" else "vanishing")
+              <> given (Array.elem pos hinted) "hinted"
+              <> given (id < settledId) "settled"
+          )
+      , HP.style (position pos <> ";" <> face { designs, designShift } id)
+      , attr "data-column" (show pos.column)
+      , attr "data-row" (show pos.row)
+      ]
+      [ HH.span_ [ HH.text letter ] ]
+
+-- | マスの場所。画面上の位置への計算は style.css でする。
+position :: Pos -> String
+position pos = variables [ Tuple "column" (show pos.column), Tuple "row" (show pos.row) ]
+
+-- | 柄を取り混ぜるときに、番号 id の駒に使う柄。同じ列に同じ柄が並ばないよう、ひと回りごとに designShift だけずらす。
+face :: { designs :: Int, designShift :: Int } -> Int -> String
+face { designs, designShift } id = variables [ Tuple "own-face" (designFace ((id + id / designs * designShift) `mod` designs)) ]

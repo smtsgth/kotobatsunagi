@@ -16,10 +16,10 @@ package:
     - exceptions
     - foldable-traversable
     - foreign-object
+    - functions
     - halogen
     - integers
     - js-date
-    - js-uri
     - maybe
     - node-buffer
     - node-fs
@@ -28,6 +28,7 @@ package:
     - numbers
     - ordered-collections
     - orders
+    - parallel
     - prelude
     - random
     - record
@@ -35,6 +36,7 @@ package:
     - tailrec
     - transformers
     - tuples
+    - unsafe-reference
     - validation
     - web-dom
     - web-events

@@ -2,12 +2,14 @@
 -- |
 -- | 保存する名前と、値の JSON の形を変えると、それまでの保存は読めなくなる。
 module App.Storage
-  ( Saved
+  ( Kept
+  , Saved
   , Slot
   , decode
   , encode
   , game
   , load
+  , loadAll
   , prefs
   , records
   , remove
@@ -59,6 +61,12 @@ withAdded = onObject (Object.update (Just <<< onObject (Object.union <@> before)
   -- 同じ名前の項目があれば、保存してあるほうを使う
   before = caseJsonObject Object.empty identity (encodeJson constants.before)
   onObject change json = caseJsonObject json (fromObject <<< change) json
+
+-- | 開いたときに読む、保存してあるすべての値。
+type Kept = { prefs :: Maybe Prefs, records :: Maybe Records, game :: Maybe Saved }
+
+loadAll :: Effect Kept
+loadAll = { prefs: _, records: _, game: _ } <$> load prefs <*> load records <*> load game
 
 -- | 保存がないとき、読めないとき、形が古いときは Nothing。
 load :: forall a. DecodeJson a => Slot a -> Effect (Maybe a)

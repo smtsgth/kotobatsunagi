@@ -6,6 +6,7 @@
   "yes": "はい",
   "no": "いいえ",
   "toTitle": "タイトルへ",
+  "loadingWords": "単語を読み込んでいます…",
 
   "score": "{points}点",
   "best": "最高 {points}点",

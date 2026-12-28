@@ -104,10 +104,11 @@ npm run build    # dist/ に公開用のファイルを作る
 | `src/theme.css` | 色、余白、書体 |
 | `src/messages.json` | 設定を読めないときに出す文 |
 | `src/constants.json` | 乱数の計算に使う数と、保存する場所の名前 |
+| `src/files.json` | 設定ファイルの場所 |
 | `src/decor/` | 題名の木札と組紐、ボタン、盤面の金具の絵(SVG) |
 | `public/dict/`、`dict/` | 単語の一覧、除外する語、単語の意味 |
 
-`src/messages.json` と `src/constants.json` は、通信に失敗しても使えるよう、ビルドで中に入れます。**`src/constants.json` は、公開した後は変えないでください。** `random` を変えると途中のプレイの補充が変わり、`noise` を変えると音が変わり、`storage` を変えると、保存してある記録や設定が見つからなくなります。`before` は、後から足したルールの設定の、足す前の値です。古い保存を読むのに使います。
+`src/messages.json`、`src/constants.json`、`src/files.json` は、通信に失敗しても使えるよう、ビルドで中に入れます。**`src/constants.json` は、公開した後は変えないでください。** `random` を変えると途中のプレイの補充が変わり、`noise` を変えると音が変わり、`storage` を変えると、保存してある記録や設定が見つからなくなります。`before` は、後から足したルールの設定の、足す前の値です。古い保存を読むのに使います。
 
 `public/config/` の JSON は、変えても PureScript の再コンパイルが要りません。書き間違えると、ゲームは始まらず、ファイル名と項目名が画面に出ます。
 
@@ -124,6 +125,7 @@ npm run build    # dist/ に公開用のファイルを作る
 | `modes.trace.hintLetters` | なぞる操作のヒントで光らせる、最初の文字の数 |
 | `modes.swap.minWordLength` | 自動判定の最短の長さ |
 | `modes.swap.maxChain` | 自動判定で、1手につき続けて消える回数の上限 |
+| `modes.swap.redraws` | 自動判定の始めの盤面で単語が並んだとき、並ばない文字を選び出す前に、引き直してみる回数 |
 | `modes.place.filledRatio` | 始めに駒が置いてあるマスの割合 |
 | `modes.place.lettersPerGap` | 好きな文字を置ける数。最初の空きマス1つ当たり |
 | `maxWordLength` | 単語の最長の長さ |
@@ -152,7 +154,10 @@ npm run build    # dist/ に公開用のファイルを作る
 | `tracePointsPerCell` | 速くなぞったときに、1マス当たり何点を調べるか |
 | `handColumns`、`handRows` | 手持ちの1段に並べる数と、段の数の上限。収まらない分は横に動かして見る |
 | `spareCells` | 大きな盤面で、見えている範囲の外側にも描いておくマスの数 |
+| `firstCells` | 盤面のどこが見えているかを測るまでの間に、描いておく縦と横のマスの数 |
 | `panRatio` | 矢印のボタンで1度に動かす、見えている幅に対する割合 |
+| `panMs` | 矢印のボタンで動かし終わるまでの時間(ミリ秒)。その間にまた押すと、行き先を足す |
+| `designShift` | 駒の柄を取り混ぜるとき、柄をひと回り使うごとにずらす数 |
 
 ### `text.json` 文言
 
@@ -178,7 +183,7 @@ npm run build    # dist/ に公開用のファイルを作る
 | `volumeSteps` | 音量のつまみの段の数 |
 | `musicVolume`、`effectVolume` | つまみを最大にしたときの大きさ(0〜1) |
 | `musicStep`、`effectStep` | つまみの初期値 |
-| `playback` | 曲の流し方(秒)。`aheadSeconds` は先に予約しておく長さ、`checkSeconds` は予約を足す間隔、`startSeconds` は鳴り始めるまで、`changeSeconds` と `fadeSeconds` は音量の変わり方と止まり方 |
+| `playback` | 曲の流し方(秒)。`aheadSeconds` は先に予約しておく長さ、`checkSeconds` は予約を足す間隔、`startSeconds` は鳴り始めるまで、`changeSeconds` と `fadeSeconds` は音量の変わり方と止まり方、`fadeTimes` は止めた音を片付けるまでに待つ `fadeSeconds` の回数、`leadSeconds` は効果音を鳴らすまでの間 |
 | `tuningHz` | A4 の高さ |
 | `instruments` | 楽器の音色。`gain` は大きさ。`kind` は弦(`string`)、笛(`wind`)、皮(`drum`)、木と金属(`struck`)。`params` の意味は `src/UI/Synth.js` に書いてある |
 | `effects` | 場面ごとの効果音。`start` 開始、`place` 駒を動かす、`made` 単語ができる、`rejected` 作れない、`hint` ヒント、`over` 終わり |
@@ -197,7 +202,7 @@ npm run build    # dist/ に公開用のファイルを作る
 | `defaults` | 対戦の設定の初期値。`seats` は席で、`kind` は `none`(空席)、`human`、`cpu`、`preset` は CPU の性格。画面の席の数は、ここに書いた数になる |
 | `choices` | 選べる「1手の時間」(秒)と「目標の点」。`null` は制限なし |
 | `nameLength` | 名前の最長の文字数 |
-| `limits` | CPU の計算の限り。`budgetMs` は1手の計算の上限、`sliceMs` は画面を止めずに続けて計算する長さ(ミリ秒)、`surveySpots` と `replySpots` は、見渡すときと先読みで調べるマスの数の上限。広い盤面で待たせないために使う |
+| `limits` | CPU の計算の限り。`budgetMs` は1手の計算の上限、`sliceMs` は画面を止めずに続けて計算する長さ(ミリ秒)、`surveySpots` と `replySpots` は、見渡すときと先読みで調べるマスの数の上限。広い盤面で待たせないために使う。`budgetShare` と `pauseShare` は、残り時間をこの数で割った分までしか計算や考えるふりをしないという限り。`hurryShare` は、持ち時間をこの数で割った分を切ったら急ぐ境目。`closingTurns` は、好きな文字を置ける数が全員のこの手数分以下なら終盤とみなす境目。`plainLength` は、長さのために見落とすことがない文字数 |
 | `showMs` | CPU の手を見せる時間(ミリ秒)。`letter` はなぞる1文字当たり、`choice` は入れ替える駒や置く駒 |
 | `groups` | 思考の項目。つまみの範囲(`min`、`max`、`step`)、画面に出すときに割る数(`scale`)と単位(`unit`)、説明(`note`) |
 | `presets` | 性格。`values` に、すべての項目の値を書く |
@@ -274,15 +279,21 @@ index.html ─ Main ────────────────────
 
 乱数も状態の一部です。同じ種と設定なら、必ず同じ盤面と補充になります。
 
+### 待たせない工夫
+
+- **題名画面:** 設定ファイルは、`vite.config.js` が `index.html` に書き足す指定で、プログラムと同時に読み始めます。そろったらすぐに題名画面を出し、単語の一覧、絵柄、意味の順に後から読みます。単語が届く前に「始める」を押すと、届くのを待って始まります。
+- **描画:** `UI/Play/Board.purs` は、マスと駒の見え方が変わったときだけ描き直します。時計が進んだだけなら、盤面には触れません。大きな盤面では、見えている範囲の近くだけを描きます。
+- **計算:** 単語を探すときは、辞書の語の始まりにならない並びをすぐに捨てます。1手の後は、変わったマスを通る並びだけを読みます。
+
 ### ファイル
 
 | 場所 | 役割 |
 | --- | --- |
 | `index.html`、`src/Main.purs` | 始まり。設定を読めなければ理由を出す |
 | `src/Core/Config.purs` | 設定の型と、選んだ設定から決まること。`Config/Parse.purs` は JSON の読み込みと検査、`Config/Decode.purs` は JSON を項目の場所つきで読む部品 |
-| `src/Core/Bundled.purs`、`Bundled.js` | ビルドで中に入れる `messages.json` と `constants.json` の型と読み込み |
+| `src/Core/Bundled.purs`、`Bundled.js` | ビルドで中に入れる `messages.json`、`constants.json`、`files.json` の型と読み込み |
 | `src/Core/Sound.purs` | 譜面を、鳴らす時刻と高さの一覧に直す |
-| `src/Core/Dictionary.purs` | 単語の一覧の読み込みと検索 |
+| `src/Core/Dictionary.purs`、`Dictionary.js` | 単語の一覧の読み込みと検索 |
 | `src/Core/Meanings.purs` | 作った単語の意味を引く。ファイルは大きいので、`UI.App` がタイトルを出した後に読む |
 | `src/Core/Random.purs` | 種から同じ列を返す乱数 |
 | `src/Core/Board.purs` | 盤面と、駒の削除、落下、補充 |
@@ -301,6 +312,7 @@ index.html ─ Main ────────────────────
 | `src/UI/Versus.purs` | 「対戦の設定」と CPU の「考え方」の中身 |
 | `src/UI/Play.purs` | プレイ画面の進行。操作への応答、時計、動きと効果音の順番 |
 | `src/UI/Play/View.purs` | プレイ画面と結果の見た目、画面が覚えておく値 |
+| `src/UI/Play/Board.purs` | 盤面のマスと駒。変わったときだけ描き直す |
 | `src/UI/Gesture.purs` | 指の位置と動きを、駒の選択に直す |
 | `src/UI/Panel.purs`、`Text.purs` | 画面の部品と、文の組み立て |
 | `src/UI/Browser.purs`、`Browser.js` | 音を鳴らすなど、JavaScript で補うブラウザの機能 |

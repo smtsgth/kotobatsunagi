@@ -4,8 +4,8 @@
 -- | 誤りを返す。足りない値を黙って補うことはしない。
 -- | ファイルの読み方はブラウザと Node.js で違うので、読む関数を受け取る(readSources)。
 module Core.Config.Parse
-  ( module Decode
-  , Sources
+  ( module Bundled
+  , module Decode
   , parseConfig
   , parseRules
   , parseTiles
@@ -15,7 +15,8 @@ module Core.Config.Parse
 import Prelude
 
 import Core.Board (neighbours)
-import Core.Bundled (messages)
+import Core.Bundled (Sources) as Bundled
+import Core.Bundled (Sources, files, messages)
 import Core.Config (Amount(..), Background, Config, Design, DictionaryInfo, Hand(..), Pos, Rules, Surface, Text, Tiles, Ui, allowed, blank, controlName, controlNamed, controls, fits, notOffered, withId)
 import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, boolean, check, child, distinct, key, letters, nullable, number, object, oneLetter, oneOf, parseFile, satisfying, string, strings, within)
 import Core.Config.Decode (ConfigError(..), Problem(..), describeError) as Decode
@@ -36,49 +37,20 @@ import Data.Tuple (Tuple(..))
 import Data.Validation.Semigroup (V(..), toEither)
 import Foreign.Object as Object
 
--- | 設定ファイルごとの値。場所にも、読み込んだ中身にも使う。
-type Sources =
-  { rules :: String
-  , tiles :: String
-  , ui :: String
-  , text :: String
-  , dictionary :: String
-  , backgrounds :: String
-  , designs :: String
-  , surfaces :: String
-  , sound :: String
-  , versus :: String
-  }
-
--- | public/ から見た、設定ファイルの場所。
-configPaths :: Sources
-configPaths =
-  { rules: "config/rules.json"
-  , tiles: "config/tiles.json"
-  , ui: "config/ui.json"
-  , text: "config/text.json"
-  , dictionary: "config/dictionary.json"
-  , backgrounds: "config/backgrounds.json"
-  , designs: "config/designs.json"
-  , surfaces: "config/surfaces.json"
-  , sound: "config/sound.json"
-  , versus: "config/versus.json"
-  }
-
 -- | 渡された読み方で、すべての設定ファイルを読む。
 readSources :: forall m. Applicative m => (String -> m String) -> m Sources
 readSources read =
   { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, surfaces: _, sound: _, versus: _ }
-    <$> read configPaths.rules
-    <*> read configPaths.tiles
-    <*> read configPaths.ui
-    <*> read configPaths.text
-    <*> read configPaths.dictionary
-    <*> read configPaths.backgrounds
-    <*> read configPaths.designs
-    <*> read configPaths.surfaces
-    <*> read configPaths.sound
-    <*> read configPaths.versus
+    <$> read files.rules
+    <*> read files.tiles
+    <*> read files.ui
+    <*> read files.text
+    <*> read files.dictionary
+    <*> read files.backgrounds
+    <*> read files.designs
+    <*> read files.surfaces
+    <*> read files.sound
+    <*> read files.versus
 
 -- ---------------------------------------------------------- JSON の検査と変換
 
@@ -94,8 +66,8 @@ parseConfig sources = toEither $
     <*> collect (parseBackgrounds sources.backgrounds)
     <*> collect (parseDesigns sources.designs)
     <*> collect (parseSurfaces sources.surfaces)
-    <*> collect (parseSound configPaths.sound sources.sound)
-    <*> collect (parseVersus configPaths.versus sources.versus)
+    <*> collect (parseSound files.sound sources.sound)
+    <*> collect (parseVersus files.versus sources.versus)
   where
   -- V は、途中で止まる Either と違い、すべての誤りをつなげて残す
   collect :: forall a. Either ConfigError a -> V (Array ConfigError) a
@@ -103,7 +75,7 @@ parseConfig sources = toEither $
 
 -- | 操作、選択肢、盤面の形、得点など、遊びの決まりを読む。
 parseRules :: String -> Either ConfigError Rules
-parseRules = parseFile configPaths.rules \at json -> do
+parseRules = parseFile files.rules \at json -> do
   maxWordLength <- key "maxWordLength" (atLeast 1) at json
   defaults <- key "defaults" (settings maxWordLength) at json
   choices <- key "choices" (choicesOf maxWordLength) at json
@@ -183,9 +155,15 @@ parseRules = parseFile configPaths.rules \at json -> do
 
   modesOf maxWordLength at json = do
     trace <- key "trace" (\a j -> { hintLetters: _ } <$> key "hintLetters" (atLeast 1) a j) at json
-    swap <- key "swap" (\a j -> { minWordLength: _, maxChain: _ } <$> key "minWordLength" (within 1 maxWordLength) a j <*> key "maxChain" (atLeast 1) a j) at json
+    swap <- key "swap" (swapOf maxWordLength) at json
     place <- key "place" placeOf at json
     pure { trace, swap, place }
+
+  swapOf maxWordLength at json = do
+    shortest <- key "minWordLength" (within 1 maxWordLength) at json
+    maxChain <- key "maxChain" (atLeast 1) at json
+    redraws <- key "redraws" (atLeast 0) at json
+    pure { minWordLength: shortest, maxChain, redraws }
 
   placeOf at json = do
     filledRatio <- key "filledRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) messages.ratio number) at json
@@ -231,7 +209,7 @@ parseRules = parseFile configPaths.rules \at json -> do
 
 -- | 駒の文字を読む。文字を選ぶ一覧に抜けや重なりがないことも確かめる。
 parseTiles :: String -> Either ConfigError Tiles
-parseTiles = parseFile configPaths.tiles \at json -> do
+parseTiles = parseFile files.tiles \at json -> do
   tiles <- key "tiles" (array tile) at json
   enlarge <- key "enlarge" letterMap at json
   keyboard <- key "keyboard" (array keyPage) at json
@@ -263,7 +241,7 @@ parseTiles = parseFile configPaths.tiles \at json -> do
 
 -- | 動きの時間と、駒の大きさを読む。
 parseUi :: String -> Either ConfigError Ui
-parseUi = parseFile configPaths.ui \at json -> do
+parseUi = parseFile files.ui \at json -> do
   moveMs <- key "moveMs" (atLeast 0) at json
   vanishMs <- key "vanishMs" (atLeast 0) at json
   fallMs <- key "fallMs" (atLeast 0) at json
@@ -278,12 +256,15 @@ parseUi = parseFile configPaths.ui \at json -> do
   handRows <- key "handRows" (atLeast 1) at json
   spareCells <- key "spareCells" (atLeast 0) at json
   panRatio <- key "panRatio" (satisfying (_ > 0.0) messages.positive number) at json
+  firstCells <- key "firstCells" (atLeast 1) at json
+  panMs <- key "panMs" (atLeast 0) at json
+  designShift <- key "designShift" (atLeast 0) at json
   pure
-    { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, panRatio }
+    { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, firstCells, panRatio, panMs, designShift }
 
 -- | 文言を読む。
 parseText :: String -> Either ConfigError Text
-parseText = parseFile configPaths.text strings
+parseText = parseFile files.text strings
 
 -- | 選択肢の一覧だけでできたファイルを読む。先頭が初期値になる。
 parseOptions :: forall r. String -> Decoder { id :: String | r } -> String -> Either ConfigError (Array { id :: String | r })
@@ -294,7 +275,7 @@ parseOptions file option = parseFile file \at json -> do
 
 -- | 背景の一覧を読む。
 parseBackgrounds :: String -> Either ConfigError (Array Background)
-parseBackgrounds = parseOptions configPaths.backgrounds \at json -> do
+parseBackgrounds = parseOptions files.backgrounds \at json -> do
   id <- key "id" string at json
   name <- key "name" string at json
   color <- key "color" string at json
@@ -306,15 +287,15 @@ parseBackgrounds = parseOptions configPaths.backgrounds \at json -> do
 
 -- | 盤面の柄の一覧を読む。
 parseSurfaces :: String -> Either ConfigError (Array Surface)
-parseSurfaces = parseOptions configPaths.surfaces strings
+parseSurfaces = parseOptions files.surfaces strings
 
 -- | 駒の柄の一覧を読む。
 parseDesigns :: String -> Either ConfigError (Array Design)
-parseDesigns = parseOptions configPaths.designs strings
+parseDesigns = parseOptions files.designs strings
 
 -- | 単語の一覧の場所を読む。
 parseDictionaryInfo :: String -> Either ConfigError DictionaryInfo
-parseDictionaryInfo = parseFile configPaths.dictionary strings
+parseDictionaryInfo = parseFile files.dictionary strings
 
 -- | 縦か横にたどって、すべてのマスに行けるか。
 connected :: Array Pos -> Boolean

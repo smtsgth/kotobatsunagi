@@ -1,12 +1,16 @@
--- | 始めに1度だけ、設定ファイル、単語の一覧、絵柄を読み込む。大きい意味の一覧だけは、画面を出した後に読む。
+-- | ファイルの読み込み。題名画面を早く出すため、始めは設定ファイルだけを読み(load)、
+-- | 単語の一覧、絵柄、意味の一覧は、画面を出した後に読む。
 -- | 誤りの文は、text.json を読めないときにも出すので、ビルドで中に入れてある(Core.Bundled)。
 module App.Load
   ( Design
   , Loaded
   , Paint
+  , Words
   , designFace
   , load
   , loadMeanings
+  , loadPictures
+  , loadWords
   , variables
   ) where
 
@@ -16,6 +20,7 @@ import Affjax.ResponseFormat as ResponseFormat
 import Affjax.StatusCode (StatusCode(..))
 import Affjax.Web as Affjax
 import Control.Monad.Except (ExceptT(..), runExceptT, withExceptT)
+import Control.Parallel (parallel, sequential)
 import Core.Bundled (fill, messages)
 import Core.Config (Config)
 import Core.Config.Parse (describeError, parseConfig, readSources)
@@ -26,25 +31,26 @@ import Core.Meanings as Meanings
 import Data.Array as Array
 import Data.Bifunctor (lmap)
 import Data.Either (Either(..), either)
+import Data.FunctorWithIndex (mapWithIndex)
 import Data.Maybe (maybe)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String (joinWith)
-import Data.Traversable (traverse)
-import Data.TraversableWithIndex (traverseWithIndex)
 import Data.Tuple (Tuple(..))
+import Effect (Effect)
 import Effect.Aff (Aff)
-import JSURI (encodeURIComponent)
+import UI.Browser (addressOf, keepPictures)
 
--- | 遊ぶのに必要な、すべてのデータ。easy はヒントで先に選ぶやさしい語。
+-- | 題名画面を出すのに必要なデータ。単語の一覧と絵柄は大きいので、画面を出してから読む。
 type Loaded =
   { config :: Config
-  , dictionary :: Dictionary
-  , easy :: Set String
   , backgrounds :: Array Paint
   , surfaces :: Array Paint
   , designs :: Array Design
   }
+
+-- | 遊び始めるのに必要な単語。easy はヒントで先に選ぶやさしい語。
+type Words = { dictionary :: Dictionary, easy :: Set String }
 
 -- | 背景か盤面の柄。css は、色と絵柄を入れた CSS の変数。
 type Paint = { id :: String, name :: String, css :: String }
@@ -53,44 +59,54 @@ type Paint = { id :: String, name :: String, css :: String }
 -- | css は変数を決める指定、face はその変数を使って駒の面を塗る指定。
 type Design = { id :: String, name :: String, css :: String, face :: String }
 
--- | 失敗したら、画面に出す文を返す。足りない値を黙って補うことはしない。
+-- | 設定ファイルを同時に読む。失敗したら、画面に出す文を返す。足りない値を黙って補うことはしない。
 load :: Aff (Either (Array String) Loaded)
 load = runExceptT do
-  sources <- readSources fetch
+  sources <- sequential (readSources (parallel <<< fetch))
   config <- except (lmap (map describeError) (parseConfig sources))
-  let path = config.dictionary.wordList
-  source <- fetch path
-  dictionary <- except (lmap (\e -> [ fill messages.inDictionary [ Tuple "path" path, Tuple "problem" (Dictionary.describeError e) ] ]) (Dictionary.parse config.tiles source))
-  easy <- Set.fromFoldable <<< Dictionary.lines <$> fetch config.dictionary.easyWordList
-  painted <- traverse paint config.backgrounds
-  covered <- traverse cover config.surfaces
-  designed <- traverseWithIndex draw config.designs
-  pure { config, dictionary, easy, backgrounds: painted, surfaces: covered, designs: designed }
+  pure
+    { config
+    , backgrounds: map paint config.backgrounds
+    , surfaces: map cover config.surfaces
+    , designs: mapWithIndex draw config.designs
+    }
   where
   -- CSS の変数にして渡し、style.css で使う
-  paint { id, name, color, panel, ink, button, image } = do
-    picture <- maybe (pure "none") embed image
-    pure { id, name, css: variables [ Tuple "background" color, Tuple "panel" panel, Tuple "ink" ink, Tuple "button-ink" button, Tuple "picture" picture ] }
+  paint { id, name, color, panel, ink, button, image } =
+    { id
+    , name
+    , css: variables
+        [ Tuple "background" color, Tuple "panel" panel, Tuple "ink" ink, Tuple "button-ink" button, Tuple "picture" (maybe "none" picture image) ]
+    }
 
-  cover { id, name, color, line, rim, image } = do
-    picture <- embed image
-    pure { id, name, css: variables [ Tuple "board" color, Tuple "board-line" line, Tuple "board-rim" rim, Tuple "board-picture" picture ] }
+  cover { id, name, color, line, rim, image } =
+    { id, name, css: variables [ Tuple "board" color, Tuple "board-line" line, Tuple "board-rim" rim, Tuple "board-picture" (picture image) ] }
 
-  draw index { id, name, color, image } = do
-    picture <- embed image
-    pure { id, name, css: variables [ Tuple (designName index) (picture <> " center / 100% 100% " <> color) ], face: designFace index }
+  draw index { id, name, color, image } =
+    { id, name, css: variables [ Tuple (designName index) (picture image <> " center / 100% 100% " <> color) ], face: designFace index }
 
-  -- 選んだ後は通信なしで使えるよう、絵柄は中身ごと埋め込む
-  embed path = do
-    drawing <- fetch path
-    pure (maybe "none" (\source -> "url(\"data:image/svg+xml," <> source <> "\")") (encodeURIComponent drawing))
+  -- 変数の中の場所は、使う側の CSS ファイルから数えられてしまうので、完全な URL にする
+  picture path = "url(\"" <> addressOf path <> "\")"
 
-  except :: forall a. Either (Array String) a -> ExceptT (Array String) Aff a
-  except = ExceptT <<< pure
+-- | 単語の一覧とやさしい語を、同時に読む。
+loadWords :: Config -> Aff (Either (Array String) Words)
+loadWords { dictionary: { wordList, easyWordList }, tiles } = runExceptT do
+  { source, easy } <- sequential ({ source: _, easy: _ } <$> parallel (fetch wordList) <*> parallel (fetch easyWordList))
+  dictionary <- except (lmap (\e -> [ fill messages.inDictionary [ Tuple "path" wordList, Tuple "problem" (Dictionary.describeError e) ] ]) (Dictionary.parse tiles source))
+  pure { dictionary, easy: Set.fromFoldable (Dictionary.lines easy) }
+
+-- | 選んだときに待たせず、通信が切れても使えるよう、すべての絵柄を先に読んでおく。
+-- | 読めなかった絵柄は、地の色だけになる。
+loadPictures :: Config -> Effect Unit
+loadPictures { backgrounds, surfaces, designs } =
+  keepPictures (map addressOf (Array.mapMaybe _.image backgrounds <> map _.image surfaces <> map _.image designs))
 
 -- | 作った単語の意味を読む。なくても遊べるので、失敗しても誤りにはしない。
 loadMeanings :: Config -> Aff Glossary
 loadMeanings config = either (const Unavailable) (Ready <<< Meanings.parse) <$> runExceptT (fetch config.dictionary.meaningList)
+
+except :: forall a. Either (Array String) a -> ExceptT (Array String) Aff a
+except = ExceptT <<< pure
 
 -- | public/ から見た場所のファイルを読む。
 fetch :: String -> ExceptT (Array String) Aff String

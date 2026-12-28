@@ -254,7 +254,8 @@ timed setup = setup { settings { timeLimitSeconds = Just 60 } }
 
 -- | 計算の限りのうち、考え方にかかわるもの。
 limits :: Limits
-limits = { budgetMs: 1000, sliceMs: 10, surveySpots: 150, replySpots: 40 }
+limits =
+  { budgetMs: 1000, sliceMs: 10, surveySpots: 150, replySpots: 40, budgetShare: 2, pauseShare: 4, hurryShare: 2, closingTurns: 2, plainLength: 3 }
 
 -- | 迷わず、最も点の高い手だけを選ぶ考え方。
 perfect :: Aff Thought
