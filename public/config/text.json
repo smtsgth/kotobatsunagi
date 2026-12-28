@@ -79,7 +79,7 @@
   "resetRules": "初期値に戻す",
   "control": "操作",
   "controlTrace": "なぞる",
-  "controlSwap": "自動判定",
+  "controlSwap": "隣と入替え",
   "controlPlace": "置く",
   "timeLimit": "制限時間",
   "timeLimitNone": "なし",

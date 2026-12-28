@@ -94,10 +94,10 @@ test("盤面の大きさ、得点の係数、補充の有無を、設定ファ�
   await expect(page.locator(".tile")).toHaveCount(14);
 });
 
-test("操作を自動判定に変え、入れ替えて単語を消せる", async ({ page }) => {
+test("操作を隣と入替えに変え、入れ替えて単語を消せる", async ({ page }) => {
   await open(page, { letters: ["ね", "こ", "と"], words: ["ねこと"] });
-  await setRules(page, { 操作: "自動判定" });
-  await expect(page.locator("#summary")).toContainText("自動判定");
+  await setRules(page, { 操作: "隣と入替え" });
+  await expect(page.locator("#summary")).toContainText("隣と入替え");
   await begin(page);
   await settled(page);
 
@@ -195,7 +195,7 @@ test("文言のファイルを読めなくても、理由を出す", async ({ pa
   await expect(page.locator("#failure")).toContainText("config/text.json を読み込めません");
 });
 
-for (const control of ["なぞる", "自動判定", "置く"])
+for (const control of ["なぞる", "隣と入替え", "置く"])
   test(`${control}の画面が、スクロールなしで収まり、駒は48px以上`, async ({ page }) => {
     await page.goto("./");
     await setRules(page, { 操作: control, 制限時間: "3分" });
