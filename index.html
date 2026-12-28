@@ -15,6 +15,8 @@
       // spago build が src/Main.purs から作る
       import { main } from "/output/Main/index.js";
       main();
+      // 単語の意味だけに出る漢字の書体。題名画面には要らないので、ほかを読み終えてから読む
+      addEventListener("load", () => import("/src/fonts/meaning.css"));
     </script>
   </body>
 </html>

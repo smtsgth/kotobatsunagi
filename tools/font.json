@@ -1,0 +1,11 @@
+{
+  "family": "Zen Maru Gothic",
+  "source": "node_modules/@expo-google-fonts/zen-maru-gothic/",
+  "target": "src/fonts/",
+  "weights": [
+    { "name": "maru-500", "file": "500Medium/ZenMaruGothic_500Medium.ttf" },
+    { "name": "maru-700", "file": "700Bold/ZenMaruGothic_700Bold.ttf" }
+  ],
+  "meaning": { "css": 400, "file": "500Medium/ZenMaruGothic_500Medium.ttf" },
+  "lettersPerFile": 200
+}
