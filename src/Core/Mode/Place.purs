@@ -19,7 +19,7 @@ import Core.Board (Pos, Supply, Tile, draw, drawMany, empty, gaps, put, vacant)
 import Core.Config (Amount(..), Hand(..), boardShape, freeLetters, less)
 import Core.Dictionary (contains)
 import Core.Random (Gen, below)
-import Core.State (Event(..), Hint, Rejection(..), Setup, State, award, fresh, lengths, makes, newWord, preferEasy, without)
+import Core.State (Event(..), Hint, Rejection(..), Setup, State, award, fresh, makes, newWords, preferEasy, reading, without)
 import Core.Words (through)
 import Data.Array ((!!))
 import Data.Array as Array
@@ -28,6 +28,7 @@ import Data.Foldable (foldl)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
+import Foreign.Object as Object
 
 -- | 一部のマスにだけ、単語が並ばないように駒を置く。最初の手持ちも補充の数に含めない。
 -- | 好きな文字を置くときは手持ちがなく、補充の数を「あと何個置けるか」に使う。
@@ -41,16 +42,24 @@ start setup supply =
   filled = Int.floor (Int.toNumber (Array.length (gaps blank)) * setup.rules.modes.place.filledRatio)
 
   -- マスを無作為な順に並べ、引いた駒を1つずつ、単語が並ばない最初のマスに置く。
-  -- どこに置いても単語が並ぶ駒は使わない。最短が2文字だと、置ける数が少し減ることがある
+  -- どこに置いても単語が並ぶ駒は使わない。最短が2文字で読む向きも多いと、
+  -- 大きな盤面では、置ける数が4分の3ほどに減る
   Tuple order gen = shuffled (gaps blank) supply.gen
   Tuple tiles left = drawMany filled setup.tiles.tiles (supply { remaining = Unlimited, gen = gen })
-  begun = fresh setup (foldl settleIn { board: blank, open: order } tiles).board left
+  begun = fresh setup (foldl settleIn { board: blank, tried: Object.empty } tiles).board left
 
-  settleIn current tile = fromMaybe current do
-    index <- Array.findIndex (\pos -> not (makes (contains setup.dictionary) setup current.board pos tile.letter)) current.open
-    pos <- current.open !! index
-    open <- Array.deleteAt index current.open
-    pure { board: put pos (Just tile) current.board, open }
+  -- 駒が増えても、単語が並ぶマスが並ばなくなることはない。文字ごとに調べ終えた所(tried)から続ける
+  settleIn current tile = case order !! found of
+    Just pos -> next { board = put pos (Just tile) current.board }
+    Nothing -> next
+    where
+    found = search (fromMaybe 0 (Object.lookup tile.letter current.tried))
+    next = current { tried = Object.insert tile.letter found current.tried }
+
+    search :: Int -> Int
+    search index = case order !! index of
+      Just pos | not (vacant current.board pos) || makes (contains setup.dictionary) setup current.board pos tile.letter -> search (index + 1)
+      _ -> index
 
   -- 好きな文字を置ける数。最初の空きマスの数から決める
   limit = Int.floor (Int.toNumber (Array.length (gaps begun.board)) * setup.rules.modes.place.lettersPerGap)
@@ -80,7 +89,6 @@ shuffled items first = Tuple (map _.item (Array.sortWith _.key numbered.done)) n
       { done: Array.snoc done { key, item }, gen: next }
 
 -- | 手持ちの駒を置く。id は手持ちの駒の番号。
--- | 横と縦の両方に単語が並んでも、消えるのは最も長い1語だけ。
 play :: Setup -> State -> Int -> Pos -> Either Rejection (Array Event)
 play setup state id pos = do
   tile <- note CannotPlace (Array.find (\t -> t.id == id) state.hand)
@@ -88,34 +96,25 @@ play setup state id pos = do
   let
     others = Array.filter (\t -> t.id /= id) state.hand
     board = put pos (Just tile) state.board
-    moved = case draw setup.tiles.tiles state.supply of
-      Nothing -> state { board = board, hand = others }
-      Just (Tuple next supply) -> state { board = board, hand = Array.snoc others next, supply = supply }
-  pure case newWord setup moved (through (lengths setup) board pos) of
-    Nothing -> [ Moved moved ]
-    Just { made, ids } -> [ Moved moved, Cleared { made: [ made ], ids }, Settled (award made moved { board = without setup ids board }) ]
+  pure $ joined setup pos case draw setup.tiles.tiles state.supply of
+    Nothing -> state { board = board, hand = others }
+    Just (Tuple next supply) -> state { board = board, hand = Array.snoc others next, supply = supply }
 
--- | 好きな文字を置く。横と縦のそれぞれで、最も長い単語を1つずつ作れる。
+-- | 好きな文字を置く。
 write :: Setup -> State -> String -> Pos -> Either Rejection (Array Event)
 write setup state letter pos = do
   let known = Array.any (\tile -> tile.letter == letter) setup.tiles.tiles
   unless (known && vacant state.board pos) (Left CannotPlace)
-  let
-    board = put pos (Just { id: state.supply.nextId, letter }) state.board
-    moved = state { board = board, supply = state.supply { nextId = state.supply.nextId + 1, remaining = less state.supply.remaining } }
-    lines = through (lengths setup) board pos
-    -- 置いたマスを通る並びを、横(すべて同じ段)と縦に分ける
-    { yes: across, no: down } = Array.partition (Array.all (\cell -> cell.row == pos.row) <<< _.path) lines
-    found = foldl make { state: moved, made: [], ids: [] } [ across, down ]
-    -- 横で作った単語は、続けて調べる縦では使用済みになる
-    make current candidates = case newWord setup current.state candidates of
-      Nothing -> current
-      Just { made, ids } ->
-        { state: award made current.state, made: Array.snoc current.made made, ids: Array.union current.ids ids }
-    { made, ids } = found
-  pure
-    if Array.null made then [ Moved moved ]
-    else [ Moved moved, Cleared { made, ids }, Settled found.state { board = without setup ids board } ]
+  pure $ joined setup pos state
+    { board = put pos (Just { id: state.supply.nextId, letter }) state.board
+    , supply = state.supply { nextId = state.supply.nextId + 1, remaining = less state.supply.remaining }
+    }
+
+-- | pos に置いた後の出来事。置いた駒を通る単語が、いくつもの向きに並べば、すべてまとめて成り立つ。
+joined :: Setup -> Pos -> State -> Array Event
+joined setup pos moved = case newWords setup moved (through (reading setup) moved.board pos) of
+  Nothing -> [ Moved moved ]
+  Just cleared -> [ Moved moved, Cleared cleared, Settled (award cleared.made moved { board = without setup cleared.ids moved.board }) ]
 
 -- | あと何個置けるか。0 になったら終わり。
 movesLeft :: Setup -> State -> Int

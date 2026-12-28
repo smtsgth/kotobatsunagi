@@ -32,9 +32,9 @@ import Core.Game (Move(..))
 import Core.Game as Game
 import Core.Match (Match, Player, current, left)
 import Core.Random (Gen, below, fromSeed)
-import Core.State (Setup, State, isNew, lengths, makes)
+import Core.State (Setup, State, isNew, lengths, makes, reading)
 import Core.Versus (Limits, Thought)
-import Core.Words (pathsFrom)
+import Core.Words (Step, pathsFrom)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..), either)
@@ -272,23 +272,23 @@ taste { mind: { thought, setup, rarity }, view } { gain, words, cells, after } =
     + Int.toNumber thought.rare * sum (words >>= letters <#> \letter -> fromMaybe 0.0 (Object.lookup letter rarity))
     + Int.toNumber thought.low * (middle.row - mean _.row)
     - Int.toNumber thought.center * (Number.abs (mean _.column - middle.column) + Number.abs (mean _.row - middle.row))
-    + (if Array.null words then Int.toNumber (thought.build * sum (map (growing setup.dictionary after.board) cells)) else 0.0)
+    + (if Array.null words then Int.toNumber (thought.build * sum (map (growing (reading setup).steps setup.dictionary after.board) cells)) else 0.0)
   where
   { size } = view.state.board
   longer = maybe 0 (\length -> max 0 (length - (lengths setup).min)) (maximum (map String.length words))
   middle = { column: Int.toNumber (size.columns - 1) / 2.0, row: Int.toNumber (size.rows - 1) / 2.0 }
   mean part = Int.toNumber (sum (map part cells)) / Int.toNumber (max 1 (Array.length cells))
 
--- | 置いた駒を含む並びが単語の始まりになっていて、続きを置けるなら、その長さ。横と縦の合計。
-growing :: Dictionary -> Board -> Pos -> Int
-growing dictionary board pos =
-  run (\cell -> cell { column = cell.column - 1 }) (\cell -> cell { column = cell.column + 1 })
-    + run (\cell -> cell { row = cell.row + 1 }) (\cell -> cell { row = cell.row - 1 })
+-- | 置いた駒を含む並びが単語の始まりになっていて、続きを置けるなら、その長さ。読む向きごとの合計。
+growing :: Array Step -> Dictionary -> Board -> Pos -> Int
+growing ways dictionary board pos = sum (map run ways)
   where
-  run back forward =
+  run way =
     if Array.length line.tiles >= 2 && vacant board line.next && hasPrefix dictionary (joinWith "" (map _.letter line.tiles)) then Array.length line.tiles
     else 0
     where
+    forward cell = { column: cell.column + way.column, row: cell.row + way.row }
+    back cell = { column: cell.column - way.column, row: cell.row - way.row }
     first = rewind pos
     rewind cell = if isJust (tileAt board (back cell)) then rewind (back cell) else cell
     line = follow first []

@@ -8,6 +8,7 @@
     "minWordLength": 2,
     "hints": 3,
     "keep": false,
+    "directions": "all",
     "place": { "minWordLength": 3, "hand": 5 }
   },
   "choices": {
@@ -31,6 +32,7 @@
     "minWordLength": [2, 3],
     "hints": [0, 3, "unlimited"],
     "keep": [false, true],
+    "directions": ["straight", "diagonal", "all"],
     "place": { "minWordLength": [2, 3], "mostHand": 64, "hands": [5, 10, 20, 64, "all"] }
   },
   "shapes": [

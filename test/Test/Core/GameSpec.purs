@@ -26,7 +26,7 @@ import Effect.Class (liftEffect)
 import Test.Fixture (at, boardOf, drawn, evenly, failLeft, setupWith, shipped)
 import Test.QuickCheck ((<?>), quickCheck')
 import Test.Spec (Spec, describe, it)
-import Test.Spec.Assertions (fail, shouldEqual)
+import Test.Spec.Assertions (fail, shouldEqual, shouldSatisfy)
 import Tools.Files (readDictionary)
 
 spec :: Spec Unit
@@ -87,7 +87,7 @@ spec = do
       rejection (Swap (at 0 1) (at 0 2)) game `shouldEqual` Just NotNeighbours
       movesLeft game `shouldEqual` 1
 
-    it "長い単語を先に、同じ長さなら横を先に消す" do
+    it "1度の入れ替えで縦と横に並んだ単語を、まとめて消す" do
       game <- example Config.Swap [ "さくら", "く..", "ら.." ]
       swaps game.setup game.state `shouldEqual` []
       wide <- example Config.Swap [ "さらく", "く..", "ら.." ]
@@ -96,6 +96,24 @@ spec = do
       case result !! 1 of
         Just (Cleared { ids }) -> ids `shouldEqual` [ 6, 8, 7 ]
         _ -> fail "消えた駒がない"
+
+      -- 入れ替えた「く」と「け」で、「さくら」と「とけい」が同時に並ぶ
+      two <- example Config.Swap [ "さと", "けく", "らい" ]
+      swappedTwo <- failLeft (play (Swap (at 0 1) (at 1 1)) two)
+      map name (Array.take 2 swappedTwo) `shouldEqual` [ "動く", "さくらとけい" ]
+
+    it "斜めと逆向きの単語も消す。縦と横だけの設定では消さない" do
+      let
+        only directions game = game { setup { settings { directions = directions } } }
+        turn = Swap (at 0 1) (at 1 1)
+      ready <- example Config.Swap [ "さ..", "くん.", "..ら" ]
+      rejection turn (only Config.Straight ready) `shouldEqual` Just NoWord
+      rejection turn (only Config.Diagonal ready) `shouldEqual` Nothing
+      movesLeft (only Config.Diagonal ready) `shouldEqual` 1
+      reversed <- example Config.Swap [ "らさく" ]
+      let back = Swap (at 1 0) (at 2 0)
+      rejection back (only Config.Diagonal reversed) `shouldEqual` Just NoWord
+      rejection back (only Config.AllWays reversed) `shouldEqual` Nothing
 
     it "繰り返しを許す設定でも、連鎖は止まる" do
       game <- example Config.Swap [ "さらく" ]
@@ -182,6 +200,21 @@ spec = do
       movesLeft cleared `shouldEqual` 4
       map (_.hint) (hint ready) `shouldEqual` Just { cells: [ at 2 2 ], tile: Nothing, letter: Just "ら" }
 
+    it "手持ちを1個置いて、縦、横、斜め、逆向きの単語をまとめて作れる" do
+      game <- example Config.Place [ "さ.さ", ".く.", "と.." ]
+      let
+        ready = game { setup { settings { place { minWordLength = 2 } } }, state { hand = [ { id: 90, letter: "ら" } ] } }
+      -- 左下へ読む「さくら」は駒の上に来ないので、右下の「さくら」だけが並ぶ
+      one <- move (Place 90 (at 2 0)) ready
+      map _.word one.state.made `shouldEqual` [ "さくら" ]
+      drawn one.state.board `shouldEqual` [ "..さ", "...", "と.." ]
+      -- 「さくら」は左上から右下へ、「らくだ」は右から左へ読む
+      star <- example Config.Place [ "さ....", ".く...", "だく.とけ" ]
+      crossed <- move (Place 90 (at 2 0)) (star { state { hand = [ { id: 90, letter: "ら" } ] } })
+      map _.word crossed.state.made `shouldEqual` [ "さくら", "らくだ" ]
+      crossed.state.score `shouldEqual` 180
+      drawn crossed.state.board `shouldEqual` [ ".....", ".....", "...とけ" ]
+
     it "駒にない文字と、駒のあるマスや盤の外には書けない" do
       game <- example Config.Place [ "と.", ".." ]
       rejection (Write "ア" (at 0 0)) game `shouldEqual` Just CannotPlace
@@ -240,7 +273,8 @@ spec = do
       place <- keeping <$> example Config.Place [ "さく.", "..く", "..だ" ]
       placedOnce <- move (Place 90 (at 2 2)) (place { state { hand = [ { id: 90, letter: "ら" } ] } })
       drawn placedOnce.state.board `shouldEqual` [ "さくら", "..く", "..だ" ]
-      placedOnce.state.score `shouldEqual` 90
+      map _.word placedOnce.state.made `shouldEqual` [ "さくら", "らくだ" ]
+      placedOnce.state.score `shouldEqual` 180
 
     it "64×64でも、本物の単語の一覧で、単語の並ばない盤面から始まる" do
       config <- shipped
@@ -259,7 +293,8 @@ spec = do
           room = 64 * 64 - Array.length game.state.board.missing
         lined prepared game.state `shouldEqual` false
         (movesLeft game > 0) `shouldEqual` true
-        tiles `shouldEqual` (if control == Config.Swap then room else room / 2)
+        -- 2文字の単語を8方向に避けて置くので、「置く」では半分に届かない
+        tiles `shouldSatisfy` (if control == Config.Swap then (_ == room) else between (room / 3) (room / 2))
 
   describe "Core.Game の時計" do
     it "経過した分だけ減り、0で時間切れになる" do

@@ -436,9 +436,9 @@ play move = do
           H.modify_ _ { phase = Moving }
           show' state
           wait ui.moveMs
-        event@(Cleared { ids }) -> do
+        Cleared cleared -> do
           chime _.made
-          H.modify_ _ { phase = Vanishing ids, explained = words, message = joinWith " " (wordsIn text event) }
+          H.modify_ _ { phase = Vanishing cleared.ids, explained = words, message = clearedText text cleared.made }
           wait ui.vanishMs
         Settled state -> do
           H.modify_ _ { phase = Moving }
@@ -462,6 +462,10 @@ conclude = do
     Over end -> finish end
     _ | pauseNext -> handleAction Pause
     phase -> H.modify_ _ { phase = phase }
+
+-- | 一度にできた単語と得点の文。2語までは並べ、多いときはまとめて1行に収める。
+clearedText :: Config.Text -> Array WordMade -> String
+clearedText text made = if Array.length made > 2 then newsOf text made else joinWith " " (wordsIn text (Cleared { made, ids: [] }))
 
 -- | その出来事でできた単語と得点の文。
 wordsIn :: Config.Text -> Event -> Array String

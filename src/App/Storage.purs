@@ -46,7 +46,7 @@ type Saved = { settings :: Settings, state :: State, match :: Maybe Match }
 -- 名前は src/constants.json にある。題名を付ける前からのもので、保存を引き継ぐために変えない
 
 prefs :: Slot Prefs
-prefs = Slot { name: constants.storage.prefs, upgrade: withAdded }
+prefs = Slot { name: constants.storage.prefs, upgrade: withAdded <<< withAdopted }
 
 records :: Slot Records
 records = Slot { name: constants.storage.records, upgrade: identity }
@@ -56,10 +56,16 @@ game = Slot { name: constants.storage.game, upgrade: withAdded }
 
 -- | 後から足したルールの設定がない保存に、足す前の値を補う。
 withAdded :: Json -> Json
-withAdded = onObject (Object.update (Just <<< onObject (Object.union <@> before)) "settings")
+withAdded = filling (encodeJson constants.before)
+
+-- | 次に始めるプレイから新しい遊び方になる設定は、足す前の値ではなく、その値を補う。
+withAdopted :: Json -> Json
+withAdopted = filling (encodeJson constants.adopted)
+
+-- | settings にない項目だけを補う。同じ名前の項目があれば、保存してあるほうを使う。
+filling :: Json -> Json -> Json
+filling values = onObject (Object.update (Just <<< onObject (Object.union <@> caseJsonObject Object.empty identity values)) "settings")
   where
-  -- 同じ名前の項目があれば、保存してあるほうを使う
-  before = caseJsonObject Object.empty identity (encodeJson constants.before)
   onObject change json = caseJsonObject json (fromObject <<< change) json
 
 -- | 開いたときに読む、保存してあるすべての値。

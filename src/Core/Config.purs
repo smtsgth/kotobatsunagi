@@ -15,6 +15,7 @@ module Core.Config
   , Config
   , Control(..)
   , DictionaryInfo
+  , Directions(..)
   , Hand(..)
   , KeyPage
   , Modes
@@ -30,10 +31,13 @@ module Core.Config
   , Ui
   , allowed
   , blank
+  , allDirections
   , boardShape
   , controlName
   , controlNamed
   , controls
+  , directionsName
+  , directionsNamed
   , fits
   , freeLetters
   , less
@@ -138,6 +142,37 @@ controlNamed name = Array.find (\control -> controlName control == name) control
 controls :: Array Control
 controls = [ Trace, Swap, Place ]
 
+-- | 自動判定と置く操作で、一直線に並んだ文字を読む向き。
+-- |
+-- | - Straight: 横は左から右、縦は上から下
+-- | - Diagonal: Straight に、左から右へ読む斜めを足したもの
+-- | - AllWays: Diagonal に、その逆向きを足した8方向
+data Directions = Straight | Diagonal | AllWays
+
+derive instance Eq Directions
+
+instance EncodeJson Directions where
+  encodeJson = encodeJson <<< directionsName
+
+instance DecodeJson Directions where
+  decodeJson json = decodeJson json >>= directionsNamed >>> note (UnexpectedValue json)
+
+instance Show Directions where
+  show = directionsName
+
+-- | 設定ファイルと保存で使う名前。
+directionsName :: Directions -> String
+directionsName = case _ of
+  Straight -> "straight"
+  Diagonal -> "diagonal"
+  AllWays -> "all"
+
+directionsNamed :: String -> Maybe Directions
+directionsNamed name = Array.find (\one -> directionsName one == name) allDirections
+
+allDirections :: Array Directions
+allDirections = [ Straight, Diagonal, AllWays ]
+
 type BoardSize = { columns :: Int, rows :: Int }
 
 -- | 列は左から、段は下から、どちらも 0 から数える。
@@ -162,6 +197,8 @@ type Settings =
   , hints :: Amount
   -- | 単語になった駒を、消さずに盤面に残すか
   , keep :: Boolean
+  -- | 一直線に並んだ文字を読む向き。なぞる操作では使わない
+  , directions :: Directions
   , place :: PlaceSettings
   }
 
@@ -179,6 +216,7 @@ type Choices =
   , minWordLength :: Array Int
   , hints :: Array Amount
   , keep :: Array Boolean
+  , directions :: Array Directions
   , place :: { minWordLength :: Array Int, mostHand :: Int, hands :: Array Hand }
   }
 
@@ -190,7 +228,7 @@ type BoardChoices = { least :: Int, most :: Int, presets :: Array BoardSize }
 -- |
 -- | - hintLetters: ヒントで光らせる、単語の最初の文字の数
 -- | - maxChain: 1手で続けて消える回数の上限
--- | - redraws: 始めの盤面で単語が並んだとき、並ばない文字を選び出す前に、引き直してみる回数
+-- | - redraws: 始めの盤面や補充の駒で単語が並ぶとき、並ばない文字を選び出す前に、引き直してみる回数
 -- | - filledRatio: 始めに駒を置いておくマスの割合
 -- | - lettersPerGap: 好きな文字を置くときに置ける数。最初の空きマス1つ当たり
 type Modes =
@@ -381,6 +419,10 @@ type Text =
   , keep :: String
   , keepOff :: String
   , keepOn :: String
+  , directions :: String
+  , directionsStraight :: String
+  , directionsDiagonal :: String
+  , directionsAll :: String
   , hand :: String
   , handCount :: String
   , handOneEach :: String
@@ -413,6 +455,10 @@ type Text =
   , howToSwap :: String
   , howToPlace :: String
   , howToWrite :: String
+  , howToStraight :: String
+  , howToDiagonal :: String
+  , howToAll :: String
+  , howToTogether :: String
   , howToVanish :: String
   , howToKeep :: String
   , howToKeepTrace :: String
@@ -581,6 +627,7 @@ notOffered choices settings = Array.mapMaybe (\(Tuple name offered) -> if offere
   , Tuple "minWordLength" (Array.elem settings.minWordLength choices.minWordLength)
   , Tuple "hints" (Array.elem settings.hints choices.hints)
   , Tuple "keep" (Array.elem settings.keep choices.keep)
+  , Tuple "directions" (Array.elem settings.directions choices.directions)
   , Tuple "place" (Array.elem settings.place.minWordLength choices.place.minWordLength && handOffered)
   ]
   where

@@ -12,6 +12,7 @@ module UI.Text
   , foundText
   , handText
   , hintsText
+  , directionsText
   , keepText
   , minWordLengthText
   , openingText
@@ -25,7 +26,7 @@ module UI.Text
 import Prelude
 
 import Core.Bundled (fill)
-import Core.Config (Amount(..), BoardSize, Control(..), Hand(..), Rules, Settings, Text, blank, freeLetters, letters, minWordLength, withId)
+import Core.Config (Amount(..), BoardSize, Control(..), Directions(..), Hand(..), Rules, Settings, Text, blank, freeLetters, letters, minWordLength, withId)
 import Core.Meanings (Glossary(..), lookup)
 import Core.Records (Entry)
 import Core.State (Hint, Rejection(..), Setup)
@@ -56,6 +57,13 @@ refillText text = case _ of
 
 keepText :: Text -> Boolean -> String
 keepText text keep = if keep then text.keepOn else text.keepOff
+
+-- | 自動判定と置く操作で、単語を読む向き。
+directionsText :: Text -> Directions -> String
+directionsText text = case _ of
+  Straight -> text.directionsStraight
+  Diagonal -> text.directionsDiagonal
+  AllWays -> text.directionsAll
 
 -- | 置く操作で、始めに持つ駒。
 handText :: Text -> Hand -> String
@@ -137,7 +145,8 @@ summary text rules settings = joinWith " / " $
   , text.timeLimit <> " " <> timeLimitText text settings.timeLimitSeconds
   , text.hints <> " " <> hintsText text settings.hints
   , text.minWordLength <> " " <> minWordLengthText text (minWordLength rules settings)
-  ] <> (if settings.keep then [ text.keep <> " " <> keepText text true ] else [])
+  ] <> (if settings.control == Trace then [] else [ text.directions <> " " <> directionsText text settings.directions ])
+    <> (if settings.keep then [ text.keep <> " " <> keepText text true ] else [])
     <> if settings.control == Place && not (freeLetters settings) then [ text.hand <> " " <> handText text settings.place.hand ] else []
 
 -- | 始めたときに出す、操作のひとこと。

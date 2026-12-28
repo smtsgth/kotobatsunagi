@@ -107,7 +107,7 @@ test("操作を自動判定に変え、入れ替えて単語を消せる", async
   const lined = (a, b) => {
     const letter = (tile) => (tile === a ? b.letter : tile === b ? a.letter : tile?.letter);
     return tiles.some(({ column, row }) =>
-      [[1, 0], [0, -1]].some(([dx, dy]) =>
+      [[1, 0], [0, -1], [1, -1], [1, 1], [-1, 0], [0, 1], [-1, 1], [-1, -1]].some(([dx, dy]) =>
         [..."ねこと"].every((wanted, n) => letter(at(column + dx * n, row + dy * n)) === wanted),
       ),
     );
@@ -120,6 +120,38 @@ test("操作を自動判定に変え、入れ替えて単語を消せる", async
   // 使える単語は1つだけなので、もう作れる入れ替えはない
   await expect(page.getByRole("dialog")).toContainText("もう作れません");
   await expect(page.getByRole("dialog")).toContainText("ねこと");
+});
+
+test("置いた1個で、縦、横、斜め、逆向きの単語がまとめてできる。縦と横だけにもできる", async ({ page }) => {
+  await open(page, { letters: ["ね", "こ", "と"], words: ["とこね", "ねこと"], rules: withPlace({ filledRatio: 0 }) });
+  await setRules(page, { 操作: "置く", 駒の補充: "なし" });
+  await expect(page.locator("#summary")).toContainText("単語の向き 斜めと逆向きも");
+  await begin(page);
+  const write = async (column, row, letter) => {
+    await ready(page);
+    const { x, y } = await cellPoint(page, column, row);
+    await page.mouse.click(x, y);
+    await page.locator(".key", { hasText: letter }).click();
+    await page.locator("#confirm").click();
+  };
+  const fill = async () => {
+    await write(2, 4, "こ");
+    await write(3, 4, "と");
+    await write(2, 3, "こ");
+    await write(3, 2, "ね");
+    await write(1, 4, "ね");
+  };
+  // 「ね」を置くと、右へ「ねこと」、左へ「とこね」が並ぶ
+  await fill();
+  await expect(page.locator("#score")).toHaveText("180点");
+  await expect(page.locator("#message")).toHaveText("「ねこと」 +90点 「とこね」 +90点");
+  await expect(page.locator(".tile")).toHaveCount(2);
+
+  await press(page, "pause", "to-title");
+  await setRules(page, { 単語の向き: "縦と横" });
+  await press(page, "start", "yes");
+  await fill();
+  await expect(page.locator("#score")).toHaveText("90点");
 });
 
 test("操作を置くに変え、タップでも引きずっても置ける", async ({ page }) => {

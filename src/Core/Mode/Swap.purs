@@ -1,5 +1,5 @@
 -- | 自動判定の操作。上下左右の隣の駒と入れ替え、一直線に並んだ単語を自動で消す。
--- | 落ちてきた駒や補充された駒でも単語が並べば、続けて消える(連鎖)。
+-- | 落ちてきた駒で単語が並べば、続けて消える(連鎖)。補充の駒は、入っただけでは単語にならないように選ぶ。
 module Core.Mode.Swap
   ( countSwaps
   , hint
@@ -11,11 +11,11 @@ module Core.Mode.Swap
 
 import Prelude
 
-import Core.Board (Board, Pos, Supply, cells, draw, empty, neighbours, placed, put, tileAt)
+import Core.Board (Board, Pos, Supply, draw, empty, gaps, neighbours, placed, put, tileAt)
 import Core.Config (Amount(..), boardShape)
 import Core.Dictionary (contains)
 import Core.Random (Gen, weighted)
-import Core.State (Event(..), Hint, Rejection(..), Setup, State, collapse, dealUntil, fresh, isNew, lengths, lined, makes, newWord, preferEasy)
+import Core.State (Event(..), Filling, Hint, Rejection(..), Setup, State, collapse, dealUntil, fresh, isNew, lined, makes, newWords, preferEasy, reading)
 import Core.Words (changed)
 import Data.Array ((!!))
 import Data.Array as Array
@@ -28,14 +28,18 @@ import Data.Tuple (Tuple(..))
 start :: Setup -> Supply -> State
 start setup = dealUntil setup (\state -> not (lined setup state) && isJust (firstSwap (isNew setup state) setup state)) (scatter setup)
 
--- | 下の段の左から順に駒を置く。単語が並ぶ駒が出たら、並ばない文字の中から引き直す。
+-- | すべてのマスに、単語が並ばないように駒を置く。最初の駒は、補充の数に含めない。
 -- | すべて置いてから確かめると、大きな盤面では必ずどこかに単語が並び、いつまでも決まらない。
 scatter :: Setup -> Supply -> State
 scatter setup supply = fresh setup filled.board (filled.supply { remaining = supply.remaining })
   where
-  blank = empty (boardShape setup.rules setup.settings)
-  filled = foldl fill { board: blank, supply: supply { remaining = Unlimited } } (cells blank)
+  filled = fillQuietly setup (empty (boardShape setup.rules setup.settings)) (supply { remaining = Unlimited })
 
+-- | 空いたマスを、下の段の左から順に埋める。単語が並ぶ駒が出たら、並ばない文字の中から引き直す。
+-- | 補充にも使う。読む向きが多いと、入った駒だけで次々に単語が並び、1、2手で補充を使い切ってしまうため。
+fillQuietly :: Setup -> Filling
+fillQuietly setup open supply = foldl fill { board: open, supply } (gaps open)
+  where
   fill current pos = case draw setup.tiles.tiles current.supply of
     Nothing -> current
     Just (Tuple tile left) ->
@@ -52,7 +56,7 @@ scatter setup supply = fresh setup filled.board (filled.supply { remaining = sup
       | fits letter = Tuple letter gen
       | tries > 0 = let Tuple other next = weighted setup.tiles.tiles gen in pick (tries - 1) other next
       | otherwise = case Array.filter (fits <<< _.letter) setup.tiles.tiles of
-          -- どの文字でも単語が並ぶなら、そのまま置く。盤面ごと作り直すことになる
+          -- どの文字でも単語が並ぶなら、そのまま置く
           [] -> Tuple letter gen
           others -> weighted others gen
 
@@ -68,27 +72,28 @@ play setup state a b
       let
         moved = state { board = swapped a b state.board }
       in
-        case chain setup state.board [] moved of
+        case chain setup state.board 0 [] moved of
           [] -> Left NoWord
           events -> Right (Array.cons (Moved moved) events)
 
--- | 並んだ単語がなくなるか、maxChain 回になるまで、1つずつ消す。
--- | 縦に長い盤面では、1語消えるたびに多くの駒がずれ、放っておくと連鎖が何百回も続く。
+-- | 並んだ単語がなくなるか、maxChain 回になるまで、消しては落とす。いくつもの単語が並んでいれば、まとめて消す。
+-- | 縦に長い盤面では、単語が消えるたびに多くの駒がずれ、放っておくと連鎖が何百回も続く。
 -- | 同じ単語を何度も使える設定でも必ず止まるよう、1回の連鎖では同じ単語を1度しか消さない。
 -- |
 -- | before は手を打つ前の盤面。そこから変わったマスを通る並びだけを調べる。
 -- | 前の連鎖を途中で止めたときに残った単語は、駒が動くまで消さない。
-chain :: Setup -> Board -> Array String -> State -> Array Event
-chain setup before cleared state = case found of
-  Just { made, ids } | Array.length cleared < setup.rules.modes.swap.maxChain ->
+-- | count はこれまでに消えた回数、used はこの1手で消した単語。
+chain :: Setup -> Board -> Int -> Array String -> State -> Array Event
+chain setup before count used state = case found of
+  Just cleared | count < setup.rules.modes.swap.maxChain ->
     let
-      next = collapse setup made ids state
+      next = collapse (fillQuietly setup) setup cleared state
     in
-      [ Cleared { made: [ made ], ids }, Settled next ] <> chain setup before (Array.snoc cleared made.word) next
+      [ Cleared cleared, Settled next ] <> chain setup before (count + 1) (used <> map _.word cleared.made) next
   _ -> []
   where
-  -- 今の盤面に並んでいる単語のうち、次に消すもの。最も長いものを選ぶ
-  found = newWord setup state (Array.filter (\line -> not (Array.elem line.word cleared)) (changed setup.dictionary before (lengths setup) state.board))
+  -- 今の盤面に並んでいる単語のうち、次に消すもの
+  found = newWords setup state (Array.filter (\line -> not (Array.elem line.word used)) (changed setup.dictionary before (reading setup) state.board))
 
 -- | 入れ替えると単語ができる、2つのマスの組。
 swaps :: Setup -> State -> Array (Tuple Pos Pos)
