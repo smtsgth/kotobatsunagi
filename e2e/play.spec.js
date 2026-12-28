@@ -605,6 +605,20 @@ test("縦と横を1マスずつ選べ、64×64でも画面に収まり、見え�
   await expect(page.locator("#summary")).toContainText("37×9");
 });
 
+test("ルールの設定の「戻る」は、選んだものをやめて、開く前の設定で閉じる", async ({ page }) => {
+  await page.goto("./");
+  await setRules(page, { 盤面: "5×5" });
+  const before = await page.locator("#summary").textContent();
+  await press(page, "open-rules");
+  await choose(page, "操作", "置く");
+  await expect(page.locator("#summary")).not.toHaveText(before);
+  await press(page, "cancel-rules");
+  await expect(page.locator(".panel")).toHaveCount(0);
+  await expect(page.locator("#summary")).toHaveText(before);
+  await page.reload();
+  await expect(page.locator("#summary")).toHaveText(before);
+});
+
 test("大きな盤面では、ヒントの駒が見える所まで動く", async ({ page }) => {
   await openLarge(page, {});
   await press(page, "hint");
