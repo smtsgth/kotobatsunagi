@@ -2,6 +2,7 @@
 -- |
 -- | 判定は読みだけでするので、1つの読みに複数の語がある(「はし」は橋、箸、端)。
 -- | ファイルは1行に1語で「読み 書き方:意味/書き方:意味」。意味が分からない語は「読み 書き方/書き方」。
+-- | 引用した意味の後には、「@」と出典の印が付く。
 -- | 約10万行あるので、読み込むときは行に分けるだけにし、1語の分は引いたときに読む。
 module Core.Meanings
   ( Entry
@@ -13,17 +14,18 @@ module Core.Meanings
 
 import Prelude
 
+import Core.Config (MeaningSource)
 import Core.Dictionary (lines, lowerBound)
-import Data.Array ((!!))
+import Data.Array (find, (!!))
 import Data.Maybe (Maybe(..), fromMaybe)
-import Data.String (Pattern(..), indexOf, split, splitAt, stripPrefix)
+import Data.String (Pattern(..), indexOf, lastIndexOf, split, splitAt, stripPrefix)
 import Data.String as String
 
 -- | 文字コード順に並んだ行。並びは tools/meanings.mjs が単語の一覧からそろえる。
-newtype Meanings = Meanings (Array String)
+newtype Meanings = Meanings { sources :: Array MeaningSource, list :: Array String }
 
--- | 1つの読みに当たる語の1つ。form は漢字などの書き方。
-type Entry = { form :: String, meaning :: Maybe String }
+-- | 1つの読みに当たる語の1つ。form は漢字などの書き方、source は引用した意味の出典の名前。
+type Entry = { form :: String, meaning :: Maybe String, source :: Maybe String }
 
 -- | 意味のファイルの状態。大きいので、遊び始めを待たせないよう後から届く。
 data Glossary
@@ -32,21 +34,30 @@ data Glossary
   | Ready Meanings
 
 -- | meanings.txt の中身を、読みから引ける形にする。
-parse :: String -> Meanings
-parse = Meanings <<< lines
+parse :: Array MeaningSource -> String -> Meanings
+parse sources text = Meanings { sources, list: lines text }
 
 -- | 読みに当たる語。よく使う順に並ぶ。一覧になければ空。
 lookup :: Meanings -> String -> Array Entry
-lookup (Meanings list) word = fromMaybe [] do
+lookup (Meanings { sources, list }) word = fromMaybe [] do
   -- 区切りの空白はどのかなよりも前に並ぶので、その語の行がちょうど見つかる
   line <- list !! lowerBound list key
   map entry <<< split (Pattern "/") <$> stripPrefix (Pattern key) line
   where
   key = word <> " "
   entry source = case indexOf (Pattern ":") source of
-    Nothing -> { form: source, meaning: Nothing }
+    Nothing -> { form: source, meaning: Nothing, source: Nothing }
     Just index ->
       let
-        { before, after } = splitAt index source
+        { before: form, after } = splitAt index source
+        { meaning, mark } = cited (String.drop 1 after)
       in
-        { form: before, meaning: Just (String.drop 1 after) }
+        { form, meaning: Just meaning, source: _.name <$> (mark >>= \one -> find (eq one <<< _.mark) sources) }
+  -- 「@」は意味の文には出ない。tools/meanings.mjs が全角に直してある
+  cited said = case lastIndexOf (Pattern "@") said of
+    Nothing -> { meaning: said, mark: Nothing }
+    Just index ->
+      let
+        { before, after } = splitAt index said
+      in
+        { meaning: before, mark: Just (String.drop 1 after) }

@@ -49,6 +49,18 @@ test("単語を作ると意味が出て、つなぐ間は文字に替わり、�
   await expect(page.getByRole("dialog").locator("li p")).toHaveText(["猫: 身軽な動物", "根粉: 根の粉"]);
 });
 
+test("引用した意味には出典の名前が付き、設定で出典とライセンスを読める", async ({ page }) => {
+  await page.route("**/dict/meanings.txt", (route) => route.fulfill({ body: "ねこ 猫:身軽な動物@k/根粉:根の粉\n" }));
+  await openWithCats(page);
+  await makeCat(page);
+  await expect(page.locator("#word p")).toHaveText(["猫: 身軽な動物(ウィクショナリー)", "根粉: 根の粉"]);
+  await ready(page);
+  await press(page, "pause", "prefs");
+  const sources = page.getByRole("group", { name: "単語の意味の出典" });
+  await expect(sources.locator("li")).toHaveText([/^日本語WordNet/, "ウィクショナリー / CC BY-SA 4.0", "ウィキペディア / CC BY-SA 4.0"]);
+  await expect(sources.getByRole("link", { name: "CC BY-SA 4.0" }).first()).toHaveAttribute("href", /^https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\//);
+});
+
 test("意味を読み込めなくても遊べる", async ({ page }) => {
   await page.route("**/dict/meanings.txt", (route) => route.abort());
   await openWithCats(page);
@@ -120,6 +132,39 @@ test("操作を隣と入替えに変え、入れ替えて単語を消せる", as
   // 使える単語は1つだけなので、もう作れる入れ替えはない
   await expect(page.getByRole("dialog")).toContainText("もう作れません");
   await expect(page.getByRole("dialog")).toContainText("ねこと");
+});
+
+test("1手で8語できても略さずにすべて並び、画面に触れると畳み、押すとまた広がる", async ({ page }) => {
+  // 8つの駒で囲んだ真ん中に「ん」を置くと、8つの向きに1語ずつできる
+  const ring = { あ: [1, 3], い: [3, 3], う: [2, 4], え: [2, 2], お: [1, 4], か: [3, 2], き: [1, 2], く: [3, 4] };
+  const words = ["あんい", "いんあ", "うんえ", "えんう", "おんか", "かんお", "きんく", "くんき"];
+  await open(page, { letters: [...Object.keys(ring), "ん"], words, rules: withPlace({ filledRatio: 0 }) });
+  await setRules(page, { 操作: "置く", 駒の補充: "なし" });
+  await begin(page);
+  const write = async (letter, [column, row]) => {
+    await ready(page);
+    const { x, y } = await cellPoint(page, column, row);
+    await page.mouse.click(x, y);
+    await page.locator(".key", { hasText: letter }).click();
+    await page.locator("#confirm").click();
+  };
+  for (const [letter, at] of Object.entries(ring)) await write(letter, at);
+  const before = await page.locator("#board").boundingBox();
+  await write("ん", [2, 3]);
+  await expect(page.locator("#score")).toHaveText("720点");
+  const made = page.locator("#message .made");
+  for (const word of words) await expect(made).toContainText(`「${word}」 +90点`);
+  await expect(made).not.toContainText("など");
+  // 広げた一覧は、切れずに全部見え、盤面を動かさない
+  const cut = () => made.evaluate((element) => element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight);
+  expect(await cut()).toBe(false);
+  expect(await page.locator("#board").boundingBox()).toEqual(before);
+  await expect(page.locator("#message")).toHaveClass(/unfolded/);
+  await ready(page);
+  await page.locator("#word").click();
+  await expect(page.locator("#message")).not.toHaveClass(/unfolded/);
+  await made.click();
+  await expect(page.locator("#message")).toHaveClass(/unfolded/);
 });
 
 test("置いた1個で、縦、横、斜め、逆向きの単語がまとめてできる。縦と横だけにもできる", async ({ page }) => {

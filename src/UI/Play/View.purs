@@ -7,6 +7,7 @@ module UI.Play.View
   , End(..)
   , Held
   , Input
+  , Message
   , Output(..)
   , Phase(..)
   , Progress
@@ -48,7 +49,7 @@ import Halogen.HTML.Properties as HP
 import UI.Gesture (Gesture, Point)
 import UI.Play.Board (cellLayer, face, position, tileLayer)
 import UI.Panel (attr, button, classes, dialog, given, only, question)
-import UI.Text (clockText, counted, explanation, nameText, scoreText, summary, turnLeftText)
+import UI.Text (clockText, counted, explanation, nameText, scoreText, summary, turnLeftText, wordText)
 import Web.Event.Event (Event, EventType(..)) as Web
 
 -- --------------------------------------------------------------------- 型
@@ -117,6 +118,9 @@ type Held = { id :: Int, at :: Maybe Point }
 -- | 好きな文字を置くマスと、確定する前の文字。
 type Writing = { pos :: Pos, letter :: Maybe String }
 
+-- | 盤面の上のひとこと。made は1手で作った単語で、すべて並べる。note はそのほかの文。
+type Message = { made :: Array WordMade, note :: String }
+
 -- | 画面が覚えておくこと。遊びの状態(game)のほかは、見た目と進行のためのもの。
 type State =
   { input :: Input
@@ -139,7 +143,10 @@ type State =
   -- 押している間の、最後の指の位置。押していなければ Nothing
   , lastPoint :: Maybe Point
   , phase :: Phase
-  , message :: String
+  -- 盤面の上のひとこと
+  , message :: Message
+  -- 作った単語の並びを、盤面の上まで広げて見せているか
+  , unfolded :: Boolean
   -- 意味を出している単語。最後に単語ができた手の分
   , explained :: Array String
   , hint :: Maybe Hint
@@ -174,6 +181,8 @@ data Action
   | TurnKeys Int
   | StopWriting
   | Confirm
+  -- 作った単語の並びを、広げるか畳む
+  | ToggleWords
   | Pause
   | Open Output
   -- 指やマウスを押す、動かす、離す。途切れたら Cancel
@@ -229,7 +238,7 @@ render state =
     ]
     [ status state
     , only (not free) (wordView state)
-    , HH.p [ HP.id "message", attr "role" "status" ] [ HH.text state.message ]
+    , messageView state
     , boardView state
     -- 好きな文字を置くときは、文字の一覧が選んだマスに重ならないよう、盤面を上に寄せる
     , only free (wordView state)
@@ -366,6 +375,22 @@ scoreboard :: forall slots m. Text -> Match -> H.ComponentHTML Action slots m
 scoreboard text match = HH.ol [ HP.id "players" ] $ match.players # Array.mapWithIndex \index { name, score } ->
   HH.li (if index == match.turn then [ classes [ "now" ], attr "aria-current" "true" ] else [])
     [ HH.span_ [ HH.text name ], HH.b_ [ HH.text (scoreText text score) ] ]
+
+-- | 盤面の上のひとこと。1手で作った単語は、いくつあっても略さずにすべて並べる。
+-- | 2語以上できたときは、1行に収まらない分を盤面に重ねて広げる。
+-- | 場所は1行分のままなので、広げても盤面は動かない。
+messageView :: forall slots m. State -> H.ComponentHTML Action slots m
+messageView { input: { text }, message: { made, note }, unfolded } =
+  HH.div [ HP.id "message", attr "role" "status", classes (given many "many" <> given (many && unfolded) "unfolded") ]
+    [ HH.div_
+        [ only (not (Array.null made)) (HH.p ([ classes [ "made" ] ] <> if many then [ HE.onClick (const ToggleWords) ] else []) (Array.intersperse (HH.text " ") (map wordMade made)))
+        , only (note /= "") (HH.p_ [ HH.text note ])
+        ]
+    ]
+  where
+  many = Array.length made > 1
+  -- 単語と得点が行の終わりで分かれないよう、1語ずつ囲む
+  wordMade one = HH.span_ [ HH.text (wordText text one) ]
 
 -- | つないでいる途中の文字か、作った単語の意味。同じ欄を使い分けて、盤面の場所を減らさない。
 wordView :: forall slots m. State -> H.ComponentHTML Action slots m

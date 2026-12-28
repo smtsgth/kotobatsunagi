@@ -1,5 +1,28 @@
 {
   "wordList": "dict/words.txt",
   "easyWordList": "dict/easy.txt",
-  "meaningList": "dict/meanings.txt"
+  "meaningList": "dict/meanings.txt",
+  "meaningSources": [
+    {
+      "mark": "n",
+      "name": "日本語WordNet",
+      "url": "https://github.com/bond-lab/wnja",
+      "license": "日本語WordNetのライセンス",
+      "licenseUrl": "./dict/LICENSE-wnja.txt"
+    },
+    {
+      "mark": "k",
+      "name": "ウィクショナリー",
+      "url": "https://ja.wiktionary.org/",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/deed.ja"
+    },
+    {
+      "mark": "p",
+      "name": "ウィキペディア",
+      "url": "https://ja.wikipedia.org/",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/deed.ja"
+    }
+  ]
 }

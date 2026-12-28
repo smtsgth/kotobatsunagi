@@ -103,7 +103,7 @@ loadPictures { backgrounds, surfaces, designs } =
 
 -- | 作った単語の意味を読む。なくても遊べるので、失敗しても誤りにはしない。
 loadMeanings :: Config -> Aff Glossary
-loadMeanings config = either (const Unavailable) (Ready <<< Meanings.parse) <$> runExceptT (fetch config.dictionary.meaningList)
+loadMeanings config = either (const Unavailable) (Ready <<< Meanings.parse config.dictionary.meaningSources) <$> runExceptT (fetch config.dictionary.meaningList)
 
 -- | 失敗するかもしれない計算を、読み込みの途中に挟む。
 except :: forall a. Either (Array String) a -> ExceptT (Array String) Aff a

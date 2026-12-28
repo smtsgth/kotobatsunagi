@@ -53,7 +53,9 @@
 
 ### 単語の意味
 
-単語ができると、盤面の上の欄(好きな文字を置くときは下の欄)にその意味が出ます。判定は読みだけでするので、「はし」なら橋、箸、端のように、同じ読みの語を3つまで並べます。終わった後の「作った単語」の一覧でも、全部の意味を読めます。意味のデータがない語では、漢字などの書き方だけを出します。
+1手で複数の単語ができると、得点と一緒にすべて並べます。1行に収まらないときは盤面の上に広がり、画面に触れると畳みます。畳んだ後も、押すとまた広がります。
+
+単語ができると、盤面の上の欄(好きな文字を置くときは下の欄)にその意味が出ます。判定は読みだけでするので、「はし」なら橋、箸、端のように、同じ読みの語を3つまで並べます。終わった後の「作った単語」の一覧でも、全部の意味を読めます。意味のデータがない語では、漢字などの書き方だけを出します。引用した意味には出典の名前を添えます。出典とそのライセンスは「設定」の「単語の意味の出典」で読めます。
 
 ### 対戦
 
@@ -96,7 +98,7 @@ npm run build    # dist/ に公開用のファイルを作る
 | `npm run simulate -- trace 100` | 自動で100回遊び、手数と得点を測る |
 | `npm run versus -- trace 10 30 normal strong` | CPU どうしを10回戦わせ、勝ち数、得点、計算の速さを測る |
 | `npm run dict -- small_lex.csv core_lex.csv` | 単語の一覧を作り直す |
-| `npm run meanings -- wnja-2.1.xml small_lex.csv core_lex.csv` | 単語の意味の一覧を作り直す |
+| `npm run meanings -- wnja-2.1.xml wiktionary.jsonl wikipedia.jsonl small_lex.csv core_lex.csv` | 単語の意味の一覧を作り直す |
 | `npm run font` | 画面の文字のフォントを作る。`dev` と `build` の中でも動く |
 | `npm run icon` | `favicon.svg` から PNG のアイコンを作り直す |
 
@@ -176,7 +178,6 @@ npm run build    # dist/ に公開用のファイルを作る
 | `panMs` | 矢印のボタンで動かし終わるまでの時間(ミリ秒)。その間にまた押すと、行き先を足す |
 | `designShift` | 駒の柄を取り混ぜるとき、柄をひと回り使うごとにずらす数 |
 | `designSamples` | 「取り混ぜ」の見本に並べる柄の数 |
-| `listedWords` | 1手でできた単語を1つずつ書く数。これより多いときは、最初の単語と合計だけにする |
 
 ### `text.json` 文言
 
@@ -278,7 +279,7 @@ CPU は、マスを見渡して作れる手を集め、一部を見落とし、�
 
 ### 書体
 
-駒の文字は明朝体、それ以外は丸ゴシックの Zen Maru Gothic です。フォントは大きいので、`tools/font.mjs` が `public/config/` にある文字だけを取り出し、`src/fonts/` に小さなものを作ります。単語の意味だけに出る漢字は、よく出る順に200字ずつのファイルに分け、画面に出たときに、その字の入ったファイルだけを読みます。書体の場所と分ける大きさは `tools/settings.json` の `font` にあります。書体にない約130字のまれな漢字は、端末の書体で出ます。ビルドした後の `dist/config/` だけを書き換えて新しい漢字を足すと、その字は端末の書体で出ます。
+駒の文字は明朝体、それ以外は丸ゴシックの Zen Maru Gothic です。フォントは大きいので、`tools/font.mjs` が `public/config/` にある文字だけを取り出し、`src/fonts/` に小さなものを作ります。単語の意味だけに出る漢字は、よく出る順に200字ずつのファイルに分け、画面に出たときに、その字の入ったファイルだけを読みます。書体の場所と分ける大きさは `tools/settings.json` の `font` にあります。書体にない約210字のまれな漢字は、端末の書体で出ます。ビルドした後の `dist/config/` だけを書き換えて新しい漢字を足すと、その字は端末の書体で出ます。
 
 ## 仕組み
 
@@ -384,22 +385,28 @@ npm run dict -- small_lex.csv core_lex.csv
 
 ### 単語の意味
 
-`public/dict/meanings.txt` は、1行に1語の「読み 書き方:意味/書き方:意味」です。次の順で決めます。
+`public/dict/meanings.txt` は、1行に1語の「読み 書き方:意味/書き方:意味」です。引用した意味の後には、「@」と出典の印(`n`、`k`、`p`)が付きます。意味は、書き方ごとに次の順で決めます。
 
 1. `dict/meanings.txt` に手で書いた意味。やさしい語はすべてここにあります。
-2. [日本語 WordNet](https://github.com/bond-lab/wnja) 2.1 の名詞の定義。約2万4千語。英語の辞書からの訳が元なので、不自然なものや、ふつうの意味と違うものもあります。
-3. SudachiDict にある書き方だけ。約7万7千語。
+2. [日本語 WordNet](https://github.com/bond-lab/wnja) 2.1 の名詞の定義。約2万6千件。英語の辞書からの訳が元なので、不自然なものや、ふつうの意味と違うものもあります。
+3. [日本語版ウィクショナリー](https://ja.wiktionary.org/)の説明。約2万5千件。
+4. [日本語版ウィキペディア](https://ja.wikipedia.org/)の書き出しの1文。約5千件。
+5. どこにもなければ、SudachiDict にある書き方だけ。約5万6千語。
 
-意味がおかしい語は、`dict/meanings.txt` に1行足すと、そちらが優先されます。CSV の列、並べる語の数、使わない定義の言葉は `dict/meanings.json` にあります。日本語 WordNet の `wnja-2.1.xml` は、[配布元](https://github.com/bond-lab/wnja/releases)の `wnja-2.1.tar.xz` に入っています。
+3と4は、誰でも書ける辞典と事典です。読みと書き方の両方が合うときだけ引きます。長い説明を最初の1文にし、かっこの補足などを省くほかは、書き換えません。どの出典にもない語の意味は作らず、空けてあります。
+
+意味がおかしい語は、`dict/meanings.txt` に1行足すと、そちらが優先されます。CSV の列、並べる語の数、使わない定義の言葉は `dict/meanings.json` にあります。日本語 WordNet の `wnja-2.1.xml` は、[配布元](https://github.com/bond-lab/wnja/releases)の `wnja-2.1.tar.xz` に入っています。ウィクショナリーとウィキペディアは、[ダンプ](https://dumps.wikimedia.org/)(`jawiktionary` と `jawiki` の `pages-articles-multistream.xml.bz2`)から `tools/quotes.mjs` で説明を取り出しておきます。残すひな型や、引かない言葉も `dict/meanings.json` にあります。
 
 ```sh
-npm run meanings -- wnja-2.1.xml small_lex.csv core_lex.csv
+bzcat jawiktionary.xml.bz2 | node tools/quotes.mjs wiktionary > wiktionary.jsonl
+bzcat jawiki.xml.bz2 | node tools/quotes.mjs wikipedia > wikipedia.jsonl
+npm run meanings -- wnja-2.1.xml wiktionary.jsonl wikipedia.jsonl small_lex.csv core_lex.csv
 ```
 
 ## 使っている素材とライセンス
 
 - 単語の一覧: SudachiDict(Apache License 2.0)。加工の内容は [NOTICE](NOTICE) にあります。
-- 単語の意味: 日本語 WordNet(NICT、Francis Bond ほか。[ライセンス](public/dict/LICENSE-wnja.txt))と、このゲームのために書いたもの
+- 単語の意味: 日本語 WordNet(NICT、Francis Bond ほか。[ライセンス](public/dict/LICENSE-wnja.txt))、日本語版ウィクショナリーと日本語版ウィキペディア(各記事の執筆者。[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.ja))、このゲームのために書いたもの
 - 画面の書体: Zen Maru Gothic(SIL Open Font License 1.1)
 - 曲: 「さくらさくら」は日本古謡、ほかの9曲はこのゲームのために作ったもの
 - 絵と効果音: このゲームのために作ったもの

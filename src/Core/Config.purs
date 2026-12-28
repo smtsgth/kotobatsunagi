@@ -15,6 +15,7 @@ module Core.Config
   , Config
   , Control(..)
   , DictionaryInfo
+  , MeaningSource
   , Directions(..)
   , Hand(..)
   , KeyPage
@@ -322,8 +323,6 @@ type Ui =
   , designShift :: Int
   -- | 「取り混ぜ」の見本に並べる柄の数
   , designSamples :: Int
-  -- | 1手でできた単語を1つずつ書く数。これより多いときは、最初の単語と合計だけにする
-  , listedWords :: Int
   }
 
 -- | text.json の中身。画面に出す文言で、{ } の部分は Core.Bundled の fill が値に置き換える。
@@ -379,6 +378,7 @@ type Text =
   -- 作った単語の意味
   , meaningOpening :: String
   , meaning :: String
+  , meaningQuoted :: String
   , meaningFormsOnly :: String
   , meaningNone :: String
   , meaningLoading :: String
@@ -470,6 +470,8 @@ type Text =
   , designMixed :: String
   , surface :: String
   , background :: String
+  , meaningSources :: String
+  , meaningSourcesNote :: String
   , clearRecords :: String
   , confirmClear :: String
   , cleared :: String
@@ -533,7 +535,6 @@ type Text =
   , mindDone :: String
   -- 対戦中と結果
   , turnOf :: String
-  , madeMany :: String
   , thinking :: String
   , pass :: String
   , passed :: String
@@ -583,6 +584,16 @@ type DictionaryInfo =
   { wordList :: String
   , easyWordList :: String
   , meaningList :: String
+  , meaningSources :: Array MeaningSource
+  }
+
+-- | 引用した意味の出典。mark は、意味の一覧で出典を表す1文字。
+type MeaningSource =
+  { mark :: String
+  , name :: String
+  , url :: String
+  , license :: String
+  , licenseUrl :: String
   }
 
 -- | すべての設定。

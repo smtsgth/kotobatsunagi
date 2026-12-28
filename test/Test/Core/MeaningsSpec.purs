@@ -16,16 +16,23 @@ import Tools.Files (readDictionary, readPublic)
 spec :: Spec Unit
 spec = describe "Core.Meanings" do
   it "同じ読みの語を、書かれた順に返す" do
-    let meanings = parse "はし 橋:川に掛けるもの/箸:食べ物を挟む棒\nはしら 柱:支える木\nのみち 野道/野路\n"
+    let meanings = parse [] "はし 橋:川に掛けるもの/箸:食べ物を挟む棒\nはしら 柱:支える木\nのみち 野道/野路\n"
     lookup meanings "はし" `shouldEqual`
-      [ { form: "橋", meaning: Just "川に掛けるもの" }, { form: "箸", meaning: Just "食べ物を挟む棒" } ]
-    lookup meanings "はしら" `shouldEqual` [ { form: "柱", meaning: Just "支える木" } ]
+      [ { form: "橋", meaning: Just "川に掛けるもの", source: Nothing }, { form: "箸", meaning: Just "食べ物を挟む棒", source: Nothing } ]
+    lookup meanings "はしら" `shouldEqual` [ { form: "柱", meaning: Just "支える木", source: Nothing } ]
 
   it "意味のない語は書き方だけを、一覧にない語は空を返す" do
-    let meanings = parse "のみち 野道/野路\nはしら 柱:支える木\n"
-    lookup meanings "のみち" `shouldEqual` [ { form: "野道", meaning: Nothing }, { form: "野路", meaning: Nothing } ]
+    let meanings = parse [] "のみち 野道/野路\nはしら 柱:支える木\n"
+    lookup meanings "のみち" `shouldEqual` [ { form: "野道", meaning: Nothing, source: Nothing }, { form: "野路", meaning: Nothing, source: Nothing } ]
     lookup meanings "はし" `shouldEqual` []
     lookup meanings "んん" `shouldEqual` []
+
+  it "引用した意味には、出典の名前が付く" do
+    let
+      source = { mark: "k", name: "辞典", url: "", license: "", licenseUrl: "" }
+      meanings = parse [ source ] "はし 橋:川に掛けるもの@k/箸:食べ物を挟む棒\n"
+    lookup meanings "はし" `shouldEqual`
+      [ { form: "橋", meaning: Just "川に掛けるもの", source: Just "辞典" }, { form: "箸", meaning: Just "食べ物を挟む棒", source: Nothing } ]
 
   it "同梱の意味の一覧は、単語の一覧と同じ並びで、どの行も引け、やさしい語にはすべて意味がある" do
     config <- shipped
@@ -33,10 +40,13 @@ spec = describe "Core.Meanings" do
     easy <- liftEffect (readPublic config.dictionary.easyWordList)
     dictionary <- liftEffect (readDictionary config)
     let
-      meanings = parse source
+      meanings = parse config.dictionary.meaningSources source
       listed = Array.mapMaybe (Array.head <<< split (Pattern " ")) (Dictionary.lines source)
       explained word = Array.any (isJust <<< _.meaning) (lookup meanings word)
+      -- 「@」の後の印が、どれも dictionary.json の出典にあること
+      marks = Array.nub (Array.mapMaybe (\part -> Array.last =<< Array.tail (split (Pattern "@") part)) (Dictionary.lines source >>= split (Pattern "/")))
       blank { form, meaning } = form == "" || meaning == Just ""
+    Array.sort marks `shouldEqual` Array.sort (map _.mark config.dictionary.meaningSources)
     Array.filter (not <<< Dictionary.contains dictionary) listed `shouldEqual` []
     Array.filter (\word -> let found = lookup meanings word in Array.null found || Array.any blank found) listed `shouldEqual` []
     Array.filter (not <<< explained) (Dictionary.lines easy) `shouldEqual` []

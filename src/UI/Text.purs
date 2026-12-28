@@ -15,10 +15,8 @@ module UI.Text
   , hintsText
   , directionsText
   , keepText
-  , madeText
   , minWordLengthText
   , nameText
-  , newsText
   , openingText
   , refillText
   , rejectionText
@@ -27,6 +25,7 @@ module UI.Text
   , summary
   , timeLimitText
   , turnLeftText
+  , wordText
   ) where
 
 import Prelude
@@ -38,7 +37,7 @@ import Core.Records (Entry)
 import Core.State (Hint, Rejection(..), Setup, WordMade)
 import Core.Words (PathProblem(..))
 import Data.Array as Array
-import Data.Foldable (foldl, sum)
+import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.String (Pattern(..), joinWith, split)
 import Data.Tuple (Tuple(..))
@@ -152,7 +151,10 @@ explanation text glossary word = case glossary of
       [] -> [ fill text.meaningFormsOnly [ Tuple "forms" (joinWith text.separator (map _.form entries)) ] ]
       known -> known
   where
-  explained { form, meaning } = meaning <#> \words -> fill text.meaning [ Tuple "form" form, Tuple "meaning" words ]
+  -- 引用した意味には、出典の名前を添える
+  explained { form, meaning, source } = meaning <#> \words -> case source of
+    Nothing -> fill text.meaning [ Tuple "form" form, Tuple "meaning" words ]
+    Just name -> fill text.meaningQuoted [ Tuple "form" form, Tuple "meaning" words, Tuple "source" name ]
 
 -- | 遊び方の図の1マス。letter が Nothing なら空き、marked は光っている駒。
 type Cell = { letter :: Maybe String, marked :: Boolean }
@@ -192,23 +194,6 @@ foundText text settings { letter } = case settings.control of
   Trace -> text.hintFound
   Swap -> text.hintSwapFound
   Place -> maybe text.hintPlaceFound (\one -> fill text.hintWriteFound [ Tuple "letter" one ]) letter
-
--- | 一度にできた単語と得点。listed 語までは並べ、それより多ければ newsText でまとめる。
-madeText :: Text -> Int -> Array WordMade -> String
-madeText text listed made
-  | Array.length made > listed = newsText text made
-  | otherwise = joinWith " " (map (wordText text) made)
-
--- | 1手で作った単語のまとめ。2語以上なら、最初の単語と合計だけにして1行に収める。なければ空。
-newsText :: Text -> Array WordMade -> String
-newsText text made = case made of
-  [] -> ""
-  [ one ] -> wordText text one
-  _ -> fill text.madeMany
-    [ Tuple "word" (maybe "" _.word (Array.head made))
-    , Tuple "count" (show (Array.length made))
-    , Tuple "points" (show (sum (map _.points made)))
-    ]
 
 -- | 作った単語1つと、その得点。
 wordText :: Text -> WordMade -> String

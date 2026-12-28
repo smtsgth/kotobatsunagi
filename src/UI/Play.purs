@@ -23,7 +23,7 @@ import Core.Match as Match
 import Core.Random (Gen)
 import Core.Mode.Swap (swapped)
 import Core.Sound (Effects, Score)
-import Core.State (Event(..), Rejection(..))
+import Core.State (Event(..), Rejection(..), WordMade)
 import Core.State (State) as S
 import Data.Array as Array
 import Data.DateTime.Instant (unInstant)
@@ -46,9 +46,9 @@ import Halogen.Query.Event (eventListener)
 import UI.Browser (arrowRoom, followFingers, followWheel, isHidden, isPrimary, panBy, playEffect, reveal, showMiddle, zoomBy, zoomable)
 import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween, drawnArea, visible)
 import UI.Gesture as Gesture
-import UI.Play.View (Action(..), End(..), Input, Output(..), Phase(..), Start(..), State, boardRef, render, viewRef)
+import UI.Play.View (Action(..), End(..), Input, Message, Output(..), Phase(..), Start(..), State, boardRef, render, viewRef)
 import UI.Play.View (Input, Output(..), Progress, Start(..)) as View
-import UI.Text (foundText, madeText, nameText, newsText, openingText, rejectionText)
+import UI.Text (foundText, nameText, openingText, rejectionText)
 import Web.DOM.Element (DOMRect, Element, getBoundingClientRect)
 import Web.DOM.Element as Element
 import Web.DOM.ParentNode (QuerySelector(..))
@@ -82,7 +82,8 @@ initialState input@{ setup, text } =
   , keyPage: 0
   , lastPoint: Nothing
   , phase: next begun.game movesLeft
-  , message: openingText text setup.settings
+  , message: plain (openingText text setup.settings)
+  , unfolded: false
   , explained: []
   , hint: Nothing
   , tickedAt: Nothing
@@ -165,12 +166,12 @@ handleAction = case _ of
       else H.modify_ _ { pauseNext = true }
 
   UseHint -> whenIdle \{ game, input: { text, setup } } -> case Game.hint game of
-    Nothing -> H.modify_ _ { message = text.hintNone }
+    Nothing -> H.modify_ _ { message = plain text.hintNone }
     Just found -> do
       H.modify_ _
         { game = found.game
         , hint = Just found.hint
-        , message = foundText text setup.settings found.hint
+        , message = plain (foundText text setup.settings found.hint)
         }
       onView (revealCell game.state.board.size found.hint.cells)
       chime _.hint
@@ -212,10 +213,14 @@ handleAction = case _ of
     onView \view -> zoomBy ui view (if larger then ui.zoomStep else 1.0 / ui.zoomStep)
 
   Press event -> do
+    -- 並べた単語の上を押したときは、読むために動かせるよう広げたままにする
+    onWords <- H.liftEffect (isJust <$> closest "#message.many .made" event)
+    unless onWords (H.modify_ _ { unfolded = false })
     -- 盤面を動かすボタンと拡大のボタンでは、選んである駒を手放さない
-    moving <- H.liftEffect (closest ".pan" event)
+    moving <- H.liftEffect (isJust <$> closest ".pan" event)
     slot <- H.liftEffect (handTileId event)
-    unless (isJust moving) (pointed event (press slot))
+    unless (onWords || moving) (pointed event (press slot))
+  ToggleWords -> H.modify_ \s -> s { unfolded = not s.unfolded }
   Move event -> pointed event drag
   Release event -> pointed event release
 
@@ -228,7 +233,7 @@ handleAction = case _ of
   Ask question -> H.modify_ _ { phase = Asking question }
   Dismiss -> do
     H.modify_ _ { phase = Idle }
-    takeTurn ""
+    takeTurn (plain "")
   Quit -> finish ByPlayer
   Leave -> H.raise ToTitle
   Restart -> do
@@ -251,7 +256,7 @@ handleAction = case _ of
   open = do
     chime _.start
     progress
-    takeTurn ""
+    takeTurn (plain "")
 
   -- 選びかけの駒や文字を、すべて手放す
   letGo = _ { gesture = Gesture.idle, held = Nothing, writing = Nothing, lastPoint = Nothing }
@@ -259,6 +264,10 @@ handleAction = case _ of
   -- 好きな文字を置くときは、なぞる操作も手持ちも使わない
   pointed event run = whenIdle \state ->
     when (not (Config.freeLetters state.input.setup.settings) && isPrimary event) (withPointer event (run state))
+
+-- | 作った単語のない、文だけのひとこと。
+plain :: String -> Message
+plain note = { made: [], note }
 
 -- | 枠の要素があれば、それに対して行う。
 onView :: forall slots m. MonadAff m => (Element -> Effect Unit) -> Run slots m Unit
@@ -292,7 +301,7 @@ handTileId event = closest ".hand-tile" event >>= case _ of
   Nothing -> pure Nothing
   Just tile -> (_ >>= Int.fromString) <$> Element.getAttribute "data-id" tile
 
--- | 押した所を含む、セレクターに合う要素。
+-- | 押した要素か、それを囲む要素のうち、selector に合うもの。
 closest :: String -> Web.Event -> Effect (Maybe Element)
 closest selector event = case Web.target event >>= Element.fromEventTarget of
   Nothing -> pure Nothing
@@ -434,7 +443,7 @@ reject :: forall slots m. MonadAff m => Move -> Rejection -> Run slots m Unit
 reject move rejection = do
   { game: { state }, input: { setup, text, ui } } <- H.get
   chime _.rejected
-  H.modify_ _ { message = rejectionText text setup rejection }
+  H.modify_ _ { message = plain (rejectionText text setup rejection) }
   case move, rejection of
     Trace path, _ -> do
       H.modify_ _ { phase = Shaking path }
@@ -452,18 +461,18 @@ reject move rejection = do
 -- | 受け付けた手で起きたことを順に見せ、次の番に移るか、続ける。
 perform :: forall slots m. MonadAff m => Array Event -> Run slots m Unit
 perform events = do
-  { game, match, input: { text } } <- H.get
+  { game, match } <- H.get
   let
     after = Game.final events game
     turn = match <#> \one -> Match.advance { game: after, match: one }
-    news = newsText text (Array.drop (Array.length game.state.made) after.state.made)
+    news = { made: Array.drop (Array.length game.state.made) after.state.made, note: "" }
   -- 動いている間に閉じられても、消した単語が残るようにする。対戦では、次の人の番から続ける
   case turn of
     Nothing -> H.raise (Progress { state: after.state, match: Nothing })
     Just (Next saved) -> H.raise (Progress { state: saved.game.state, match: Just saved.match })
     Just (Finished _ _) -> pure unit
   H.modify_ _ { hint = Nothing, settledId = game.state.supply.nextId }
-  for_ events (showEvent words)
+  for_ (Array.mapWithIndex (\index event -> { event, made: madeIn (Array.take (index + 1) events) }) events) (showEvent words)
   case turn of
     Just outcome -> changeTurn news outcome
     Nothing -> do
@@ -472,23 +481,27 @@ perform events = do
       conclude
   where
   -- 続けて消えた単語も、同じ1手の分はまとめて意味を出す。消えない手では、前の意味を残す
-  words = events >>= case _ of
-    Cleared { made } -> map _.word made
-    _ -> []
+  words = map _.word (madeIn events)
+  madeIn =
+    ( _ >>= case _ of
+        Cleared cleared -> cleared.made
+        _ -> []
+    )
 
--- | 起きたことを1つ見せ、その動きが終わるまで待つ。words は、この1手で作ったすべての単語。
-showEvent :: forall slots m. MonadAff m => Array String -> Event -> Run slots m Unit
-showEvent words event = do
-  { text, ui } <- H.gets _.input
+-- | 起きたことを1つ見せ、その動きが終わるまで待つ。words は、この1手で作るすべての単語、
+-- | made は、その出来事までに作った単語。
+showEvent :: forall slots m. MonadAff m => Array String -> { event :: Event, made :: Array WordMade } -> Run slots m Unit
+showEvent words { event, made } = do
+  { ui } <- H.gets _.input
   case event of
     Moved state -> do
       chime _.place
       H.modify_ _ { phase = Moving }
       showState state
       wait ui.moveMs
-    Cleared { made, ids } -> do
+    Cleared { ids } -> do
       chime _.made
-      H.modify_ _ { phase = Vanishing ids, explained = words, message = madeText text ui.listedWords made }
+      H.modify_ _ { phase = Vanishing ids, explained = words, message = { made, note: "" }, unfolded = true }
       wait ui.vanishMs
     Settled state -> do
       H.modify_ _ { phase = Moving }
@@ -527,29 +540,29 @@ passTurn words = do
   { game, match, input: { text } } <- H.get
   for_ match \one -> do
     H.modify_ _ { hint = Nothing }
-    changeTurn (words text) (Match.pass { game, match: one })
+    changeTurn (plain (words text)) (Match.pass { game, match: one })
     { phase } <- H.get
     case phase of
       Over _ -> pure unit
       _ -> progress
 
 -- | 次の人の番にするか、対戦を終える。news は、終わった番に起きたこと。
-changeTurn :: forall slots m. MonadAff m => String -> Turn -> Run slots m Unit
+changeTurn :: forall slots m. MonadAff m => Message -> Turn -> Run slots m Unit
 changeTurn news = case _ of
   Finished end { game, match } -> do
-    H.modify_ _ { game = game, match = Just match, message = news }
+    H.modify_ _ { game = game, match = Just match, message = news, unfolded = true }
     finish (Matched end)
   Next { game, match } -> do
     H.modify_ _ { game = game, match = Just match, movesLeft = Game.movesLeft game, phase = Idle }
     takeTurn news
 
 -- | 番の人を知らせ、CPU なら考え始める。1人のプレイでは何もしない。
-takeTurn :: forall slots m. MonadAff m => String -> Run slots m Unit
+takeTurn :: forall slots m. MonadAff m => Message -> Run slots m Unit
 takeTurn news = do
   { game, match, phase, pauseNext, input: { text } } <- H.get
   when (phase == Idle) $ for_ match \one -> for_ (Match.current one) \player -> do
     let
-      say words = H.modify_ _ { message = joinWith "\n" (Array.filter (_ /= "") [ news, nameIn words match text ]), pauseNext = false }
+      say words = H.modify_ _ { message = news { note = joinWith "\n" (Array.filter (_ /= "") [ news.note, nameIn words match text ]) }, unfolded = true, pauseNext = false }
     case player.cpu of
       Nothing -> say _.turnOf
       Just _ -> do

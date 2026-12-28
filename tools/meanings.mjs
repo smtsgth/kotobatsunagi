@@ -1,18 +1,21 @@
 // 単語の一覧(words.txt)の語に、漢字などの書き方と短い意味を付けた public/dict/meanings.txt を作る。
-// 使い方: npm run meanings -- <wnja-2.1.xml> <small_lex.csv> <core_lex.csv>
+// 使い方: npm run meanings -- <wnja-2.1.xml> <wiktionary.jsonl> <wikipedia.jsonl> <small_lex.csv> <core_lex.csv>
+// jsonl の2つは、tools/quotes.mjs が作る。
 //
 // 判定は読みだけでするので、1つの読みに複数の語がある。意味は次の順で決める。
 //   1. dict/meanings.txt に手で書いた意味
 //   2. 日本語 WordNet で、読みと書き方の両方が合う語の意味
-//   3. どちらにもなければ、SudachiDict にある書き方だけ
+//   3. 日本語版ウィクショナリー、4. 日本語版ウィキペディアから引いた文
+//   5. どこにもなければ、SudachiDict にある書き方だけ
 // 出力は1行に1語で「読み 書き方:意味/書き方:意味」。意味がなければ「読み 書き方/書き方」。
+// 引いた意味の後には、出典を表す「@」と1文字を付ける(dict/meanings.json の marks)。
 // 手で書いた意味と同じ形にしてある。読む側は src/Core/Meanings.purs。
 import { createReadStream } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 
-const [wordnet, ...lexicons] = process.argv.slice(2);
-if (!wordnet || lexicons.length === 0) throw new Error("日本語 WordNet の XML と、SudachiDict の CSV の場所を書いてください");
+const [wordnet, wiktionary, wikipedia, ...lexicons] = process.argv.slice(2);
+if (lexicons.length === 0) throw new Error("日本語 WordNet の XML、引いた文の jsonl 2つ、SudachiDict の CSV の場所を書いてください");
 
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const rows = async (path) => (await readFile(path, "utf8")).split("\n").filter((line) => line && !line.startsWith("#"));
@@ -94,7 +97,12 @@ function shorten(definition) {
   text = text.split(";")[0];
   // 日本語に訳されていないものは使わない
   if (/[a-z]+ [a-z]+ [a-z]+/i.test(text)) return "";
-  return text.trim().replaceAll("/", "/").replaceAll(":", ":");
+  return safe(text.trim());
+}
+
+// ファイルの区切りに使う記号を全角にする
+function safe(text) {
+  return text.replaceAll("/", "/").replaceAll(":", ":").replaceAll("@", "@");
 }
 
 // その書き方で最もよく使われる語義
@@ -106,32 +114,82 @@ function best(word, forms) {
     .sort((a, b) => b.count - a.count || b.confidence - a.confidence || concept(b) - concept(a) || (a.synset < b.synset ? -1 : 1))[0];
 }
 
+// ------------------------------------------------ ウィクショナリーとウィキペディア
+
+// 見出し → 引いた文の一覧
+async function readQuotes(path) {
+  const quotes = new Map();
+  for await (const line of linesOf(path)) {
+    const { title, kana, forms, ...said } = JSON.parse(line);
+    if (!quotes.has(title)) quotes.set(title, []);
+    quotes.get(title).push({ kana: new Set(kana.map(reading)), forms, ...said });
+  }
+  return quotes;
+}
+const quotations = [
+  { mark: source.marks.wiktionary, quotes: await readQuotes(wiktionary) },
+  { mark: source.marks.wikipedia, quotes: await readQuotes(wikipedia) },
+];
+
+const isKana = (text) => /^[ぁ-ゖァ-ヺー]+$/.test(text);
+
+// 読みと書き方が合う説明。かなの見出しには同じ読みの別の語もあるので、漢字の書き方があれば、それも合うこと
+function quote(quotes, word, spelled) {
+  const kanji = [...spelled].filter((form) => !isKana(form));
+  const matches = (title) => ({ kana, forms }) =>
+    kana.has(word) && (!isKana(title) || kanji.length === 0 || kanji.some((form) => forms.includes(form)));
+  for (const title of spelled)
+    for (const entry of (quotes.get(title) ?? []).filter(matches(title))) {
+      if (entry.meaning) return entry.meaning;
+      // 「〇〇の漢字表記」とあれば、〇〇の説明を引く
+      const target = (quotes.get(entry.see) ?? []).filter(({ kana, meaning }) => meaning && kana.has(word));
+      const found = target.length === 1 ? target[0] : target.find(matches(entry.see));
+      if (found) return found.meaning;
+    }
+}
+
+// その書き方の意味。上の順に探す
+function explain(word, forms) {
+  const sense = best(word, forms);
+  if (sense) return { count: sense.count, meaning: definitions.get(sense.synset), mark: source.marks.wordnet };
+  for (const { mark, quotes } of quotations) {
+    const meaning = quote(quotes, word, forms);
+    if (meaning) return { count: 0, meaning: safe(meaning), mark };
+  }
+}
+
 // ------------------------------------------------------------------ 出力
 
 const handwritten = new Map((await rows(source.handwritten)).map((line) => [line.slice(0, line.indexOf(" ")), line]));
 const unknown = [...handwritten.keys()].filter((word) => !known.has(word));
 if (unknown.length > 0) throw new Error(`${source.handwritten} に、単語の一覧にない語があります: ${unknown.join("、")}`);
 
-const tally = { 手書き: 0, WordNet: 0, 書き方だけ: 0, なし: 0 };
+const tally = { 手書き: 0, 引用: 0, 書き方だけ: 0, なし: 0 };
+// 出典ごとの、意味の数
+const cited = {};
 function describe(word) {
   if (handwritten.has(word)) return tally.手書き++, handwritten.get(word);
   const groups = [...(spellings.get(word) ?? [])]
-    .map(([form, { cost, forms }]) => ({ form, cost, sense: best(word, forms) }))
-    .sort((a, b) => (b.sense?.count ?? 0) - (a.sense?.count ?? 0) || a.cost - b.cost);
+    .map(([form, { cost, forms }]) => ({ form, cost, found: explain(word, forms) }))
+    .sort((a, b) => (b.found?.count ?? 0) - (a.found?.count ?? 0) || a.cost - b.cost);
   // 同じ意味になる書き方(犬と戌など)は、先のものだけを残す
   const explained = new Map();
-  for (const { form, sense } of groups) {
-    const meaning = sense && definitions.get(sense.synset);
-    if (meaning && !source.avoid.some((phrase) => meaning.includes(phrase)) && !explained.has(meaning)) explained.set(meaning, `${form}:${meaning}`);
+  for (const { form, found } of groups) {
+    if (!found || source.avoid.some((phrase) => found.meaning.includes(phrase)) || explained.has(found.meaning)) continue;
+    explained.set(found.meaning, `${safe(form)}:${found.meaning}@${found.mark}`);
   }
   const line = (items) => `${word} ${items.slice(0, source.maxForms).join("/")}`;
-  if (explained.size > 0) return tally.WordNet++, line([...explained.values()]);
+  if (explained.size > 0) {
+    const shown = [...explained.values()].slice(0, source.maxForms);
+    for (const mark of shown.map((one) => one.at(-1))) cited[mark] = (cited[mark] ?? 0) + 1;
+    return tally.引用++, line(shown);
+  }
   // ひらがなのままの書き方は、読みと同じで役に立たない
   const forms = groups.map(({ form }) => form).filter((form) => reading(form) !== word || form !== hiragana(form));
-  if (forms.length > 0) return tally.書き方だけ++, line(forms.map((form) => form.replaceAll("/", "/").replaceAll(":", ":")));
+  if (forms.length > 0) return tally.書き方だけ++, line(forms.map(safe));
   tally.なし++;
 }
 
 const lines = words.map(describe).filter(Boolean);
 await writeFile(`public/${meaningList}`, `${lines.join("\n")}\n`);
-console.log(tally);
+console.log(tally, cited);

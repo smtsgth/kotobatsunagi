@@ -164,11 +164,12 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
   , designs
   , swatches "surface" text.surface loaded.surfaces prefs.surface \id -> change _ { surface = Just id }
   , swatches "background" text.background loaded.backgrounds prefs.background \id -> change _ { background = Just id }
+  , credits
   , button "clear-records" clear text.clearRecords
   , HH.p [ attr "role" "status" ] [ HH.text (if cleared then text.cleared else "") ]
   ]
   where
-  { config: { text, sound, ui } } = loaded
+  { config: config@{ text, sound, ui } } = loaded
 
   tuneName id
     | id == musicOff = text.musicOff
@@ -205,5 +206,14 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
           , HH.b_ [ HH.text text.designMixed ]
           ]
     }
+
+  -- 意味を引用した出典と、そのライセンス。引用の条件なので、いつも見られるようにする
+  credits = HH.fieldset [ HP.id "meaning-sources" ]
+    [ HH.legend_ [ HH.text text.meaningSources ]
+    , HH.ul_ (map credit config.dictionary.meaningSources)
+    , HH.p_ [ HH.text text.meaningSourcesNote ]
+    ]
+  credit { name, url, license, licenseUrl } = HH.li_ [ link url name, HH.text " / ", link licenseUrl license ]
+  link url label = HH.a [ HP.href url, HP.target "_blank", HP.rel "noopener" ] [ HH.text label ]
 
   tileFace face = HP.style (variables [ Tuple "tile-face" face ])

@@ -267,9 +267,8 @@ parseUi = parseFile files.ui \at json -> do
   panMs <- key "panMs" (atLeast 0) at json
   designShift <- key "designShift" (atLeast 0) at json
   designSamples <- key "designSamples" (atLeast 1) at json
-  listedWords <- key "listedWords" (atLeast 1) at json
   pure
-    { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, zoomMinTilePx, zoomMaxTilePx, zoomStep, zoomWheelPx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, firstCells, panRatio, panMs, designShift, designSamples, listedWords }
+    { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, zoomMinTilePx, zoomMaxTilePx, zoomStep, zoomWheelPx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, firstCells, panRatio, panMs, designShift, designSamples }
 
 -- | 文言を読む。
 parseText :: String -> Either ConfigError Text
@@ -304,7 +303,12 @@ parseDesigns = parseOptions files.designs strings
 
 -- | 単語の一覧の場所を読む。
 parseDictionaryInfo :: String -> Either ConfigError DictionaryInfo
-parseDictionaryInfo = parseFile files.dictionary strings
+parseDictionaryInfo = parseFile files.dictionary \at json -> do
+  wordList <- key "wordList" string at json
+  easyWordList <- key "easyWordList" string at json
+  meaningList <- key "meaningList" string at json
+  meaningSources <- key "meaningSources" (array strings) at json
+  pure { wordList, easyWordList, meaningList, meaningSources }
 
 -- | 縦か横にたどって、すべてのマスに行けるか。
 connected :: Array Pos -> Boolean

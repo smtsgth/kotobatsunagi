@@ -97,7 +97,15 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 /* 短いときは中央に置く。長いときに上が切れないよう、余白で寄せる */
 #word .meaning p:first-child { margin-top: auto; }
 #word .meaning p:last-child { margin-bottom: auto; }
-#message { margin: 0; min-height: 24px; text-align: center; }
+#message { width: 100%; max-width: var(--content-width); min-height: 24px; text-align: center; }
+#message p { margin: 0; white-space: pre-line; }
+/* 2語以上できたとき。場所は1行分のままにして、収まらない単語は盤面に重ねて広げる。画面に触れると1行に畳む */
+#message.many { position: relative; z-index: 1; height: 24px; }
+#message.many > div { position: absolute; inset: 0 0 auto; }
+#message.many .made { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+#message.unfolded > div { padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--gold); }
+#message.unfolded .made span { display: inline-block; }
+#message.unfolded .made { max-height: 60dvh; overflow-y: auto; white-space: normal; }
 #left { min-height: 24px; display: flex; align-items: center; gap: 8px; }
 #left p { margin: 0; }
 .pan { width: 48px; padding: 0; }
@@ -269,7 +277,7 @@ button:focus-visible { outline: var(--focus-line) var(--ink); outline-offset: 2p
 .versus dl { display: flex; justify-content: space-between; gap: 12px; }
 .versus #time { font-size: 16px; line-height: 1.5; }
 /* できた単語と、次の人の番を2行で出す。行の数が変わっても盤面が動かないようにする */
-.versus #message { min-height: 44px; line-height: 22px; display: grid; align-content: center; white-space: pre-line; }
+.versus #message { min-height: 44px; line-height: 22px; display: grid; align-content: center; }
 #players { margin: 0; padding: 0; display: flex; gap: 4px; list-style: none; }
 #players li {
   flex: 1 1 0;
@@ -383,6 +391,11 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
    入力欄は透明にして重ね、見た目は隣の span に付ける */
 fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 8px; text-align: left; }
 legend { padding: 0 0 4px; font-weight: 700; }
+#meaning-sources { display: block; }
+#meaning-sources ul { margin: 0; padding: 0; list-style: none; }
+#meaning-sources li { display: block; padding: 4px 0; }
+#meaning-sources p { margin: 4px 0 0; }
+#meaning-sources a { color: inherit; }
 fieldset label { position: relative; }
 fieldset input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 fieldset span {
