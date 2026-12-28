@@ -150,7 +150,7 @@ levelWith { step, shown, note } { name, label, least, top, current, choose, done
 -- | 選んでいる操作の遊び方。
 howTo :: forall slots action. Text -> Rules -> Settings -> Array (HH.HTML slots action)
 howTo text rules settings =
-  [ HH.h2_ [ HH.text text.howTo ] ] <> steps <> panning <> [ paragraph text.howToSmall, paragraph ending ]
+  [ HH.h2_ [ HH.text text.howTo ] ] <> steps <> panning <> [ paragraph text.howToZoom, paragraph text.howToSmall, paragraph ending ]
   where
   -- 操作ごとの説明と図
   steps = case settings.control of

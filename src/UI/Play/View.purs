@@ -152,6 +152,8 @@ type State =
   , near :: Area
   -- 盤面が枠に収まらず、動かして見るか
   , wide :: Boolean
+  -- まだ縮小できるか、拡大できるか
+  , zoom :: { smaller :: Boolean, larger :: Boolean }
   -- この番号より前の駒は、上から落ちてくる動きを済ませている
   , settledId :: Int
   }
@@ -183,6 +185,8 @@ data Action
   | Look
   -- 矢印のボタンで盤面を動かす。右と下が正
   | Pan Int Int
+  -- 盤面を拡大する。false なら縮小
+  | Zoom Boolean
   -- 中断と終わりの画面のボタン
   | Ask Question
   | Dismiss
@@ -315,16 +319,22 @@ movesView { input: { text, setup }, game: { state: game }, movesLeft, wide } =
     | movesLeft > setup.rules.countLimit = counted many setup.rules.countLimit
     | otherwise = counted exact movesLeft
 
--- | 画面の下のボタン。ヒント、パス(パスのある対戦だけ)、中断。
+-- | 画面の下のボタン。縮小、ヒント、パス(パスのある対戦だけ)、中断、拡大。
 controls :: forall slots m. State -> H.ComponentHTML Action slots m
-controls { input: { text }, game: { state: { hintsLeft } }, phase, hint, match } =
+controls { input: { text }, game: { state: { hintsLeft } }, phase, hint, match, zoom } =
   HH.footer_
-    [ HH.button [ HP.id "hint", classes (given noHints "spent"), HP.disabled (phase /= Idle || isJust hint || noHints), HE.onClick (const UseHint) ]
+    [ zoomButton "zoom-out" text.zoomOut "－" false zoom.smaller
+    , HH.button [ HP.id "hint", classes (given noHints "spent"), HP.disabled (phase /= Idle || isJust hint || noHints), HE.onClick (const UseHint) ]
         [ HH.text hintLabel ]
     , only (maybe false _.versus.passing match) (HH.button [ HP.id "pass", HP.disabled (phase /= Idle), HE.onClick (const Pass) ] [ HH.text text.pass ])
     , HH.button [ HP.id "pause", HP.disabled (phase /= Idle && phase /= Thinking), HE.onClick (const Pause) ] [ HH.text text.pause ]
+    , zoomButton "zoom-in" text.zoomIn "＋" true zoom.larger
     ]
   where
+  -- 押せなくなってもキーボードで選んだままにするため、disabled は使わない
+  zoomButton name label sign larger able =
+    HH.button [ HP.id name, classes ([ "pan" ] <> given (not able) "spent"), attr "aria-label" label, attr "aria-disabled" (show (not able)), HE.onClick (const (Zoom larger)) ]
+      [ HH.text sign ]
   noHints = hintsLeft == Limited 0
   hintLabel = case hintsLeft of
     Limited count -> counted text.hint count

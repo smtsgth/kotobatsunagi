@@ -253,6 +253,10 @@ parseUi = parseFile files.ui \at json -> do
   maxTickMs <- key "maxTickMs" (atLeast tickMs) at json
   minTilePx <- key "minTilePx" (atLeast 1) at json
   maxTilePx <- key "maxTilePx" (atLeast minTilePx) at json
+  zoomMinTilePx <- key "zoomMinTilePx" (within 1 minTilePx) at json
+  zoomMaxTilePx <- key "zoomMaxTilePx" (atLeast maxTilePx) at json
+  zoomStep <- key "zoomStep" (satisfying (_ > 1.0) messages.aboveOne number) at json
+  zoomWheelPx <- key "zoomWheelPx" (atLeast 1) at json
   hitRadius <- key "hitRadius" (satisfying (\radius -> radius > 0.0 && radius <= limits.hitRadius) (fill messages.radius [ Tuple "high" (show limits.hitRadius) ]) number) at json
   tracePointsPerCell <- key "tracePointsPerCell" (atLeast 1) at json
   handColumns <- key "handColumns" (atLeast 1) at json
@@ -265,7 +269,7 @@ parseUi = parseFile files.ui \at json -> do
   designSamples <- key "designSamples" (atLeast 1) at json
   listedWords <- key "listedWords" (atLeast 1) at json
   pure
-    { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, firstCells, panRatio, panMs, designShift, designSamples, listedWords }
+    { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, zoomMinTilePx, zoomMaxTilePx, zoomStep, zoomWheelPx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, firstCells, panRatio, panMs, designShift, designSamples, listedWords }
 
 -- | 文言を読む。
 parseText :: String -> Either ConfigError Text

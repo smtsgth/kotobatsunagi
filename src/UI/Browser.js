@@ -22,35 +22,119 @@ export const keepPictures = (addresses) => () => {
   }
 };
 
-// ------------------------------------------------------- 大きな盤面を動かす
+// ------------------------------------------------------- 盤面を動かす、拡大する
 
 // 2本目より後の指ではないか
 export const isPrimary = (event) => event.isPrimary !== false;
 
-// 2本の指で、枠の中の盤面を動かす。1本の指は駒を選ぶのに使うので、ブラウザには任せられない。
-// 動かし始めたら、選びかけの駒を手放すよう pointercancel を送る
-export const panWithTwoFingers = (view) => () => {
+// 動いている途中の行き先。続けて押したときに、残りの動きを捨てずに足す
+let goal;
+const forgetGoal = () => {
+  clearTimeout(goal?.timer);
+  goal = undefined;
+};
+
+// 選びかけの駒を手放させる
+const letGo = (view) => view.dispatchEvent(new Event("pointercancel", { bubbles: true }));
+
+// 駒の今の大きさと、拡大と縮小の限り(px)。base は、拡大も縮小もしていないときの大きさ。
+// 縮小は、盤面の全体が見えるか、最小の大きさになるまで。始めから全体が見えていれば、それより小さくはしない
+const tileSizes = ({ zoomMinTilePx, zoomMaxTilePx }, view) => {
+  const style = getComputedStyle(view);
+  const columns = Number(style.getPropertyValue("--columns"));
+  const rows = Number(style.getPropertyValue("--rows"));
+  const now = view.querySelector("#board").getBoundingClientRect().width / columns;
+  const base = now / Number(style.getPropertyValue("--zoom"));
+  const width = view.offsetWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const height = view.offsetHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) + arrowRoom(view)();
+  const whole = Math.min(width / columns, height / rows);
+  return { now, base, least: Math.min(base, Math.max(zoomMinTilePx, whole)), most: Math.max(base, zoomMaxTilePx) };
+};
+
+// 矢印のボタンを出すために、枠を低くしている分(px)
+export const arrowRoom = (view) => () => parseFloat(getComputedStyle(view).getPropertyValue("--pan-room"));
+
+// まだ縮小できるか、拡大できるか。1px 未満の違いは、端数の丸め
+export const zoomable = (ui) => (view) => () => {
+  const { now, least, most } = tileSizes(ui, view);
+  return { smaller: now > least + 0.5, larger: now < most - 0.5 };
+};
+
+// 駒の大きさを ratio 倍にし、画面の from の下にあった盤面の場所を、to の下へ動かす
+const zoomAt = (ui, view, ratio, from, to) => {
+  const { now, base, least, most } = tileSizes(ui, view);
+  // 画面の向きが変わった後などで限りの外にいるときも、逆の向きへは動かさない
+  const size = ratio < 1 ? Math.max(now * ratio, Math.min(now, least)) : Math.min(now * ratio, Math.max(now, most));
+  const board = view.querySelector("#board");
+  const before = board.getBoundingClientRect();
+  forgetGoal();
+  view.style.setProperty("--zoom", size / base);
+  const after = board.getBoundingClientRect();
+  const scale = after.width / before.width;
+  view.scrollBy({
+    left: after.left + (from.x - before.left) * scale - to.x,
+    top: after.top + (from.y - before.top) * scale - to.y,
+    behavior: "instant",
+  });
+  // 枠の中の場所が変わらなくても、見えている範囲は変わる。描き直すよう知らせる
+  view.dispatchEvent(new Event("scroll"));
+};
+
+// ボタンで、見えている所の真ん中を保って拡大か縮小をする
+export const zoomBy = (ui) => (view) => (ratio) => () => {
+  const { left, top, width, height } = view.getBoundingClientRect();
+  const middle = { x: left + width / 2, y: top + height / 2 };
+  letGo(view);
+  zoomAt(ui, view, ratio, middle, middle);
+};
+
+// 2本の指で、枠の中の盤面を動かし、間を広げるか狭めるかで拡大と縮小をする。1本の指は駒を選ぶのに
+// 使うので、ブラウザには任せられない。動かし始めたら、選びかけの駒を手放す
+export const followFingers = (ui) => (view) => () => {
   let last;
-  const track = ({ touches }) => {
-    if (touches.length < 2) return;
-    const middle = { x: (touches[0].clientX + touches[1].clientX) / 2, y: (touches[0].clientY + touches[1].clientY) / 2 };
-    if (last) view.scrollBy(last.x - middle.x, last.y - middle.y);
-    else view.dispatchEvent(new Event("pointercancel", { bubbles: true }));
-    last = middle;
+  const track = (event) => {
+    if (event.touches.length < 2) return;
+    // ブラウザがページや枠を一緒に動かさないようにする。1本の指でもう動かし始めていると止められない
+    const alone = event.cancelable;
+    if (alone) event.preventDefault();
+    const [a, b] = event.touches;
+    const next = {
+      x: (a.clientX + b.clientX) / 2,
+      y: (a.clientY + b.clientY) / 2,
+      // 指が重なっても、割り算ができるようにする
+      apart: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+    };
+    if (last) zoomAt(ui, view, next.apart / last.apart, last, alone ? next : last);
+    else letGo(view);
+    last = next;
   };
   // 指の数が変わると中点が飛ぶので、測り直す
   const restart = (event) => {
     last = undefined;
     track(event);
   };
-  for (const name of ["touchstart", "touchend", "touchcancel"]) view.addEventListener(name, restart, { passive: true });
-  view.addEventListener("touchmove", track, { passive: true });
+  for (const name of ["touchstart", "touchend", "touchcancel"]) view.addEventListener(name, restart, { passive: false });
+  view.addEventListener("touchmove", track, { passive: false });
 };
 
-const smoothly = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+// Ctrl(Mac では Command も)を押しながらのホイールで、指している所を保って拡大と縮小をする。
+// タッチパッドで2本の指の間を変えたときも、ブラウザは Ctrl とホイールとして知らせる
+export const followWheel = (ui) => (view) => () =>
+  view.addEventListener(
+    "wheel",
+    (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      // 行の数で知らせるブラウザでは、向きだけを使う
+      const amount = event.deltaMode === 0 ? event.deltaY / ui.zoomWheelPx : Math.sign(event.deltaY);
+      const pointer = { x: event.clientX, y: event.clientY };
+      letGo(view);
+      zoomAt(ui, view, ui.zoomStep ** -Math.min(Math.max(amount, -1), 1), pointer, pointer);
+    },
+    { passive: false },
+  );
 
-// 動いている途中の行き先。続けて押したときに、残りの動きを捨てずに足す
-let goal;
+const smoothly = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 
 // 見えている幅と高さに対する割合で動かす
 export const panBy = (ms) => (view) => (x) => (y) => () => {

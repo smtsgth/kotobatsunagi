@@ -704,6 +704,95 @@ test("置く操作の大きな盤面は、1本の指で動かせる", async ({ p
   await expect.poll(async () => (await scrolled(page))[1]).toBeGreaterThan(top + 40);
 });
 
+const tileWidth = (page) => page.locator(".tile").first().evaluate((tile) => tile.getBoundingClientRect().width);
+// 指している所にあるマス。端数も含めて、盤面の左上から数える
+const cellUnder = (page, x, y) =>
+  page.evaluate(([x, y]) => {
+    const box = document.querySelector("#board").getBoundingClientRect();
+    const size = document.querySelector(".tile").getBoundingClientRect().width;
+    return [(x - box.x) / size, (y - box.y) / size];
+  }, [x, y]);
+const expectSame = (now, before) => now.forEach((value, index) => expect(Math.abs(value - before[index])).toBeLessThan(0.1));
+
+test("「＋」で拡大した盤面でも単語を作れ、「－」で始めの大きさに戻る", async ({ page }) => {
+  await openWithCats(page);
+  await settled(page);
+  const before = await tileWidth(page);
+  await expect(page.locator("#zoom-out")).toHaveAttribute("aria-disabled", "true");
+  await expect(page.locator("#pan-left")).toHaveCount(0);
+
+  // タップで選んだ駒は、拡大しても選んだまま
+  await page.locator(".tile").first().click({ force: true });
+  await press(page, "zoom-in", "zoom-in");
+  await expect(page.locator(".tile.selected")).toHaveCount(1);
+  expect(await tileWidth(page)).toBeCloseTo(before * 1.25 ** 2, 0);
+  await expect(page.locator("#pan-left")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+
+  const tiles = await inView(page);
+  const from = tiles.find((a) => a.letter === "ね" && tiles.some((b) => b.letter === "こ" && isNext(a, b)));
+  await drag(page, from, tiles.find((b) => b.letter === "こ" && isNext(from, b)));
+  await expect(page.locator("#score")).toHaveText("40点");
+  await ready(page);
+
+  await press(page, "zoom-out", "zoom-out");
+  expect(await tileWidth(page)).toBeCloseTo(before, 1);
+  await expect(page.locator("#pan-left")).toHaveCount(0);
+});
+
+test("大きな盤面を限りまで縮小しても、見えている所がすべて描かれる", async ({ page }) => {
+  await openLarge(page, {});
+  for (let count = 0; count < 5; count++) await press(page, "zoom-out");
+  await expect(page.locator("#zoom-out")).toHaveAttribute("aria-disabled", "true");
+  expect(await tileWidth(page)).toBeCloseTo(16, 0);
+  const missing = await page.evaluate(() => {
+    const view = document.querySelector("#view").getBoundingClientRect();
+    const board = document.querySelector("#board").getBoundingClientRect();
+    const drawn = new Set([...document.querySelectorAll(".tile")].map((tile) => `${tile.dataset.column},${tile.dataset.row}`));
+    let lost = 0;
+    for (let x = Math.max(view.left, board.left) + 1; x < Math.min(view.right, board.right); x += 8)
+      for (let y = Math.max(view.top, board.top) + 1; y < Math.min(view.bottom, board.bottom); y += 8)
+        if (!drawn.has(`${Math.floor((x - board.left) / 16)},${Math.floor((board.bottom - y) / 16)}`)) lost++;
+    return lost;
+  });
+  expect(missing).toBe(0);
+});
+
+for (const control of ["なぞる", "置く"])
+  test(`2本の指の間を広げると、指の下のマスを保って拡大する(${control})`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, "指のある端末だけ");
+    await openLarge(page, { 操作: control });
+    const client = await page.context().newCDPSession(page);
+    const touch = (type, ...points) => client.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+    const [size, cell] = [await tileWidth(page), await cellUnder(page, 170, 300)];
+    await touch("touchStart", [130, 300]);
+    await touch("touchStart", [130, 300], [210, 300]);
+    await touch("touchMove", [120, 290], [220, 290]);
+    await touch("touchMove", [110, 280], [230, 280]);
+    await touch("touchEnd");
+    expect(await tileWidth(page)).toBeCloseTo(size * 1.5, 0);
+    expectSame(await cellUnder(page, 170, 280), cell);
+    await expect(page.locator(".tile.selected")).toHaveCount(0);
+    await expect(page.locator("#score")).toHaveText("0点");
+    // ページそのものは拡大しない
+    expect(await page.evaluate(() => visualViewport.scale)).toBe(1);
+  });
+
+test("Ctrl を押しながらのホイールで、指している所を保って拡大と縮小をする", async ({ page, isMobile }) => {
+  test.skip(isMobile, "PC だけ");
+  await openLarge(page, {});
+  const { x, y } = await page.locator("#view").boundingBox();
+  await page.mouse.move(x + 200, y + 100);
+  const [size, cell] = [await tileWidth(page), await cellUnder(page, x + 200, y + 100)];
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -100);
+  await expect.poll(() => tileWidth(page)).toBeGreaterThan(size * 1.2);
+  expectSame(await cellUnder(page, x + 200, y + 100), cell);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(async () => Math.abs((await tileWidth(page)) - size)).toBeLessThan(0.1);
+  await page.keyboard.up("Control");
+});
+
 test("手持ちを64個まで増やせ、置く操作だけの最短を2文字にできる", async ({ page }) => {
   await open(page, { letters: ["ね"], words: ["ねね"], rules: withPlace({ filledRatio: 0 }) });
   await setRules(page, { 操作: "置く", 単語の最短: "2文字", 手持ち: "64個" });

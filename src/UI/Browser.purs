@@ -1,22 +1,27 @@
 -- | PureScript のライブラリにない、または誤りがあるブラウザの機能を、Browser.js で補う。
 -- |
 -- | - Web Audio で曲と効果音を鳴らす(波形の計算は Synth.js)
--- | - 大きな盤面を、枠の中で動かす
+-- | - 盤面を、枠の中で動かし、拡大や縮小をする
 -- | - 絵柄を先に読んでおく
 -- | - 画面が隠れているかを調べる。web-html 4.1.1 の visibilityState は、誤って readyState を返すので使えない
 module UI.Browser
-  ( addressOf
+  ( ZoomLimits
+  , addressOf
+  , arrowRoom
+  , followFingers
   , followVisibility
+  , followWheel
   , isHidden
   , isPrimary
   , keepPictures
   , panBy
-  , panWithTwoFingers
   , playEffect
   , playMusic
   , reveal
   , setMusicVolume
   , showMiddle
+  , zoomBy
+  , zoomable
   ) where
 
 import Prelude
@@ -41,8 +46,25 @@ foreign import keepPictures :: Array String -> Effect Unit
 -- | 1本目の指かマウスの出来事か。
 foreign import isPrimary :: Event -> Boolean
 
--- | 2本の指で、枠の中の盤面を動かせるようにする。枠を作ったときに1度だけ呼ぶ。
-foreign import panWithTwoFingers :: Element -> Effect Unit
+-- | 拡大と縮小の限りと、ホイールの効き方。意味は Core.Config の Ui にある。
+type ZoomLimits r = { zoomMinTilePx :: Int, zoomMaxTilePx :: Int, zoomStep :: Number, zoomWheelPx :: Int | r }
+
+-- 拡大の割合は、枠の要素の --zoom に入れる。指が動くたびに変わるので、画面全体は作り直さない
+
+-- | 2本の指で、枠の中の盤面を動かし、拡大や縮小をできるようにする。枠を作ったときに1度だけ呼ぶ。
+foreign import followFingers :: forall r. ZoomLimits r -> Element -> Effect Unit
+
+-- | Ctrl を押しながらのホイールで、拡大や縮小をできるようにする。枠を作ったときに1度だけ呼ぶ。
+foreign import followWheel :: forall r. ZoomLimits r -> Element -> Effect Unit
+
+-- | 見えている所の真ん中を保って、駒の大きさを何倍かにする。
+foreign import zoomBy :: forall r. ZoomLimits r -> Element -> Number -> Effect Unit
+
+-- | まだ縮小できるか、拡大できるか。
+foreign import zoomable :: forall r. ZoomLimits r -> Element -> Effect { smaller :: Boolean, larger :: Boolean }
+
+-- | 矢印のボタンを出すために、枠を低くしている分(px)。
+foreign import arrowRoom :: Element -> Effect Number
 
 -- | 枠の大きさに対する割合で、右と下へ動かす。負なら左と上。始めの数は、動かし終わるまでの時間(ミリ秒)。
 foreign import panBy :: Int -> Element -> Number -> Number -> Effect Unit

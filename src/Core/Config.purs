@@ -296,6 +296,13 @@ type Ui =
   , maxTickMs :: Int
   , minTilePx :: Int
   , maxTilePx :: Int
+  -- | 縮小と拡大をしたときの、駒の大きさの下限と上限
+  , zoomMinTilePx :: Int
+  , zoomMaxTilePx :: Int
+  -- | ボタンで1度に拡大する倍率
+  , zoomStep :: Number
+  -- | ボタン1度分の拡大や縮小になる、ホイールの動き
+  , zoomWheelPx :: Int
   -- | なぞるときに反応する、マスの中心からの距離。マスの幅に対する比
   , hitRadius :: Number
   -- | 速くなぞったときに、1マス当たり何点を調べるか
@@ -351,6 +358,8 @@ type Text =
   , panRight :: String
   , panUp :: String
   , panDown :: String
+  , zoomIn :: String
+  , zoomOut :: String
   , hint :: String
   , hintUnlimited :: String
   , pause :: String
@@ -482,6 +491,7 @@ type Text =
   , howToHandOnly :: String
   , howToPan :: String
   , howToPanPlace :: String
+  , howToZoom :: String
   , howToSmall :: String
   , howToEnd :: String
   , howToEndPlace :: String

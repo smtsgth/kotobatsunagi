@@ -22,11 +22,13 @@ body {
   --hand-height: 0px;
   --hand-tile: var(--many-tile);
   --pan-room: 0px;
-  --tile-size: clamp(
+  --zoom: 1;
+  --fit-size: clamp(
     var(--min-tile),
     min((100vw - var(--page-margin) * 2) / var(--columns), (100dvh - var(--chrome-height) - var(--hand-room)) / var(--stack)),
     var(--max-tile)
   );
+  --tile-size: var(--fit-size);
   min-height: 100dvh;
   padding: var(--page-margin);
   display: flex;
@@ -116,7 +118,9 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   overscroll-behavior: contain;
 }
 .wide #view { width: calc(100% + var(--rim) * 2); margin-bottom: 0; display: grid; justify-content: safe center; }
+/* 拡大と縮小は、盤面の中の駒だけに効く。--zoom は UI/Browser.js が枠に付ける */
 #board {
+  --tile-size: calc(var(--fit-size) * var(--zoom));
   position: relative;
   isolation: isolate;
   width: calc(var(--tile-size) * var(--columns));
@@ -129,7 +133,8 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #tiles { position: relative; width: 100%; height: 100%; overflow: hidden; }
 /* ------------------------------------------------------------------ 駒 */
 .tile, .hand-tile, .cell, .target { width: var(--tile-size); height: var(--tile-size); }
-.tile, .hand-tile { padding: 4px; }
+/* 余白と縁は、縮小した駒では細くする */
+.tile, .hand-tile { padding: min(4px, var(--tile-size) * 0.085); }
 /* 左下のマスに置いてから、列と段の分だけずらす。段は下から数える */
 .tile, .cell, .target { position: absolute; left: 0; bottom: 0; }
 .tile, .target { transform: translate(calc(var(--column) * 100%), calc(var(--row) * -100%)); pointer-events: none; }
@@ -170,12 +175,12 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .tile > span, .hand-tile > span {
   width: 100%;
   height: 100%;
-  border-bottom-width: 3px;
+  border-bottom-width: min(3px, var(--tile-size) * 0.0625);
   border-radius: 5px;
   font: calc(var(--tile-size) * var(--letter-ratio)) / 1 var(--letter-font);
 }
 .tile.selected > span, .hand-tile.selected > span, .figure i.marked { background: var(--selected); color: var(--selected-ink); }
-.tile.selected > span, .hand-tile.selected > span { border: 4px solid var(--selected-edge); }
+.tile.selected > span, .hand-tile.selected > span { border: min(4px, var(--tile-size) * 0.085) solid var(--selected-edge); }
 /* 押したまま動かしている手持ちの駒。指に付いてくる */
 .hand-tile.dragged { position: fixed; z-index: 1; transform: translate(-50%, -50%); pointer-events: none; }
 /* 取り混ぜでは、駒ごとに違う柄にする */
@@ -317,6 +322,9 @@ main {
 }
 #summary { margin: 0; }
 footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+/* 「パス」もあるときは間を詰め、幅360pxの画面でも1段に収める */
+.play > footer:has(> :nth-child(5)) { gap: 4px; }
+.play > footer:has(> :nth-child(5)) button { padding: 0; }
 /* ---------------------------------------------------------- 重ねる画面 */
 .cover {
   position: fixed;

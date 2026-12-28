@@ -33,7 +33,7 @@ import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.String (joinWith)
 import Data.Time.Duration (Milliseconds(..))
-import Data.Traversable (traverse)
+import Data.Traversable (for, traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Aff (Aff, delay)
@@ -43,7 +43,7 @@ import Effect.Now (now)
 import Effect.Random (randomInt)
 import Halogen as H
 import Halogen.Query.Event (eventListener)
-import UI.Browser (isHidden, isPrimary, panBy, panWithTwoFingers, playEffect, reveal, showMiddle)
+import UI.Browser (arrowRoom, followFingers, followWheel, isHidden, isPrimary, panBy, playEffect, reveal, showMiddle, zoomBy, zoomable)
 import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween, drawnArea, visible)
 import UI.Gesture as Gesture
 import UI.Play.View (Action(..), End(..), Input, Output(..), Phase(..), Start(..), State, boardRef, render, viewRef)
@@ -91,6 +91,7 @@ initialState input@{ setup, text } =
   , area: first
   , near: first
   , wide: false
+  , zoom: { smaller: false, larger: false }
   , settledId: 0
   }
   where
@@ -120,7 +121,8 @@ handleAction = case _ of
   Initialize -> do
     { phase, input: { ui } } <- H.get
     listen
-    onView panWithTwoFingers
+    onView (followFingers ui)
+    onView (followWheel ui)
     onView showMiddle
     look
     timed <- H.gets isTimed
@@ -205,9 +207,15 @@ handleAction = case _ of
     { panRatio, panMs } <- H.gets _.input.ui
     onView \view -> panBy panMs view (Int.toNumber x * panRatio) (Int.toNumber y * panRatio)
 
+  Zoom larger -> do
+    { ui } <- H.gets _.input
+    onView \view -> zoomBy ui view (if larger then ui.zoomStep else 1.0 / ui.zoomStep)
+
   Press event -> do
+    -- 盤面を動かすボタンと拡大のボタンでは、選んである駒を手放さない
+    moving <- H.liftEffect (closest ".pan" event)
     slot <- H.liftEffect (handTileId event)
-    pointed event (press slot)
+    unless (isJust moving) (pointed event (press slot))
   Move event -> pointed event drag
   Release event -> pointed event release
 
@@ -259,14 +267,17 @@ onView run = H.getRef viewRef >>= traverse_ (H.liftEffect <<< run)
 -- | 盤面のどこが見えているかを測る。変わっていなければ描き直さない。
 look :: forall slots m. MonadAff m => Run slots m Unit
 look = do
-  { area, near, wide, game: { state: { board: { size } } }, input: { ui } } <- H.get
-  measured <- rectOf viewRef \frame -> rectOf boardRef \box -> pure
+  { area, near, wide, zoom, game: { state: { board: { size } } }, input: { ui } } <- H.get
+  room <- H.getRef viewRef >>= traverse \view ->
+    H.liftEffect ({ arrows: _, zoom: _ } <$> arrowRoom view <*> zoomable ui view)
+  measured <- for room \{ arrows, zoom: zoom' } -> rectOf viewRef \frame -> rectOf boardRef \box -> pure
     { area: visible size (toBox box) { left: frame.left, right: frame.right, top: frame.top, bottom: frame.bottom }
-    -- 1px は、端数の丸めの違い
-    , wide: box.width > frame.width + 1.0 || box.height > frame.height + 1.0
+    -- 1px は、端数の丸めの違い。矢印のボタンがなければ収まるなら、ボタンを消す
+    , wide: box.width > frame.width + 1.0 || box.height > frame.height + arrows + 1.0
+    , zoom: zoom'
     }
-  for_ (join measured) \now' -> when (now' /= { area, wide })
-    (H.modify_ _ { area = now'.area, near = drawnArea ui.spareCells size near now'.area, wide = now'.wide })
+  for_ (join (join measured)) \now' -> when (now' /= { area, wide, zoom })
+    (H.modify_ _ { area = now'.area, near = drawnArea ui.spareCells size near now'.area, wide = now'.wide, zoom = now'.zoom })
 
 -- | ヒントや CPU の手が指すマスを、見えるところまで動かす。
 revealCell :: Config.BoardSize -> Array Pos -> Element -> Effect Unit
@@ -277,11 +288,15 @@ revealCell size cells view = for_ (Array.head cells) \{ column, row } ->
 
 -- | 押した所にある手持ちの駒の番号。
 handTileId :: Web.Event -> Effect (Maybe Int)
-handTileId event = case Web.target event >>= Element.fromEventTarget of
+handTileId event = closest ".hand-tile" event >>= case _ of
   Nothing -> pure Nothing
-  Just element -> Element.closest (QuerySelector ".hand-tile") element >>= case _ of
-    Nothing -> pure Nothing
-    Just tile -> (_ >>= Int.fromString) <$> Element.getAttribute "data-id" tile
+  Just tile -> (_ >>= Int.fromString) <$> Element.getAttribute "data-id" tile
+
+-- | 押した所を含む、セレクターに合う要素。
+closest :: String -> Web.Event -> Effect (Maybe Element)
+closest selector event = case Web.target event >>= Element.fromEventTarget of
+  Nothing -> pure Nothing
+  Just element -> Element.closest (QuerySelector selector) element
 
 -- ------------------------------------------------------------- 指とマウスの動き
 
