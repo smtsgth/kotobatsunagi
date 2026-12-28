@@ -21,12 +21,12 @@ import UI.Text (boardText, controlText, counted, directionsText, handText, hints
 
 -- -------------------------------------------------------------- ルールの設定
 
--- | 選択肢は rules.json の choices から作る。
+-- | 選択肢は rules.json の choices から作る。close は選んだまま閉じ、cancel は開く前の設定に戻して閉じる。
 rulesPanel
   :: forall slots action
-   . { text :: Text, rules :: Rules, settings :: Settings, choose :: Settings -> action, close :: action }
+   . { text :: Text, rules :: Rules, settings :: Settings, choose :: Settings -> action, close :: action, cancel :: action }
   -> Array (HH.HTML slots action)
-rulesPanel { text, rules, settings, choose, close } =
+rulesPanel { text, rules, settings, choose, close, cancel } =
   [ HH.h2_ [ HH.text text.rulesHeading ]
   , rule "control" text.control choices.control (controlText text) settings.control settings { control = _ }
   , rule "time-limit" text.timeLimit choices.timeLimitSeconds (timeLimitText text) settings.timeLimitSeconds
@@ -57,7 +57,11 @@ rulesPanel { text, rules, settings, choose, close } =
     else rule "directions" text.directions choices.directions (directionsText text) settings.directions settings { directions = _ }
   , if settings.control == Place then hand else HH.text ""
   , rule "hints" text.hints choices.hints (hintsText text) settings.hints settings { hints = _ }
-  , HH.footer_ [ button "reset-rules" (choose rules.defaults) text.resetRules, button "close-rules" close text.closeRules ]
+  , HH.footer_
+      [ button "cancel-rules" cancel text.cancelRules
+      , button "reset-rules" (choose rules.defaults) text.resetRules
+      , button "close-rules" close text.closeRules
+      ]
   ]
   where
   { choices } = rules

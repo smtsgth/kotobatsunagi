@@ -391,6 +391,7 @@ type Text =
   , rulesHeading :: String
   , openRules :: String
   , closeRules :: String
+  , cancelRules :: String
   , resetRules :: String
   , control :: String
   , controlTrace :: String
