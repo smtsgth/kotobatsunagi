@@ -17,7 +17,7 @@ import Prelude
 import Core.Board (neighbours)
 import Core.Bundled (Sources) as Bundled
 import Core.Bundled (Sources, files, messages)
-import Core.Config (Amount(..), Background, Config, Design, DictionaryInfo, Hand(..), Pos, Rules, Surface, Text, Tiles, Ui, allowed, blank, controlName, controlNamed, controls, fits, notOffered, withId)
+import Core.Config (Amount(..), Background, Config, Design, DictionaryInfo, Hand(..), Pos, Rules, Surface, Text, Tiles, Ui, allDirections, allowed, blank, controlName, controlNamed, controls, directionsName, directionsNamed, fits, notOffered, withId)
 import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, boolean, check, child, distinct, key, letters, nullable, number, object, oneLetter, oneOf, parseFile, satisfying, string, strings, within)
 import Core.Config.Decode (ConfigError(..), Problem(..), describeError) as Decode
 import Core.Sound (parseSound)
@@ -111,8 +111,9 @@ parseRules = parseFile files.rules \at json -> do
     shortest <- key "minWordLength" (within 1 maxWordLength) at json
     hints <- key "hints" amount at json
     keep <- key "keep" boolean at json
+    directions <- key "directions" directionsOf at json
     place <- key "place" (placeSettings maxWordLength) at json
-    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, place }
+    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, directions, place }
 
   placeSettings maxWordLength at json = do
     shortest <- key "minWordLength" (within 1 maxWordLength) at json
@@ -128,8 +129,9 @@ parseRules = parseFile files.rules \at json -> do
     shortest <- key "minWordLength" (array (within 1 maxWordLength)) at json
     hints <- key "hints" (array amount) at json
     keep <- key "keep" (array boolean) at json
+    directions <- key "directions" (array directionsOf) at json
     place <- key "place" (placeChoices maxWordLength) at json
-    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, place }
+    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, directions, place }
 
   boardChoices at json = do
     least <- key "least" (within 1 mostCells) at json
@@ -152,6 +154,9 @@ parseRules = parseFile files.rules \at json -> do
 
   controlOf at json = string at json >>= controlNamed >>>
     note (ConfigError at (OutOfRange (oneOf (map controlName controls))))
+
+  directionsOf at json = string at json >>= directionsNamed >>>
+    note (ConfigError at (OutOfRange (oneOf (map directionsName allDirections))))
 
   modesOf maxWordLength at json = do
     trace <- key "trace" (\a j -> { hintLetters: _ } <$> key "hintLetters" (atLeast 1) a j) at json

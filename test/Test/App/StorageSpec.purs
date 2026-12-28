@@ -8,7 +8,7 @@ import Prelude
 import App.Storage (Slot, decode, encode)
 import App.Storage as Storage
 import Core.Bundled (constants)
-import Core.Config (Hand(..))
+import Core.Config (Directions(..), Hand(..))
 import Core.Records as Records
 import Data.Argonaut.Decode (class DecodeJson)
 import Data.Argonaut.Encode (class EncodeJson)
@@ -33,12 +33,16 @@ spec = describe "App.Storage" do
       -- 「置く」だけの設定は、選べるようになる前の値になる
       map _.place prefs.settings `shouldEqual` Just { minWordLength: 3, hand: Drawn 5 }
       map _.keep prefs.settings `shouldEqual` Just false
+      -- 次に始めるプレイからは、新しい向きも読む
+      map _.directions prefs.settings `shouldEqual` Just AllWays
       prefs.background `shouldEqual` Just "shippo"
       prefs.music `shouldEqual` Just "asagiri"
 
   it "途中のプレイを読め、書き直しても同じ値になる" $
     kept Storage.game "game" \{ settings, state } -> do
       settings.place `shouldEqual` { minWordLength: 3, hand: Drawn 5 }
+      -- 途中のプレイは、始めたときの決まりのまま
+      settings.directions `shouldEqual` Straight
       state.supply.nextId `shouldEqual` 30
 
   it "これまでの記録を読め、同じルールの記録として見つかる" do

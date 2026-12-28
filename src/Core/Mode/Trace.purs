@@ -9,7 +9,7 @@ module Core.Mode.Trace
 
 import Prelude
 
-import Core.Board (Supply)
+import Core.Board (Supply, refill)
 import Core.State (Event(..), Hint, Rejection(..), Setup, State, collapse, deal, isNew, judge, lengths, preferEasy)
 import Core.Words (Path, firstPath, makeable, validate)
 import Data.Array as Array
@@ -28,8 +28,8 @@ play :: Setup -> State -> Path -> Either Rejection (Array Event)
 play setup state path = do
   tiles <- lmap InvalidPath (validate (lengths setup) state.board path)
   made <- judge setup state (joinWith "" (map _.letter tiles))
-  let ids = map _.id tiles
-  pure [ Cleared { made: [ made ], ids }, Settled (collapse setup made ids state) ]
+  let cleared = { made: [ made ], ids: map _.id tiles }
+  pure [ Cleared cleared, Settled (collapse (refill setup.tiles.tiles) setup cleared state) ]
 
 -- | まだ使っておらず、今の盤面で作れる単語。空になったら終わり。countLimit を超えたら、そこで数えるのをやめる。
 words :: Setup -> State -> Set String

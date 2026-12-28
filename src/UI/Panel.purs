@@ -18,7 +18,7 @@ module UI.Panel
 
 import Prelude
 
-import Core.Config (Amount(..), Control(..), Rules, Settings, Text, fits, freeLetters, minWordLength)
+import Core.Config (Amount(..), Control(..), Directions(..), Rules, Settings, Text, fits, freeLetters, minWordLength)
 import Core.Bundled (fill, messages)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -153,9 +153,9 @@ howTo text rules settings =
   -- 操作ごとの説明と図
   steps = case settings.control of
     Trace -> [ paragraph text.howToTrace, change text.figureTraceBefore text.figureTraceAfter ] <> falling
-    Swap -> [ paragraph (withLength text.howToSwap), change text.figureSwapBefore text.figureSwapAfter ] <> falling
-    Place | freeLetters settings -> [ paragraph (withLength text.howToWrite), change text.figurePlaceBefore text.figurePlaceAfter ]
-    Place -> [ paragraph (withLength text.howToPlace), change text.figurePlaceBefore text.figurePlaceAfter, paragraph (if settings.refill == Limited 0 then text.howToHandOnly else text.howToHand) ]
+    Swap -> [ paragraph (withLength text.howToSwap), paragraph text.howToTogether, change text.figureSwapBefore text.figureSwapAfter ] <> falling
+    Place | freeLetters settings -> [ paragraph (withLength text.howToWrite), paragraph text.howToTogether, change text.figurePlaceBefore text.figurePlaceAfter ]
+    Place -> [ paragraph (withLength text.howToPlace), paragraph text.howToTogether, change text.figurePlaceBefore text.figurePlaceAfter, paragraph (if settings.refill == Limited 0 then text.howToHandOnly else text.howToHand) ]
 
   -- 初期値の大きさなら、どの画面にも収まる
   panning =
@@ -167,6 +167,10 @@ howTo text rules settings =
   ending = if freeLetters settings then text.howToEndWrite else if settings.control == Place then text.howToEndPlace else text.howToEnd
   withLength template = fill template
     [ Tuple "count" (show (minWordLength rules settings))
+    , Tuple "directions" case settings.directions of
+        Straight -> text.howToStraight
+        Diagonal -> text.howToDiagonal
+        AllWays -> text.howToAll
     , Tuple "result" (if settings.keep then text.howToKeep else text.howToVanish)
     ]
   paragraph words = HH.p_ [ HH.text words ]
