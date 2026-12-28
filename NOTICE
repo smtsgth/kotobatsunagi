@@ -1,4 +1,4 @@
-letterclear の単語の一覧 public/dict/words.txt は、SudachiDict core 20261015
+ことばつなぎの単語の一覧 public/dict/words.txt は、SudachiDict core 20261015
 (https://github.com/WorksApplications/SudachiDict)を加工したものです。
 
 加工の内容: 普通名詞の読みから、ひらがなで2〜8文字になるものを取り出し、小さい文字を

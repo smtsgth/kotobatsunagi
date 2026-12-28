@@ -2,8 +2,9 @@ import { readFile } from "node:fs/promises";
 import { defineConfig } from "vite";
 import files from "./src/files.json" with { type: "json" };
 
-// GitHub Pages ではリポジトリ名の下に置かれる
-const base = "/letterclear/";
+// GitHub Pages ではリポジトリ名の下に置かれる。
+// 名前が変わっても動くよう、ファイルの場所はページからの相対で書く
+const base = "./";
 
 // 題名はゲームの文言と同じ所に書いてあるので、そこから入れる。
 // 開発サーバーでも、書き換えて読み込み直せば反映されるよう、毎回読む

@@ -1,4 +1,4 @@
-# ことばつなぎ(letterclear)
+# ことばつなぎ(kotobatunagi)
 
 盤面のひらがなの駒で単語を作り、得点を競うブラウザゲームです。スマホでも PC でも遊べます。PureScript と Halogen で作っています。
 
@@ -357,7 +357,7 @@ index.html ─ Main ────────────────────
 
 main に入ると、GitHub Actions がテストとビルドをして、`dist/` を GitHub Pages に出します。リポジトリの Settings → Pages → Build and deployment の Source は「GitHub Actions」にしておきます。「Deploy from a branch」では、ビルド前のファイルが出てしまい、ゲームは動きません。
 
-リポジトリ名の下(`/letterclear/`)に置く前提なので、別の場所に置くときは `vite.config.js` の `base` を変えます。
+ファイルの場所はページからの相対で書くので(`vite.config.js` の `base`)、リポジトリ名や置き場所を変えても、そのまま動きます。保存の名前(`src/constants.json` の `storage`)は前のリポジトリ名の letterclear のままです。変えると、それまでの記録が読めなくなります。
 
 ## 単語の一覧
 

@@ -1,8 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
-import vite from "./vite.config.js";
 
 const port = 4173;
-const url = `http://localhost:${port}${vite.base}`;
+const url = `http://localhost:${port}/`;
 
 export default defineConfig({
   testDir: "e2e",
