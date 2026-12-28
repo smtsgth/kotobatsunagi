@@ -264,6 +264,23 @@ test("補充の無制限は、制限時間があるときだけ選べる", async
   await expect(page.locator("#summary")).toContainText("4×4");
 });
 
+test("つながった駒を残すときは、駒の補充を変えられず、消えるに戻すと変えられる", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("#open-rules").click();
+  const refill = page.locator("#refill");
+  await choose(page, "駒の補充", "なし");
+  for (const control of ["なぞる", "置く"]) {
+    await choose(page, "操作", control);
+    await choose(page, "つながった駒", "残す");
+    await expect(refill.locator("input:enabled")).toHaveCount(0);
+    await expect(refill).toContainText("変えられません");
+    await expect(refill.getByLabel("なし")).toBeChecked();
+    await choose(page, "つながった駒", "消える");
+    await expect(refill.getByLabel("30個")).toBeEnabled();
+    await expect(refill).not.toContainText("変えられません");
+  }
+});
+
 test("ヒントは作れる単語の最初の2文字を光らせ、使うと回数が減る", async ({ page }) => {
   await openWithCats(page);
   await expect(page.locator("#hint")).toHaveText("ヒント(3)");
