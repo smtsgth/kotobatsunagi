@@ -31,7 +31,7 @@ rulesPanel { text, rules, settings, choose, close, cancel } =
   , rule "control" text.control choices.control (controlText text) settings.control settings { control = _ }
   , rule "time-limit" text.timeLimit choices.timeLimitSeconds (timeLimitText text) settings.timeLimitSeconds
       (withinLimit <<< settings { timeLimitSeconds = _ })
-  , choiceWith { enabled: allowed settings, note: refillNote }
+  , choiceWith { enabled: \refill -> not settings.keep && allowed settings refill, note: refillNote }
       { name: "refill"
       , label: text.refill
       , options: choices.refill
@@ -89,9 +89,13 @@ rulesPanel { text, rules, settings, choose, close, cancel } =
         [ level { name: "hand-count", label: text.handSize, least: 1, top: choices.place.mostHand, current: count, choose: choose <<< withHand <<< Drawn, done: Nothing } ]
   withHand chosen = settings { place { hand = chosen } }
 
-  refillNote = joinWith " " $
-    (if Array.all (allowed settings) choices.refill then [] else [ text.refillNeedsTime ])
-      <> if settings.control == Place then [ text.refillNoneForPlace ] else if refills settings then [] else [ text.refillUnused ]
+  -- 駒を残すときは、どの操作でも補充を変えられない。選んであった値はそのまま使う
+  refillNote
+    | not (refills settings) = text.refillUnused
+    | settings.keep = text.refillLocked
+    | otherwise = joinWith " " $
+        (if Array.all (allowed settings) choices.refill then [] else [ text.refillNeedsTime ])
+          <> if settings.control == Place then [ text.refillNoneForPlace ] else []
 
   -- 無制限のまま制限時間をなくしたら、補充を選べる値に戻す
   withinLimit changed
