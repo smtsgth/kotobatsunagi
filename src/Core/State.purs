@@ -193,7 +193,7 @@ award made state = state { score = state.score + made.points, made = Array.snoc 
 without :: Setup -> Array Int -> Board -> Board
 without { settings } ids board = if settings.keep then board else remove ids board
 
--- | 単語の駒を消し、上の駒を落とし、空いた所を補充する。なぞる操作と自動判定で使う。
+-- | 単語の駒を消し、上の駒を落とし、空いた所を補充する。なぞる操作と「隣と入替え」で使う。
 -- | 駒を残す設定では、得点を足すだけで盤面は変えない。
 collapse :: Setup -> WordMade -> Array Int -> State -> State
 collapse setup made ids state
