@@ -4,7 +4,7 @@ import Prelude
 
 import Core.Config (Amount(..), Control, Hand(..))
 import Core.Config as Config
-import Core.Cpu (Mind, begin, mindOf, think)
+import Core.Cpu (Mind, begin, hasten, mindOf, think)
 import Core.Dictionary (words)
 import Core.Game (Move(..))
 import Core.Game as Game
@@ -92,6 +92,22 @@ spec = do
       three <- going (pass two)
       finishOf (pass three) `shouldEqual` Just AllPassed
 
+    it "パスなしでは、全員が続けて時間切れになると終わる" do
+      begun <- withoutPassing <$> cats [ human "あ", human "い" ]
+      one <- going (pass begun)
+      finishOf (pass one) `shouldEqual` Just AllLate
+
+    it "打てる手がない人は、パスの有無にかかわらず飛ばす" do
+      { versus: info } <- shipped
+      setup <- real Config.Place
+      let
+        begun = start info (table info [ human "あ", human "い", human "う" ]) setup 3
+        -- 2人目の手持ちだけを空にする
+        emptied = begun { match { players = Array.mapWithIndex (\index player -> if index == 1 then player { hand = [] } else player) begun.match.players } }
+      for_ [ emptied, withoutPassing emptied ] \board -> do
+        next <- going (advance board)
+        next.match.turn `shouldEqual` 2
+
     it "作れる単語がなくなるか、目標の点に届くと終わる" do
       begun <- cats [ human "あ", human "い" ]
       one <- played (Trace [ at 0 1, at 1 1 ]) begun
@@ -172,6 +188,22 @@ spec = do
       begun <- cats [ human "あ", human "い" ]
       choice thought { vocabulary = 0, easyWords = 0 } begun `shouldSatisfy` isNothing
 
+    it "パスなしでは、何も知らなくても、時間が尽きても、打てる手を選ぶ" do
+      thought <- perfect
+      { versus: info } <- shipped
+      for_ [ Config.Trace, Config.Swap, Config.Place ] \control -> do
+        setup <- real control
+        let
+          { game, match } = withoutPassing (start info (table info [ human "あ", human "い" ]) setup 5)
+          mind = mindOf setup 1 thought { vocabulary = 0, easyWords = 0 }
+        for_ [ think, hasten ] \decide ->
+          (fst (decide (begin limits mind game.state match)) <#> \move -> isLeft (Game.play move game)) `shouldEqual` Just false
+
+    it "パスなしでも、知っている単語があれば、その中から選ぶ" do
+      thought <- perfect
+      begun <- withoutPassing <$> cats [ human "あ", human "い" ]
+      choice thought begun `shouldEqual` choice thought begun { match { versus { passing = true } } }
+
     it "見落としても、うっかりしても、打てる手を選ぶ" do
       thought <- perfect
       for_ [ Config.Trace, Config.Swap, Config.Place ] \control -> do
@@ -212,8 +244,8 @@ spec = do
         let
           begun = start info (table info [ cpu "calm", cpu "normal", cpu "fickle" ]) (setup { settings { refill = Limited refill } }) 2
           minds = map (\player -> mindOf begun.game.setup player.seed <$> player.cpu) begun.match.players
-          finished = run 500 minds begun
-        (finished <#> \{ game, match } -> sum (map _.score match.players) == game.state.score) `shouldEqual` Just true
+        for_ [ begun, withoutPassing begun ] \board ->
+          (run 500 minds board <#> \{ game, match } -> sum (map _.score match.players) == game.state.score) `shouldEqual` Just true
   where
   run :: Int -> Array (Maybe Mind) -> Board -> Maybe Board
   run limit minds now
@@ -243,6 +275,10 @@ cpu preset = { kind: Cpu, name: preset, preset, changed: Object.empty }
 -- | 席だけを替えた、同梱の初期値の対戦。
 table :: VersusInfo -> Array Seat -> Versus
 table { defaults } seats = defaults { seats = seats }
+
+-- | パスなしの対戦にする。
+withoutPassing :: Board -> Board
+withoutPassing board = board { match { versus { passing = false } } }
 
 -- | 同梱の設定と単語の一覧で始める用意。
 real :: Control -> Aff Setup

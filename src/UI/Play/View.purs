@@ -315,13 +315,13 @@ movesView { input: { text, setup }, game: { state: game }, movesLeft, wide } =
     | movesLeft > setup.rules.countLimit = counted many setup.rules.countLimit
     | otherwise = counted exact movesLeft
 
--- | 画面の下のボタン。ヒント、パス(対戦だけ)、中断。
+-- | 画面の下のボタン。ヒント、パス(パスのある対戦だけ)、中断。
 controls :: forall slots m. State -> H.ComponentHTML Action slots m
 controls { input: { text }, game: { state: { hintsLeft } }, phase, hint, match } =
   HH.footer_
     [ HH.button [ HP.id "hint", classes (given noHints "spent"), HP.disabled (phase /= Idle || isJust hint || noHints), HE.onClick (const UseHint) ]
         [ HH.text hintLabel ]
-    , only (isJust match) (HH.button [ HP.id "pass", HP.disabled (phase /= Idle), HE.onClick (const Pass) ] [ HH.text text.pass ])
+    , only (maybe false _.versus.passing match) (HH.button [ HP.id "pass", HP.disabled (phase /= Idle), HE.onClick (const Pass) ] [ HH.text text.pass ])
     , HH.button [ HP.id "pause", HP.disabled (phase /= Idle && phase /= Thinking), HE.onClick (const Pause) ] [ HH.text text.pause ]
     ]
   where
@@ -537,6 +537,7 @@ endText text = case _ of
   Matched finish -> case finish of
     Stuck -> text.overHeading
     AllPassed -> text.allPassed
+    AllLate -> text.allLate
     GoalReached -> text.goalReached
     OutOfTime -> text.timeUpHeading
 

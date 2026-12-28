@@ -3,11 +3,12 @@ import { choose, makeCat, open, press, ready, withDefaults } from "./helpers.js"
 
 const cats = { letters: ["ね", "こ"], words: ["こねこね", "こねね", "ねこ", "ねねこ"] };
 
-// 1手の考える時間を変える。どの単語を知っているかは乱数で決まるので、すべて知っていることにする
-const paced = (page, think) =>
+// 1手の考える時間を変える。どの単語を知っているかは乱数で決まるので、すべて知っていることにする。
+// changes で、ほかの思考の項目も変えられる
+const paced = (page, think, changes = {}) =>
   page.route("**/config/versus.json", async (route) => {
     const info = await (await route.fetch()).json();
-    for (const preset of info.presets) Object.assign(preset.values, { think, sway: 0, vocabulary: 100, longest: 8 });
+    for (const preset of info.presets) Object.assign(preset.values, { think, sway: 0, vocabulary: 100, longest: 8, ...changes });
     await route.fulfill({ json: { ...info, showMs: { letter: 0, choice: 0 } } });
   });
 
@@ -89,6 +90,24 @@ test("人どうしで、付けた名前で交代し、全員がパスすると�
   await expect(page.locator("#winner")).toHaveText("引き分け");
   await press(page, "again");
   await expect(page.locator("#message")).toHaveText("はなの番です");
+});
+
+test("パスを「なし」にするとボタンが消え、単語を知らない CPU も手を打ち、開き直しても残る", async ({ page }) => {
+  await paced(page, 0, { vocabulary: 0, easyWords: 0 });
+  await open(page, cats);
+  await startVersus(page, { パス: "なし" });
+  await expect(page.locator("#hint")).toBeEnabled();
+  await expect(page.locator("#pass")).toHaveCount(0);
+  await ready(page);
+  await makeCat(page);
+  await expect(players(page).nth(1)).toHaveText(/^まつ[1-9]\d+点$/);
+  await expect(page.locator("#hint")).toBeEnabled();
+  await page.reload();
+  await press(page, "resume");
+  await expect(page.locator("#hint")).toBeEnabled();
+  await expect(page.locator("#pass")).toHaveCount(0);
+  await press(page, "pause", "to-title", "open-versus");
+  await expect(page.getByRole("group", { name: "パス" }).getByLabel("なし", { exact: true })).toBeChecked();
 });
 
 test("CPU が考えている間に中断でき、続きから遊ぶと、その番から始まる", async ({ page }) => {

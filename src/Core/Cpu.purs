@@ -7,6 +7,8 @@
 -- | 3. 先を読む(look、foresee): その手の後に、ほかの人と自分が取れる点を見積もる
 -- | 4. 決める(decide): 気まぐれ、うっかり、手加減を加えて選ぶ
 -- |
+-- | パスなしの対戦で、知っている単語では打てる手がないときは、すべての単語を使って考え直す(rethink)。
+-- |
 -- | 人が知りえないこと(これから入る駒、ほかの人の手持ち)は使わない。
 module Core.Cpu
   ( Candidate
@@ -27,7 +29,7 @@ import Prelude
 import Core.Board (Pos, crossings, gaps, letterAt, placed, present, tileAt, whole)
 import Core.Config (Amount(..), TileWeight, freeLetters, inMs, letters)
 import Core.Config as Config
-import Core.Dictionary (letterCount, only, places, words)
+import Core.Dictionary (Dictionary, letterCount, only, places, words)
 import Core.Game (Move(..))
 import Core.Game as Game
 import Core.Match (Match, Player, current, left)
@@ -55,6 +57,8 @@ type Mind =
   { thought :: Thought
   -- | dictionary を、この CPU の知っている単語だけにしたもの
   , setup :: Setup
+  -- | すべての単語。パスなしの対戦で、手が見つからないときだけ使う。使った後は Nothing
+  , whole :: Maybe Dictionary
   -- | 文字ごとの珍しさ。0 が最もよく出る文字、1 に近いほど珍しい
   , rarity :: Object Number
   }
@@ -62,7 +66,7 @@ type Mind =
 -- | 知っている単語を決める。同じ種なら、いつも同じ単語を知っている。
 mindOf :: Setup -> Int -> Thought -> Mind
 mindOf setup seed thought =
-  { thought, setup: setup { dictionary = only known setup.dictionary }, rarity: rarityOf setup.tiles.tiles }
+  { thought, setup: setup { dictionary = only known setup.dictionary }, whole: Just setup.dictionary, rarity: rarityOf setup.tiles.tiles }
   where
   -- 約10万語を調べるので、くじの結果だけで決まる語では、長さや、やさしい語かどうかを調べない
   known index word =
@@ -197,7 +201,7 @@ step now = case now.stage of
   Weighing waiting (Just reading) ready -> Left (weigh waiting ready (foresee now reading))
   Weighing waiting Nothing ready -> case Array.uncons waiting of
     Just { head, tail } -> Left (weigh tail ready (look now head))
-    Nothing -> Right (decide now ready)
+    Nothing -> settled now (decide now ready)
   where
   weigh waiting ready reading = now
     { stage = case reading of
@@ -205,12 +209,33 @@ step now = case now.stage of
         Right candidate -> Weighing waiting Nothing (Array.snoc ready candidate)
     }
 
+-- | 決めた手で終えるか、もう一度考えるか。
+settled :: Thinking -> Tuple (Maybe Move) Gen -> Either Thinking (Tuple (Maybe Move) Gen)
+settled now decided@(Tuple move gen) = case move of
+  Nothing | Just again <- rethink now gen -> Left again
+  _ -> Right decided
+
+-- | 手が見つからなかった後、すべての単語を使って始めから考え直す。
+-- | パスありの対戦なら考え直さず、パスする。考え直すのは1度だけ。
+rethink :: Thinking -> Gen -> Maybe Thinking
+rethink { mind, limits, view } gen
+  | view.match.versus.passing = Nothing
+  | otherwise = mind.whole <#> \dictionary ->
+      begin limits mind { setup = mind.setup { dictionary = dictionary }, whole = Nothing } view.state view.match { gen = gen }
+
 -- | 計算の時間が尽きたとき。残りを調べずに、ここまでで決める。
+-- | パスなしの対戦では手を出さずに終われないので、時間が過ぎても、1つ見つかるところまでは調べる。
 hasten :: Thinking -> Tuple (Maybe Move) Gen
-hasten now = case now.stage of
+hasten late = either hasten identity $ settled now case now.stage of
   Surveying -> finish (notice now)
   Weighing _ _ _ -> finish now
   where
+  now = if late.view.match.versus.passing then late else firstFound late
+
+  firstFound thinking = case thinking.stage of
+    Surveying | Array.null thinking.found, Left further <- step thinking -> firstFound further
+    _ -> thinking
+
   finish thinking = case thinking.stage of
     -- 先を読んだ手と読んでいない手は比べられないので、読み終えた手があれば、その中から選ぶ
     Weighing waiting reading ready -> decide thinking

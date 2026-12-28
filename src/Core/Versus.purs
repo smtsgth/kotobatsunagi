@@ -76,7 +76,9 @@ type Versus =
   { seats :: Array Seat
   -- | 始める順を、席の順ではなくくじで決めるか
   , shuffled :: Boolean
-  -- | 1手にかけられる時間。過ぎるとパスになる
+  -- | 打てる手があるのに、打たずに次の人に回せるか
+  , passing :: Boolean
+  -- | 1手にかけられる時間。過ぎると、passing に関係なく次の人に回る
   , turnSeconds :: Maybe Int
   -- | 先にこの得点に届いた人がいれば、そこで終わる
   , goal :: Maybe Int
@@ -290,9 +292,10 @@ parseVersus file = parseFile file \at json -> do
   versusOf at json = do
     seats <- key "seats" (array seatOf) at json
     shuffled <- key "shuffled" boolean at json
+    passing <- key "passing" boolean at json
     turnSeconds <- key "turnSeconds" (nullable (atLeast 1)) at json
     goal <- key "goal" (nullable (atLeast 1)) at json
-    pure { seats, shuffled, turnSeconds, goal }
+    pure { seats, shuffled, passing, turnSeconds, goal }
 
   seatOf at json = do
     kind <- key "kind" kindOf at json

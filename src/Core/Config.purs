@@ -508,6 +508,8 @@ type Text =
   , order :: String
   , orderSeats :: String
   , orderShuffled :: String
+  , passingOn :: String
+  , passingOff :: String
   , turnTime :: String
   , goal :: String
   , goalNone :: String
@@ -531,9 +533,12 @@ type Text =
   , draw :: String
   , place :: String
   , allPassed :: String
+  , allLate :: String
   , goalReached :: String
   , confirmQuitVersus :: String
   , howToVersus :: String
+  , howToPass :: String
+  , howToNoPass :: String
   }
 
 -- | 駒の柄。絵柄は color の上に、駒の大きさに合わせて広げる。

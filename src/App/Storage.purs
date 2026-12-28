@@ -28,6 +28,7 @@ import Data.Argonaut.Core (Json, caseJsonObject, fromObject, stringify)
 import Data.Argonaut.Decode (class DecodeJson, decodeJson, parseJson)
 import Data.Argonaut.Encode (class EncodeJson, encodeJson)
 import Data.Either (either, hush)
+import Data.Foldable (foldr)
 import Data.Maybe (Maybe(..))
 import Effect (Effect)
 import Effect.Exception (try)
@@ -47,7 +48,7 @@ type Saved = { settings :: Settings, state :: State, match :: Maybe Match }
 
 -- | 「設定」と、最後に選んだルールの設定。
 prefs :: Slot Prefs
-prefs = Slot { name: constants.storage.prefs, upgrade: withAdded <<< withAdopted }
+prefs = Slot { name: constants.storage.prefs, upgrade: withAdded <<< withAdopted <<< withVersus [ "versus" ] }
 
 -- | 得点の記録。設定の組み合わせを鍵にするので、足した項目は keyOf(Core.Records)が扱う。
 records :: Slot Records
@@ -55,20 +56,26 @@ records = Slot { name: constants.storage.records, upgrade: identity }
 
 -- | 途中のプレイ。始めたときの遊び方のまま続けるので、足した設定には足す前の値を補う。
 game :: Slot Saved
-game = Slot { name: constants.storage.game, upgrade: withAdded }
+game = Slot { name: constants.storage.game, upgrade: withAdded <<< withVersus [ "match", "versus" ] }
 
 -- | 後から足したルールの設定がない保存に、足す前の値を補う。
 withAdded :: Json -> Json
-withAdded = filling (encodeJson constants.before)
+withAdded = filling [ "settings" ] (encodeJson constants.before)
 
 -- | 次に始めるプレイから新しい遊び方になる設定は、足す前の値ではなく、その値を補う。
 withAdopted :: Json -> Json
-withAdopted = filling (encodeJson constants.adopted)
+withAdopted = filling [ "settings" ] (encodeJson constants.adopted)
 
--- | settings にない項目だけを補う。同じ名前の項目があれば、保存してあるほうを使う。
-filling :: Json -> Json -> Json
-filling values = onObject (Object.update (Just <<< onObject (Object.union <@> caseJsonObject Object.empty identity values)) "settings")
+-- | 後から足した対戦の設定がない保存に、足す前の値を補う。path は、対戦の設定がある所。
+withVersus :: Array String -> Json -> Json
+withVersus path = filling path (encodeJson constants.beforeVersus)
+
+-- | path の先にない項目だけを補う。同じ名前の項目があれば、保存してあるほうを使う。
+-- | path の先が null なら(対戦をしていないときなど)、何もしない。
+filling :: Array String -> Json -> Json -> Json
+filling path values = foldr (\name change -> onObject (Object.update (Just <<< change) name)) add path
   where
+  add = onObject (Object.union <@> caseJsonObject Object.empty identity values)
   onObject change json = caseJsonObject json (fromObject <<< change) json
 
 -- | 開いたときに読む、保存してあるすべての値。

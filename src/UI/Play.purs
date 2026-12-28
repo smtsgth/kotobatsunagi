@@ -174,7 +174,7 @@ handleAction = case _ of
       chime _.hint
       progress
 
-  Pass -> whenIdle \{ match } -> do
+  Pass -> whenIdle \{ match } -> when (maybe false _.versus.passing match) do
     H.modify_ letGo
     passTurn (nameIn _.passed match)
 
