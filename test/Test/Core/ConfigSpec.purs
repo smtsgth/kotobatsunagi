@@ -9,7 +9,7 @@ import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Foldable (for_)
 import Data.Int as Int
-import Data.Maybe (Maybe(..), maybe)
+import Data.Maybe (Maybe(..), isJust, maybe)
 import Data.Number (pow)
 import Data.String (Pattern(..), Replacement(..), contains, drop, replace, take)
 import Effect.Aff (Aff)
@@ -114,14 +114,23 @@ spec = describe "Core.Config" do
       faint = Array.filter
         (\{ color, panel, ink, button } -> contrast ink color < 4.5 || contrast ink panel < 4.5 || contrast button cream < 4.5)
         backgrounds
-    Array.length backgrounds `shouldEqual` 16
-    -- 明るい背景は5種類。文字の方が濃い
-    Array.length (Array.filter (\{ color, ink } -> luminance color > luminance ink) backgrounds) `shouldEqual` 5
+    Array.length backgrounds `shouldEqual` 26
+    -- 明るい背景は15種類。文字の方が濃い
+    Array.length (Array.filter (\{ color, ink } -> luminance color > luminance ink) backgrounds) `shouldEqual` 15
     map _.id faint `shouldEqual` []
 
-  it "盤面の柄は、木目のほかに5種類ある" do
+  it "絵のある濃い背景には、どれも同じ柄の明るい背景がある" do
+    { backgrounds } <- shipped
+    let
+      isDark { color, ink } = luminance color < luminance ink
+      hasLight { id } = Array.any (\other -> other.id == id <> "-light" && not (isDark other)) backgrounds
+      drawn = Array.filter (\background -> isDark background && isJust background.image) backgrounds
+    Array.length drawn `shouldEqual` 10
+    map _.id (Array.filter (not <<< hasLight) drawn) `shouldEqual` []
+
+  it "盤面の柄は、木目のほかに10種類ある" do
     { surfaces } <- shipped
-    Array.length surfaces `shouldEqual` 6
+    Array.length surfaces `shouldEqual` 11
 
   it "駒の柄は5種類あり、どの色でも文字が読める" do
     { designs } <- shipped
