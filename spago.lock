@@ -1,7 +1,7 @@
 {
   "workspace": {
     "packages": {
-      "kotobatunagi": {
+      "kotobatsunagi": {
         "path": "./",
         "core": {
           "dependencies": [

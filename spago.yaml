@@ -1,5 +1,5 @@
 package:
-  name: kotobatunagi
+  name: kotobatsunagi
   dependencies:
     - aff
     - affjax
