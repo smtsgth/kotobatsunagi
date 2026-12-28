@@ -35,11 +35,14 @@ const reading = (text) => [...hiragana(text)].map((letter) => enlarge[letter] ??
 
 // 読み → 見出しの代表の書き方 → { cost, forms }。cost が小さいほど、ふつうに使われる
 const spellings = new Map();
+// 書き方 → その書き方の読みの全部。読みの書いていない記事を、読み違えずに使うため
+const readings = new Map();
 for (const path of lexicons)
   for await (const line of linesOf(path)) {
     const fields = line.split(",");
     if ([source.category, source.kind].some(({ column, value }) => fields[column] !== value)) continue;
     const word = reading(fields[source.readingColumn]);
+    for (const form of [fields[source.formColumn], fields[source.normalFormColumn]]) readings.set(form, (readings.get(form) ?? new Set()).add(word));
     if (!known.has(word)) continue;
     if (!spellings.has(word)) spellings.set(word, new Map());
     const normal = fields[source.normalFormColumn];
@@ -122,20 +125,24 @@ async function readQuotes(path) {
   for await (const line of linesOf(path)) {
     const { title, kana, forms, ...said } = JSON.parse(line);
     if (!quotes.has(title)) quotes.set(title, []);
-    quotes.get(title).push({ kana: new Set(kana.map(reading)), forms, ...said });
+    quotes.get(title).push({ kana: new Set((kana ?? []).map(reading)), forms, ...said });
   }
   return quotes;
 }
+const dictionary = await readQuotes(wiktionary);
+const encyclopedia = await readQuotes(wikipedia);
 const quotations = [
-  { mark: source.marks.wiktionary, quotes: await readQuotes(wiktionary) },
-  { mark: source.marks.wikipedia, quotes: await readQuotes(wikipedia) },
+  { mark: source.marks.wiktionary, find: (word, forms) => quote(dictionary, word, forms) },
+  { mark: source.marks.wikipedia, find: article },
 ];
 
 const isKana = (text) => /^[ぁ-ゖァ-ヺー]+$/.test(text);
 
+const hasKanji = (text) => /[一-龠々]/.test(text);
+
 // 読みと書き方が合う説明。かなの見出しには同じ読みの別の語もあるので、漢字の書き方があれば、それも合うこと
 function quote(quotes, word, spelled) {
-  const kanji = [...spelled].filter((form) => !isKana(form));
+  const kanji = [...spelled].filter(hasKanji);
   const matches = (title) => ({ kana, forms }) =>
     kana.has(word) && (!isKana(title) || kanji.length === 0 || kanji.some((form) => forms.includes(form)));
   for (const title of spelled)
@@ -148,13 +155,52 @@ function quote(quotes, word, spelled) {
     }
 }
 
+// 百科事典の説明。同じ書き方の別の語や、別の読みの語を引かないよう、次のものだけを順に使う
+function article(word, spelled) {
+  const forms = [...spelled];
+  const kanji = forms.filter(hasKanji);
+  const said = (title) => (encyclopedia.get(title) ?? []).filter(({ meaning }) => meaning);
+  // かなの見出しは、漢字の書き方も合うこと。読みの書いていない記事は、読みが1つしかない書き方なら使える
+  const fits = ({ kana, forms: written }, form) => {
+    if (isKana(form)) return kanji.length === 0 || kanji.some((one) => written.includes(one));
+    return kana.size > 0 ? read(kana) : readings.get(form)?.size === 1;
+  };
+  // 「豆腐」の「どうふ」のように、ほかの語の後で始めの音が濁るだけの読みも、同じ語とみなす
+  const read = (kana) => kana.has(word) || [...kana].some((one) => one.slice(1) === word.slice(1) && one[0] === word[0].normalize("NFD")[0]);
+  const search = (choose) => {
+    for (const form of forms) {
+      const found = choose(form);
+      if (found) return found.meaning;
+    }
+  };
+  return (
+    // 1. その語の記事
+    search((form) => said(form).find((one) => !one.from && fits(one, form))) ??
+    // 2. 書き出しで別名に挙げている記事か、「語 (分野)」の記事。いくつもあれば、どれの意味か決められないので使わない
+    search((form) => {
+      const found = said(form).filter((one) => one.from && !one.inside && !one.also && fits(one, form));
+      return found.length === 1 ? found[0] : undefined;
+    }) ??
+    // 3. 転送先が、同じ読みの記事(書き方だけが違う)か、その中で語を説明している記事
+    search((form) => {
+      const target = encyclopedia.get(form)?.find(({ redirect }) => redirect)?.redirect;
+      if (!target) return undefined;
+      return (
+        said(target).find((one) => !one.from && read(one.kana)) ??
+        said(form).find((one) => (one.also || one.inside) && one.from === target && fits(one, form))
+      );
+    })
+  );
+}
+
 // その書き方の意味。上の順に探す
 function explain(word, forms) {
   const sense = best(word, forms);
   if (sense) return { count: sense.count, meaning: definitions.get(sense.synset), mark: source.marks.wordnet };
-  for (const { mark, quotes } of quotations) {
-    const meaning = quote(quotes, word, forms);
-    if (meaning) return { count: 0, meaning: safe(meaning), mark };
+  for (const { mark, find } of quotations) {
+    const meaning = find(word, forms);
+    // 百科事典の説明は語の説明とは限らないので、ほかの出典の意味がある書き方を先に並べる
+    if (meaning) return { count: mark === source.marks.wikipedia ? -1 : 0, meaning: safe(meaning), mark };
   }
 }
 
@@ -171,7 +217,7 @@ function describe(word) {
   if (handwritten.has(word)) return tally.手書き++, handwritten.get(word);
   const groups = [...(spellings.get(word) ?? [])]
     .map(([form, { cost, forms }]) => ({ form, cost, found: explain(word, forms) }))
-    .sort((a, b) => (b.found?.count ?? 0) - (a.found?.count ?? 0) || a.cost - b.cost);
+    .sort((a, b) => (b.found?.count ?? -1) - (a.found?.count ?? -1) || a.cost - b.cost);
   // 同じ意味になる書き方(犬と戌など)は、先のものだけを残す
   const explained = new Map();
   for (const { form, found } of groups) {

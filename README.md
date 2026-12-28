@@ -389,11 +389,11 @@ npm run dict -- small_lex.csv core_lex.csv
 
 1. `dict/meanings.txt` に手で書いた意味。やさしい語はすべてここにあります。
 2. [日本語 WordNet](https://github.com/bond-lab/wnja) 2.1 の名詞の定義。約2万6千件。英語の辞書からの訳が元なので、不自然なものや、ふつうの意味と違うものもあります。
-3. [日本語版ウィクショナリー](https://ja.wiktionary.org/)の説明。約2万5千件。
-4. [日本語版ウィキペディア](https://ja.wikipedia.org/)の書き出しの1文。約5千件。
-5. どこにもなければ、SudachiDict にある書き方だけ。約5万6千語。
+3. [日本語版ウィクショナリー](https://ja.wiktionary.org/)の説明。約2万6千件。
+4. [日本語版ウィキペディア](https://ja.wikipedia.org/)の説明の1文。約1万件。その語の記事のほか、書き出しに別名として挙げてある記事、転送先の同じ読みの記事や、転送先でその語を説明している文も使います。
+5. どこにもなければ、SudachiDict にある書き方だけ。約5万1千語。
 
-3と4は、誰でも書ける辞典と事典です。読みと書き方の両方が合うときだけ引きます。長い説明を最初の1文にし、かっこの補足などを省くほかは、書き換えません。どの出典にもない語の意味は作らず、空けてあります。
+3と4は、誰でも書ける辞典と事典です。読みと書き方の両方が合うときだけ引きます。長い説明を最初の1文にし、かっこの補足などを省くほかは、書き換えません。読みの書いていない記事は、読みが1つしかない書き方のときだけ使います。人、町、船など、同じ書き方の別のものの記事は `dict/meanings.json` の `fields` と `skippedPatterns` で除きます。どの出典にもない語の意味は作らず、空けてあります。
 
 意味がおかしい語は、`dict/meanings.txt` に1行足すと、そちらが優先されます。CSV の列、並べる語の数、使わない定義の言葉は `dict/meanings.json` にあります。日本語 WordNet の `wnja-2.1.xml` は、[配布元](https://github.com/bond-lab/wnja/releases)の `wnja-2.1.tar.xz` に入っています。ウィクショナリーとウィキペディアは、[ダンプ](https://dumps.wikimedia.org/)(`jawiktionary` と `jawiki` の `pages-articles-multistream.xml.bz2`)から `tools/quotes.mjs` で説明を取り出しておきます。残すひな型や、引かない言葉も `dict/meanings.json` にあります。
 

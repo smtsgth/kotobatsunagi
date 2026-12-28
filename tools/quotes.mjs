@@ -50,7 +50,8 @@ const strip = (text) =>
     .replace(/'{2,}/g, "");
 
 const withoutBrackets = (text) => {
-  while (/（[^（）]*）|\([^()]*\)/.test(text)) text = text.replace(/（[^（）]*）|\([^()]*\)/g, "");
+  // 全角で開いて半角で閉じるような書き方もある
+  while (/[（(][^（()）]*[）)]/.test(text)) text = text.replace(/[（(][^（()）]*[）)]/g, "");
   return text;
 };
 
@@ -143,30 +144,101 @@ const lost = "\u0002";
 // 同じ書き方の人名、地名、作品名など、普通名詞の説明ではない文
 const skipped = new RegExp(wikipedia.skippedPatterns.join("|"));
 
+// 出すのは次の4種類。どれを使うかは tools/meanings.mjs が決める。
+//   - { title, kana, forms, meaning }: 書き出しの1文。別名が並べてあれば、別名ごとにも出す(from に記事の名前)
+//   - { title, kana, forms, meaning, from, inside }: 記事の途中で、太字の語を説明している1文
+//   - { title, kana, forms, meaning, from, also }: 書き出しの後で「'''語'''とも呼ぶ」と書いてある別名
+//   - { title, redirect }: 別の記事への転送
+// 読みの書いてない記事では kana が空になる。
+// 「語 (分野)」の記事のうち、普通名詞を説明している分野
+const fields = new RegExp(wikipedia.fields);
+
 function* readWikipedia(title, source) {
-  if (/^\s*#(?:redirect|転送)/i.test(source) || wikipedia.skippedTemplates.some((name) => source.includes(`{{${name}`))) return;
-  const lead = source.slice(0, wikipedia.leadLetters).split(/^==/m)[0].replace(/<!--[\s\S]*?-->|<ref[^>]*\/>|<ref[\s\S]*?<\/ref>/g, "").replace(/<(math|chem)[^>]*>[\s\S]*?<\/\1>/g, lost);
-  const flat = expand(lead, (name, args) => {
+  const redirect = /^\s*#(?:redirect|転送)[^[]*\[\[([^\]|#]+)/i.exec(source);
+  if (redirect) return yield { title, redirect: redirect[1].replaceAll("_", " ").trim() };
+  if (wikipedia.skippedTemplates.some((name) => source.includes(`{{${name}`))) return;
+  // 「塩 (化学)」のように、同じ名前の記事を分けるための（ ）は語に含めない。人や船などの名前の記事は使わない
+  const field = / \((.*)\)$/.exec(title)?.[1];
+  if (field && !fields.test(field)) return;
+  const base = title.replace(/ \(.*\)$/, "");
+  const plain = source.replace(/<!--[\s\S]*?-->|<ref[^>]*\/>|<ref[\s\S]*?<\/ref>/g, "").replace(/<(math|chem)[^>]*>[\s\S]*?<\/\1>/g, lost).replace(/<\/?(?:strong|b)>/g, "'''");
+  const [lead] = plain.slice(0, wikipedia.leadLetters).split(/^==/m);
+  const lines = withoutTemplates(lead).replace(/^\{\|[\s\S]*?^\|\}/gm, "").split("\n");
+  const said = lines.map(explained).find((one) => one?.names.some(({ name }) => name === base));
+  if (said)
+    for (const { name, kana, forms } of said.names)
+      yield { title: name, kana, forms, meaning: said.meaning, ...(name === title ? {} : { from: title }) };
+  if (said) for (const one of lines.flatMap(aliases)) yield { ...one, meaning: said.meaning, from: title, also: true };
+  for (const line of plain.slice(lead.length).split("\n")) {
+    if (!/^[*:;\s]*'{3}[^']/.test(line)) continue;
+    const inside = explained(withoutTemplates(line.replace(/^[*:;\s]+/, "")));
+    if (inside) for (const { name, kana, forms } of inside.names) yield { title: name, kana, forms, meaning: inside.meaning, from: title, inside: true };
+  }
+}
+
+const withoutTemplates = (text) =>
+  expand(text, (name, args) => {
     const shown = wikipedia.shown[name.toLowerCase()];
     if (!shown) return wikipedia.dropped.some((prefix) => name.toLowerCase().startsWith(prefix)) ? "" : lost;
     return shown.replace(/\d/g, (index) => args[index] ?? "");
-  }).replace(/^\{\|[\s\S]*?^\|\}/gm, "");
-  const line = flat.split("\n").find((one) => /^\s*'''/.test(one));
-  if (!line) return;
-  // 太字の見出し、読み、「は、」に続く最初の1文
-  const opening = /^\s*'''(.+?)'''(.*?)(?:とは|は)[、,]?(.*)$/.exec(strip(line.replace(/'''/g, "\u0001")).replace(/\u0001/g, "'''"));
-  if (!opening) return;
-  const [, name, between, rest] = opening;
-  if (name.replace(/\s/g, "") !== title) return;
-  // 見出しと「は」の間には、読みなどの（ ）しか書かれていないこと
-  if (withoutBrackets(between).trim() !== "") return;
-  const kana = isKana(title) ? [title] : (/^[\s（(「『]*([ぁ-ゖァ-ヺー・\s]+)/.exec(between)?.[1].replace(/[・\s]/g, "") || undefined);
-  if (!kana) return;
-  const sentence = tidy(firstSentence(withoutBrackets(rest)).replaceAll("'''", "")).replace(/ (?=[。、])/g, "");
-  if (sentence.includes(lost)) return;
-  if (!sentence.endsWith("。") || !usable(sentence) || sentence.length > wikipedia.longest) return;
-  if (skipped.test(sentence)) return;
-  yield { title, kana: [kana].flat(), forms: [], meaning: sentence };
+  });
+
+// 「'''語'''（よみ）または'''別名'''（よみ）とは、説明。」を、並んだ語と説明に分ける。その形でなければ undefined
+function explained(line) {
+  if (!line.includes("'''")) return undefined;
+  let text = strip(line.replace(/'''/g, "\u0001")).replace(/[\u0001]+/g, "\u0001").trim();
+  // 「数学において、」のような前置きは、説明の前に付ける
+  const place = /^([^。、（(\u0001\u0002]{1,20})(?:において|における|では)(?:は)?、?[「]?(?=\u0001)/.exec(text);
+  if (place) text = text.slice(place[0].length);
+  const names = [];
+  for (let found; (found = /^(?:\s|、|,|・|\/|または|もしくは|あるいは|ないし|および|及び|又は|別名|「|」)*\u0001([^\u0001]+)\u0001[」\s]*/.exec(text)); ) {
+    text = text.slice(found[0].length);
+    let notes = "";
+    for (let end; (end = closing(text)) > 0; text = text.slice(end).trimStart()) notes += `、${text.slice(1, end - 1)}`;
+    names.push({ name: found[1].replace(/\s/g, ""), ...writings(notes) });
+  }
+  const topic = /^[」\s]*(?:とは|は)[、,]?/.exec(text);
+  if (names.length === 0 || !topic) return undefined;
+  const sentence = tidy(firstSentence(withoutBrackets(text.slice(topic[0].length))).replaceAll("\u0001", "")).replace(/ (?=[。、])/g, "");
+  if (sentence.includes(lost) || !sentence.endsWith("。") || !usable(sentence)) return undefined;
+  const meaning = place ? `${place[1]}において、${sentence}` : sentence;
+  if (meaning.length > wikipedia.longest || skipped.test(meaning)) return undefined;
+  return { names: names.map((one) => (isKana(one.name) ? { ...one, kana: [...new Set([one.name, ...one.kana])] } : one)), meaning };
+}
+
+// 「'''別名'''（よみ）とも呼ぶ」「略称は'''別名'''」のような、別名と読み
+function aliases(line) {
+  const text = strip(line.replace(/'''/g, "\u0001")).replace(/[\u0001]+/g, "\u0001");
+  const found = [];
+  for (const { index, 0: whole, 1: name } of text.matchAll(/\u0001([^\u0001。、]{1,20})\u0001/g)) {
+    const before = text.slice(Math.max(0, index - 12), index);
+    let after = text.slice(index + whole.length).replace(/^[」\s]+/, "");
+    const end = closing(after);
+    const notes = after.slice(1, Math.max(1, end - 1));
+    // 別名がいくつも並ぶときは、最後の別名の後を見る
+    after = after.slice(end).replace(/^(?:(?:\s|、|,|・|や|または|あるいは|もしくは|「|」)*\u0001[^\u0001]*\u0001[」\s]*(?:[（(][^（()）]*[）)])?)*/, "");
+    if (/^[」\s]*(?:など)?とも/.test(after) || /(?:別名|別称|異称|異名|略称|略して|俗称|俗に|和名)[はをの]?、?「?$/.test(before)) found.push({ title: name.replace(/\s/g, ""), ...writings(notes) });
+  }
+  return found.map((one) => (isKana(one.title) ? { ...one, kana: [one.title, ...one.kana] } : one));
+}
+
+// 先頭の（ ）が閉じる所。（ ）で始まらなければ 0
+function closing(text) {
+  if (!/^[（(]/.test(text)) return 0;
+  let depth = 0;
+  for (let at = 0; at < text.length; at++) {
+    if (/[（(]/.test(text[at])) depth++;
+    else if (/[）)]/.test(text[at]) && --depth === 0) return at + 1;
+  }
+  return 0;
+}
+
+// 見出しの後の（ ）から、読みと漢字の書き方を拾う
+function writings(notes) {
+  const parts = withoutBrackets(notes)
+    .split(/[、,，;；\/／\u0001]|または|もしくは|あるいは|又は|および/)
+    .map((part) => part.replace(/^\s*(?:読み|よみ|漢字表記|漢字|和名|仮名|かな)\s*[::は]?/, "").replace(/[\s・「」]/g, ""));
+  return { kana: [...new Set(parts.filter(isKana))], forms: [...new Set(parts.filter((part) => /^[々〇一-龠][々〇一-龠ぁ-ゖァ-ヺー]{0,9}$/.test(part)))] };
 }
 
 // ---------------------------------------------------------------- 読み込み
