@@ -83,8 +83,8 @@ final events game = game { state = foldl next game.state events }
     Settled after -> after
 
 -- | 残っている手の数。0 なら終わり。
--- | なぞる操作では作れる単語、自動判定では単語ができる入れ替え、置く操作では置ける手持ちを数える。
--- | なぞる操作と自動判定では、rules.json の countLimit を超えたら数えるのをやめ、それより大きな数を返す。
+-- | なぞる操作では作れる単語、「隣と入替え」では単語ができる入れ替え、置く操作では置ける手持ちを数える。
+-- | なぞる操作と「隣と入替え」では、rules.json の countLimit を超えたら数えるのをやめ、それより大きな数を返す。
 movesLeft :: Game -> Int
 movesLeft { setup, state } = case setup.settings.control of
   Config.Trace -> Set.size (Trace.words setup state)

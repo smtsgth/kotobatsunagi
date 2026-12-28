@@ -206,7 +206,7 @@ portion percent = Int.toNumber percent / 100.0
 
 -- --------------------------------------------------------------- 1. 見渡す
 
--- | 調べ始めるマス。なぞる操作と自動判定では駒、置く操作では空きマス。
+-- | 調べ始めるマス。なぞる操作と「隣と入替え」では駒、置く操作では空きマス。
 spotsOf :: Setup -> State -> Array Pos
 spotsOf setup state = case setup.settings.control of
   Config.Place -> gaps state.board
