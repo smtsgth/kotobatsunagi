@@ -1,7 +1,7 @@
 -- | 盤面から単語を読み取る関数をまとめたもの。操作ごとに読み方が違う。
 -- |
 -- | - なぞる操作は、指が通った「経路」を検査し(validate)、作れる単語をすべて探す(makeable、paths)。
--- | - 「隣と入替え」と置く操作は、縦横の「一直線の並び」を読む(everywhere、through、longest)。
+-- | - 「隣と入替え」と置く操作は、「一直線の並び」を、設定で選んだ向きに読む(everywhere、through、together)。
 -- |
 -- | 辞書にあるかどうかの最終判断は Core.State の judge が受け持ち、ここでは文字の並びだけを扱う。
 module Core.Words
@@ -9,27 +9,35 @@ module Core.Words
   , Path
   , PathProblem(..)
   , Range
+  , Reading
+  , Step
   , changed
   , everywhere
   , firstPath
-  , longest
   , makeable
   , paths
   , pathsFrom
-  , spelled
+  , spells
+  , steps
   , through
+  , together
   , validate
   ) where
 
 import Prelude
 
 import Core.Board (Board, Pos, Tile, adjacent, placed, tileAt)
+import Core.Config (Directions(..))
 import Core.Dictionary (Dictionary, hasPrefix)
 import Data.Array ((!!))
 import Data.Array as Array
+import Data.Array.NonEmpty (NonEmptyArray)
+import Data.Array.NonEmpty as NonEmpty
 import Data.Either (Either(..), note)
 import Data.Foldable (and, foldl)
-import Data.Maybe (Maybe(..), maybe)
+import Data.Maybe (Maybe(..))
+import Data.Ord (abs)
+import Data.Ord.Down (Down(..))
 import Data.Set (Set)
 import Data.Set as Set
 import Data.Traversable (traverse)
@@ -136,66 +144,73 @@ around pos = do
 
 -- ------------------------------------------------------------- 一直線の並び
 
--- | 縦か横の一直線に、途切れず並んだ文字。横は左から右、縦は上から下に読む。
-type Line = { word :: String, path :: Array Pos }
+-- | 1文字進むごとに動く、列と段の数。段は下から数えるので、下へ読むなら row は -1。
+type Step = { column :: Int, row :: Int }
 
--- | 盤面全体の並び。横を先に下の段から、次に縦を左の列から並べる。
-everywhere :: Range -> Board -> Array Line
-everywhere range board = linesIn (const true)
-  { rows: Array.range 0 (board.size.rows - 1), columns: Array.range 0 (board.size.columns - 1) }
-  (\_ _ -> true)
-  range
-  board
+-- | 一直線の並びの読み方。
+type Reading = { range :: Range, steps :: Array Step }
 
--- | before から駒が変わったマスを含む並び。並べる順は everywhere と同じ。
--- | 大きな盤面で、1手ごとに全体を読み直さずに済ませる。辞書の語の始まりにならない並びも、先に除く。
-changed :: Dictionary -> Board -> Range -> Board -> Array Line
-changed dictionary before range board = linesIn (hasPrefix dictionary)
-  { rows: Array.filter (\row -> Array.any (Array.elem row) differing) (Array.range 0 (board.size.rows - 1))
-  , columns: Array.catMaybes (Array.mapWithIndex (\column rows -> if Array.null rows then Nothing else Just column) differing)
-  }
-  (\pos tile -> differs (tileAt before pos) (Just tile))
-  range
-  board
+-- | 読む向き。同じ長さの単語が並んだときは、先に書いた向きのものを先に数える。
+steps :: Directions -> Array Step
+steps = case _ of
+  Straight -> straight
+  Diagonal -> forward
+  AllWays -> forward <> map (\{ column, row } -> { column: -column, row: -row }) forward
   where
-  -- 列ごとの、変わった段
-  differing = Array.zipWith
-    (\old new -> Array.catMaybes (Array.mapWithIndex (\row differ -> if differ then Just row else Nothing) (Array.zipWith differs old new)))
-    before.columns
-    board.columns
+  -- 左から右、上から下
+  straight = [ { column: 1, row: 0 }, { column: 0, row: -1 } ]
+  -- 斜めは、どちらも左から右へ読む。右下へ、右上へ
+  forward = straight <> [ { column: 1, row: -1 }, { column: 1, row: 1 } ]
+
+-- | 一直線に、途切れず並んだ文字。path は step の向きに読んだ順。
+type Line = { word :: String, path :: Array Pos, step :: Step }
+
+-- | 盤面全体の並び。grows が偽になった文字列は、それより長く伸ばさない。
+everywhere :: (String -> Boolean) -> Reading -> Board -> Array Line
+everywhere grows reading board = linesIn grows reading board (map _.pos (placed board))
+
+-- | before から駒が変わったマスを含む並び。
+-- | 大きな盤面で、1手ごとに全体を読み直さずに済ませる。辞書の語の始まりにならない並びも、先に除く。
+changed :: Dictionary -> Board -> Reading -> Board -> Array Line
+changed dictionary before reading board = linesIn (hasPrefix dictionary) reading board differing
+  where
+  differing = join (Array.mapWithIndex inColumn (Array.zipWith (Array.zipWith differs) before.columns board.columns))
+  inColumn column rows = Array.catMaybes (Array.mapWithIndex (\row differ -> if differ then Just { column, row } else Nothing) rows)
   differs old new = case old, new of
     Just a, Just b -> a.id /= b.id
     Nothing, Nothing -> false
     _, _ -> true
 
 -- | そのマスを含む並び。
-through :: Range -> Board -> Pos -> Array Line
-through range board pos = linesIn (const true) { rows: [ pos.row ], columns: [ pos.column ] } (\at _ -> at == pos) range board
+through :: Reading -> Board -> Pos -> Array Line
+through reading board pos = linesIn (const true) reading board [ pos ]
 
--- | 選んだ段と列(どちらも小さい順)の中の、wanted に合う駒を1つでも含む並び。
--- | wanted に合う駒は、選んだ段と列の交わる所だけにあること。
--- | grows が偽になった文字列は、それより長く伸ばさない。
-linesIn :: (String -> Boolean) -> { rows :: Array Int, columns :: Array Int } -> (Pos -> Tile -> Boolean) -> Range -> Board -> Array Line
-linesIn grows chosen wanted range board = (rows <> columns) >>= windows grows wanted range board
-  where
-  rows = chosen.rows <#> \row -> near chosen.columns board.size.columns <#> \column -> { column, row }
-  -- 段は下から数えるので、上から読むために大きいほうから並べる
-  columns = chosen.columns <#> \column -> Array.reverse (near chosen.rows board.size.rows) <#> \row -> { column, row }
-  -- 小さい順に並んだ番号から、1語で届く範囲だけを読む
-  near indexes count = case Array.head indexes, Array.last indexes of
-    Just first, Just last -> Array.range (max 0 (first - range.max + 1)) (min (count - 1) (last + range.max - 1))
-    _, _ -> []
+-- | wanted のマスを1つでも含む並び。向きは steps の順、同じ向きの中では下の段(縦なら左の列)から並べる。
+linesIn :: (String -> Boolean) -> Reading -> Board -> Array Pos -> Array Line
+linesIn grows { range, steps: ways } board wanted = ways >>= \step ->
+  let
+    -- 同じ直線に乗るマスは track が同じで、読む順に along が大きくなる
+    track pos = pos.row * step.column - pos.column * step.row
+    along pos = pos.column * step.column + pos.row * step.row
+  in
+    Array.groupAllBy (comparing track) (Array.sortWith along wanted) >>= windows grows range board step
 
--- | 一直線のマスから、長さが範囲に入り、駒が途切れずに続き、wanted に合う部分をすべて取り出す。
+-- | 1本の直線から、長さが範囲に入り、駒が途切れずに続き、wanted のマスを含む部分をすべて取り出す。
+-- | wanted は、その直線に乗るマスを読む順に並べたもの。
 -- | 「さくら」が並んでいれば、範囲によっては「さく」や「くら」も含む。
-windows :: (String -> Boolean) -> (Pos -> Tile -> Boolean) -> Range -> Board -> Array Pos -> Array Line
-windows grows wanted range board line = case Array.findIndex hit tiles, Array.findLastIndex hit tiles of
-  -- wanted に合う駒まで届く所からだけ始める
-  Just first, Just last -> Array.range (max 0 (first - range.max + 1)) last >>= from
-  _, _ -> []
+windows :: (String -> Boolean) -> Range -> Board -> Step -> NonEmptyArray Pos -> Array Line
+windows grows range board step wanted = Array.range 0 (last + reach) >>= from
   where
-  tiles = line <#> \pos -> tileAt board pos <#> \tile -> { letter: tile.letter, wanted: wanted pos tile }
-  hit = maybe false _.wanted
+  first = NonEmpty.head wanted
+  reach = range.max - 1
+  -- 最初の wanted のマスから、pos まで何マス進むか
+  distance pos = max (abs (pos.column - first.column)) (abs (pos.row - first.row))
+  hits = map (\pos -> distance pos + reach) (NonEmpty.toArray wanted)
+  last = distance (NonEmpty.last wanted)
+
+  -- wanted のマスまで届く範囲だけを読む。盤面の外は空きと同じに扱う
+  line = Array.range (-reach) (last + reach) <#> \n -> { column: first.column + step.column * n, row: first.row + step.row * n }
+  tiles = Array.mapWithIndex (\index pos -> tileAt board pos <#> \tile -> { letter: tile.letter, wanted: Array.elem index hits }) line
   from start = extend start start "" false []
 
   -- 始まりを決め、途切れるか最長になるまで1文字ずつ伸ばす
@@ -208,39 +223,49 @@ windows grows wanted range board line = case Array.findIndex hit tiles, Array.fi
       in
         if not (grows longer) then found
         else extend start (index + 1) longer touched
-          ( if touched && index - start + 1 >= range.min then Array.snoc found { word: longer, path: Array.slice start (index + 1) line }
+          ( if touched && index - start + 1 >= range.min then Array.snoc found { word: longer, path: Array.slice start (index + 1) line, step }
             else found
           )
     _ -> found
 
--- | そのマスに letter を置いたときに、そのマスを通って並ぶ文字列。今そのマスにある駒は見ない。
+-- | そのマスに letter を置くと、そこを通る並びに accept が認める単語ができるか。今そのマスにある駒は見ない。
 -- | 場所は返さない代わりに through より速い。周りを読むのは letter を渡す前の1度だけなので、
 -- | 同じマスでいくつもの文字を試すときは、letter の手前まで渡したものを使い回す。
-spelled :: Range -> Board -> Pos -> String -> Array String
-spelled range board pos = \letter -> map (\{ before, after } -> before <> letter <> after) around'
+-- | grows が偽になった文字列は、それより長く伸ばさない。
+spells :: (String -> Boolean) -> (String -> Boolean) -> Reading -> Board -> Pos -> String -> Boolean
+spells grows accept { range, steps: ways } board pos = \letter -> Array.any (along letter) around'
   where
-  around' = axis (\n -> pos { column = pos.column + n }) <> axis (\n -> pos { row = pos.row - n })
-  axis at = do
-    before <- ends (\word next -> next <> word) (at <<< negate)
-    after <- ends (<>) at
-    let length = before.length + 1 + after.length
-    if length >= range.min && length <= range.max then [ { before: before.word, after: after.word } ] else []
+  around' = ways <#> \step ->
+    let
+      reach sign = letters \n -> { column: pos.column + sign * step.column * n, row: pos.row + sign * step.row * n }
+    in
+      { before: beginnings (reach (-1)), after: reach 1 }
 
-  -- 隣から外へ、途切れるまでの文字列。何もつなげない場合も含む
-  ends join' at = go 1 [ { word: "", length: 0 } ] ""
+  -- 隣から外へ、途切れるまでの文字
+  letters at = go 1 []
     where
-    go n found word = case tileAt board (at n) of
-      Just tile | n < range.max ->
-        let
-          longer = join' word tile.letter
-        in
-          go (n + 1) (Array.snoc found { word: longer, length: n }) longer
+    go n found = case tileAt board (at n) of
+      Just tile | n < range.max -> go (n + 1) (Array.snoc found tile.letter)
       _ -> found
+  -- 単語の始まりから、このマスの手前までの文字列。このマスから始まる場合も含む
+  beginnings = Array.cons { word: "", length: 0 }
+    <<< Array.scanl (\start letter -> { word: letter <> start.word, length: start.length + 1 }) { word: "", length: 0 }
 
--- | 最も長いもの。同じ長さなら先に並んでいるもの。
-longest :: Array Line -> Maybe Line
-longest = foldl better Nothing
+  along letter { before, after } = Array.any (\start -> extend after 0 (start.word <> letter) (start.length + 1)) before
+
+  extend :: Array String -> Int -> String -> Int -> Boolean
+  extend after index word length
+    | length > range.max || not (grows word) = false
+    | length >= range.min && accept word = true
+    | otherwise = case after !! index of
+        Just letter -> extend after (index + 1) (word <> letter) (length + 1)
+        Nothing -> false
+
+-- | 並びの中から、一度に成り立つものを選ぶ。長いものから順に、同じ長さなら先に並んでいるものから選ぶ。
+-- | 同じ単語は1つだけ。同じ向きで駒を共有する単語も、先に選んだほうだけにする
+-- | (「さくら」と「さく」なら「さくら」)。向きが違えば、駒を共有していてもすべて選ぶ。
+together :: Array Line -> Array Line
+together = foldl add [] <<< Array.sortWith (Down <<< Array.length <<< _.path)
   where
-  better best line = case best of
-    Just current | Array.length current.path >= Array.length line.path -> best
-    _ -> Just line
+  add chosen line = if Array.any (clashes line) chosen then chosen else Array.snoc chosen line
+  clashes a b = a.word == b.word || (a.step == b.step && Array.any (Array.elem <@> b.path) a.path)

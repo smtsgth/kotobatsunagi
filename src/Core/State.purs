@@ -3,6 +3,7 @@
 module Core.State
   ( Cleared
   , Event(..)
+  , Filling
   , Hint
   , Rejection(..)
   , Setup
@@ -18,9 +19,10 @@ module Core.State
   , lined
   , lengths
   , makes
-  , newWord
+  , newWords
   , points
   , preferEasy
+  , reading
   , without
   ) where
 
@@ -28,12 +30,13 @@ import Prelude
 
 import Core.Board (Board, Pos, Supply, Tile, empty, refill, remove, settle, tileAt)
 import Core.Config (Amount(..), Rules, Score, Settings, Tiles, boardShape, minWordLength)
-import Core.Dictionary (Dictionary, contains)
-import Core.Words (Line, PathProblem, Range, everywhere, longest, spelled)
+import Core.Dictionary (Dictionary, contains, hasPrefix)
+import Core.Words (Line, PathProblem, Range, Reading, everywhere, spells, steps, together)
 import Data.Array as Array
 import Data.Either (Either(..), hush, isRight)
+import Data.Foldable (foldl)
 import Data.Int as Int
-import Data.Maybe (Maybe(..), isJust)
+import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String.CodePoints as String
@@ -50,7 +53,7 @@ type Setup =
 -- | 作った単語と、その得点。
 type WordMade = { word :: String, points :: Int }
 
--- | 一度に作った分。1手で2語できることもある。ids は単語になった駒の番号で、残す設定でなければ消える。
+-- | 一度に作った分。1手で何語もできることがある。ids は単語になった駒の番号で、残す設定でなければ消える。
 type Cleared = { made :: Array WordMade, ids :: Array Int }
 
 -- | ヒントで示すもの。
@@ -98,6 +101,9 @@ instance Show Rejection where
     NoWord -> "NoWord"
     CannotPlace -> "CannotPlace"
 
+-- | 空いたマスを補充で埋める方法。
+type Filling = Board -> Supply -> { board :: Board, supply :: Supply }
+
 -- | 1手で起きたこと。画面はこの順に見せる。
 data Event
   -- | 入れ替えた、または置いた直後の状態
@@ -144,6 +150,10 @@ dealUntil setup accept build = attempt setup.rules.dealAttempts
 lengths :: Setup -> Range
 lengths { rules, settings } = { min: minWordLength rules settings, max: rules.maxWordLength }
 
+-- | 「隣と入替え」と置く操作での、一直線の並びの読み方。
+reading :: Setup -> Reading
+reading setup = { range: lengths setup, steps: steps setup.settings.directions }
+
 -- | 得点は、文字数の exponent 乗に coefficient を掛けたもの。
 points :: Score -> Int -> Int
 points score length = Int.pow length score.exponent * score.coefficient
@@ -172,32 +182,34 @@ preferEasy setup state search = case search (isEasy setup state) of
 
 -- | 盤面のどこかに、今作れば得点になる単語が一直線に並んでいるか。
 lined :: Setup -> State -> Boolean
-lined setup state = isJust (newWord setup state (everywhere (lengths setup) state.board))
+lined setup state = Array.any (isNew setup state <<< _.word) (everywhere (hasPrefix setup.dictionary) (reading setup) state.board)
 
 -- | そのマスに letter を置くと、そこを通る並びに accept が認める単語ができるか。
 makes :: (String -> Boolean) -> Setup -> Board -> Pos -> String -> Boolean
-makes accept setup board pos = Array.any accept <<< spelled (lengths setup) board pos
+makes accept setup = spells (hasPrefix setup.dictionary) accept (reading setup)
 
--- | 並びのうち、今作れば得点になる最も長い単語と、消える駒の番号。
-newWord :: Setup -> State -> Array Line -> Maybe { made :: WordMade, ids :: Array Int }
-newWord setup state lines = do
-  line <- longest (Array.filter (isNew setup state <<< _.word) lines)
-  made <- hush (judge setup state line.word)
-  pure { made, ids: Array.mapMaybe (map _.id <<< tileAt state.board) line.path }
+-- | 並びのうち、今作れば得点になり、一度に成り立つ単語。長いものから並べる。1つもなければ Nothing。
+newWords :: Setup -> State -> Array Line -> Maybe Cleared
+newWords setup state lines = case together (Array.filter (isNew setup state <<< _.word) lines) of
+  [] -> Nothing
+  chosen -> Just
+    { made: Array.mapMaybe (hush <<< judge setup state <<< _.word) chosen
+    , ids: Array.nub (chosen >>= _.path >>> Array.mapMaybe (map _.id <<< tileAt state.board))
+    }
 
 -- | 単語を記録に加え、得点を足す。盤面は変えない。
-award :: WordMade -> State -> State
-award made state = state { score = state.score + made.points, made = Array.snoc state.made made }
+award :: Array WordMade -> State -> State
+award made state = state { score = foldl (\sum one -> sum + one.points) state.score made, made = state.made <> made }
 
 -- | 単語になった駒を消した盤面。駒を残す設定では、そのまま返す。
 without :: Setup -> Array Int -> Board -> Board
 without { settings } ids board = if settings.keep then board else remove ids board
 
--- | 単語の駒を消し、上の駒を落とし、空いた所を補充する。なぞる操作と「隣と入替え」で使う。
+-- | 単語の駒を消し、上の駒を落とし、空いた所を fill で補充する。なぞる操作と「隣と入替え」で使う。
 -- | 駒を残す設定では、得点を足すだけで盤面は変えない。
-collapse :: Setup -> WordMade -> Array Int -> State -> State
-collapse setup made ids state
+collapse :: Filling -> Setup -> Cleared -> State -> State
+collapse fill setup { made, ids } state
   | setup.settings.keep = award made state
   | otherwise = award made state { board = filled.board, supply = filled.supply }
       where
-      filled = refill setup.tiles.tiles (settle (remove ids state.board)) state.supply
+      filled = fill (settle (remove ids state.board)) state.supply

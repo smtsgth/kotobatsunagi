@@ -17,7 +17,7 @@ import Data.Tuple (Tuple(..))
 import Halogen.HTML as HH
 import Halogen.HTML.Properties as HP
 import UI.Panel (attr, button, choice, choiceWith, classes, level, picker)
-import UI.Text (boardText, controlText, counted, handText, hintsText, keepText, minWordLengthText, refillText, shapeText, timeLimitText)
+import UI.Text (boardText, controlText, counted, directionsText, handText, hintsText, keepText, minWordLengthText, refillText, shapeText, timeLimitText)
 
 -- -------------------------------------------------------------- ルールの設定
 
@@ -53,6 +53,8 @@ rulesPanel { text, rules, settings, choose, close, cancel } =
         [ HH.legend_ [ HH.text text.minWordLength ]
         , HH.p_ [ HH.text (counted text.minWordLengthFixed (minWordLength rules settings)) ]
         ]
+  , if settings.control == Trace then HH.text ""
+    else rule "directions" text.directions choices.directions (directionsText text) settings.directions settings { directions = _ }
   , if settings.control == Place then hand else HH.text ""
   , rule "hints" text.hints choices.hints (hintsText text) settings.hints settings { hints = _ }
   , HH.footer_
