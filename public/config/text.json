@@ -5,6 +5,8 @@
   "close": "閉じる",
   "yes": "はい",
   "no": "いいえ",
+  "separator": "、",
+  "date": "{year}/{month}/{day}",
   "toTitle": "タイトルへ",
   "loadingWords": "単語を読み込んでいます…",
 

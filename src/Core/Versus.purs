@@ -52,6 +52,7 @@ instance EncodeJson Kind where
 instance DecodeJson Kind where
   decodeJson json = decodeJson json >>= kindNamed >>> note (UnexpectedValue json)
 
+-- | 席に着くもののすべて。
 kinds :: Array Kind
 kinds = [ Vacant, Human, Cpu ]
 
@@ -62,6 +63,7 @@ kindName = case _ of
   Human -> "human"
   Cpu -> "cpu"
 
+-- | 名前から選ぶ。知らない名前なら Nothing。
 kindNamed :: String -> Maybe Kind
 kindNamed name = Array.find (\kind -> kindName kind == name) kinds
 
@@ -133,6 +135,7 @@ type Param =
   , unit :: String
   }
 
+-- | 画面でまとめて開く、思考の項目の分類。
 type Group = { id :: String, name :: String, params :: Array Param }
 
 -- | CPU の性格。すべての項目の値を持つ。
@@ -214,9 +217,11 @@ adjust info id value seat
   | (presetOf info seat >>= _.values >>> Object.lookup id) == Just value = seat { changed = Object.delete id seat.changed }
   | otherwise = seat { changed = Object.insert id value seat.changed }
 
+-- | 項目名と値の組から作る。型にある項目が1つでも足りなければ Nothing。
 thoughtFrom :: Object Int -> Maybe Thought
 thoughtFrom = hush <<< decodeJson <<< encodeJson
 
+-- | つまみで選べる範囲の値か。
 inRange :: Param -> Int -> Boolean
 inRange param value = value >= param.min && value <= param.max
 

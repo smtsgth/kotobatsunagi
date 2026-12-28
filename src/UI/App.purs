@@ -39,7 +39,7 @@ import UI.Browser (followVisibility, playEffect, playMusic, setMusicVolume)
 import UI.Menu (prefsPanel, rulesPanel)
 import UI.Panel (attr, button, classes, dialog, failure, given, howTo, question)
 import UI.Play as Play
-import UI.Text (entryText, summary)
+import UI.Text (dateText, entryText, summary)
 import UI.Versus (mindPanel, named, versusPanel)
 
 -- | 下に出している画面。
@@ -65,6 +65,7 @@ data Overlay
   -- | 始めるボタンを押したが、単語の一覧がまだ届いていない。届いたら、この設定と始め方で始める
   | AwaitWords Settings Play.Start
 
+-- | 画面が覚えておくこと。
 type State =
   { loaded :: Loaded
   -- 後から届く。problems は、届かなかったわけ
@@ -82,6 +83,7 @@ type State =
   , silent :: Boolean
   }
 
+-- | 触れると起きること。応答は handleAction にある。
 data Action
   = Initialize
   -- 新しく、1人か対戦で始める。途中のプレイがあれば、先に確かめる
@@ -107,11 +109,13 @@ data Action
   | ClearRecords
   | FromPlay Play.Output
 
+-- | 中に置く画面。プレイ画面が1つだけ。
 type Slots = (play :: forall query. H.Slot query Play.Output Unit)
 
 -- | 読み込んだ設定と、端末に保存してあった値。
 type Input = { loaded :: Loaded, kept :: Kept }
 
+-- | 全体の画面。Main が、設定を読み終えてから1度だけ作る。
 component :: forall query output m. MonadAff m => H.Component query Input output m
 component = H.mkComponent
   { initialState
@@ -142,6 +146,7 @@ initialState { loaded, kept } =
   resumable { settings, state } =
     offers rules settings && not (freeLetters settings && not (Array.null state.hand))
 
+-- | 背景の上に、今の画面を描き、重ねる画面があればその上に描く。
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
 render { loaded, problems, glossary, prefs, settings, versus, records, saved, screen, overlay } =
   if not (Array.null problems) then failure problems
@@ -245,6 +250,7 @@ render { loaded, problems, glossary, prefs, settings, versus, records, saved, sc
 
 -- ------------------------------------------------------------- 操作への応答
 
+-- | 操作に応じて、覚えていることを変え、保存し、音を鳴らす。
 handleAction :: forall output m. MonadAff m => Action -> H.HalogenM State Action Slots output m Unit
 handleAction = case _ of
   Initialize -> do
@@ -335,8 +341,8 @@ handleAction = case _ of
       forget
       -- 対戦の得点は全員の合計なので、1人の記録には入れない
       when (state.score > 0 && isNothing match) do
-        { records, loaded: { config: { rules } } } <- H.get
-        date <- today
+        { records, loaded: { config: { rules, text } } } <- H.get
+        date <- dateText text <$> today
         let added = Records.insert rules settings (Records.entryOf date state) records
         H.modify_ _ { records = added }
         H.liftEffect (Storage.save Storage.records added)
@@ -380,11 +386,11 @@ handleAction = case _ of
     Playing { settings } _ -> run settings
     Title -> pure unit
 
--- | 端末の時計での今日の日付。
-today :: forall m. MonadEffect m => m String
+-- | 端末の時計での今日。JavaScript の月は 0 から始まるので、1 を足す。
+today :: forall m. MonadEffect m => m { year :: Int, month :: Int, day :: Int }
 today = H.liftEffect do
   date <- JSDate.now
   year <- JSDate.getFullYear date
   month <- JSDate.getMonth date
   day <- JSDate.getDate date
-  pure (joinWith "/" (map (show <<< Int.round) [ year, month + 1.0, day ]))
+  pure { year: Int.round year, month: Int.round month + 1, day: Int.round day }

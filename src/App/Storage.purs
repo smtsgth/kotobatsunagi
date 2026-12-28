@@ -45,12 +45,15 @@ type Saved = { settings :: Settings, state :: State, match :: Maybe Match }
 
 -- 名前は src/constants.json にある。題名を付ける前からのもので、保存を引き継ぐために変えない
 
+-- | 「設定」と、最後に選んだルールの設定。
 prefs :: Slot Prefs
 prefs = Slot { name: constants.storage.prefs, upgrade: withAdded <<< withAdopted }
 
+-- | 得点の記録。設定の組み合わせを鍵にするので、足した項目は keyOf(Core.Records)が扱う。
 records :: Slot Records
 records = Slot { name: constants.storage.records, upgrade: identity }
 
+-- | 途中のプレイ。始めたときの遊び方のまま続けるので、足した設定には足す前の値を補う。
 game :: Slot Saved
 game = Slot { name: constants.storage.game, upgrade: withAdded }
 
@@ -71,6 +74,7 @@ filling values = onObject (Object.update (Just <<< onObject (Object.union <@> ca
 -- | 開いたときに読む、保存してあるすべての値。
 type Kept = { prefs :: Maybe Prefs, records :: Maybe Records, game :: Maybe Saved }
 
+-- | すべて読む。読めなかったものは Nothing になり、残りには影響しない。
 loadAll :: Effect Kept
 loadAll = { prefs: _, records: _, game: _ } <$> load prefs <*> load records <*> load game
 
@@ -93,5 +97,6 @@ save :: forall a. EncodeJson a => Slot a -> a -> Effect Unit
 save slot@(Slot { name }) value =
   void (try (window >>= localStorage >>= Storage.setItem name (encode slot value)))
 
+-- | 消す。保存と同じく、失敗は無視する。
 remove :: forall a. Slot a -> Effect Unit
 remove (Slot { name }) = void (try (window >>= localStorage >>= Storage.removeItem name))

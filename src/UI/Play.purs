@@ -14,7 +14,6 @@ import Prelude
 
 import Control.Monad.Rec.Class (forever)
 import Core.Board (Pos, tileAt, vacant)
-import Core.Bundled (fill)
 import Core.Config as Config
 import Core.Cpu (Thinking, begin, hasten, mindOf, pauseMs, step)
 import Core.Game (Game, Move(..))
@@ -24,11 +23,12 @@ import Core.Match as Match
 import Core.Random (Gen)
 import Core.Mode.Swap (swapped)
 import Core.Sound (Effects, Score)
-import Core.State (Event(..), Rejection(..), WordMade)
+import Core.State (Event(..), Rejection(..))
+import Core.State (State) as S
 import Data.Array as Array
 import Data.DateTime.Instant (unInstant)
 import Data.Either (Either(..))
-import Data.Foldable (foldl, for_, sum, traverse_)
+import Data.Foldable (foldl, for_, traverse_)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.String (joinWith)
@@ -48,7 +48,7 @@ import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween, drawnArea, visibl
 import UI.Gesture as Gesture
 import UI.Play.View (Action(..), End(..), Input, Output(..), Phase(..), Start(..), State, boardRef, render, viewRef)
 import UI.Play.View (Input, Output(..), Progress, Start(..)) as View
-import UI.Text (foundText, openingText, rejectionText)
+import UI.Text (foundText, madeText, nameText, newsText, openingText, rejectionText)
 import Web.DOM.Element (DOMRect, Element, getBoundingClientRect)
 import Web.DOM.Element as Element
 import Web.DOM.ParentNode (QuerySelector(..))
@@ -58,6 +58,7 @@ import Web.HTML.HTMLDocument as HTMLDocument
 import Web.HTML.Window as Window
 import Web.UIEvent.MouseEvent as MouseEvent
 
+-- | プレイ画面。タイトルに戻るまでの間だけある。
 component :: forall query m. MonadAff m => H.Component query Input Output m
 component = H.mkComponent
   { initialState
@@ -65,6 +66,7 @@ component = H.mkComponent
   , eval: H.mkEval H.defaultEval { handleAction = handleAction, initialize = Just Initialize, receive = Just <<< Receive }
   }
 
+-- | 新しい盤面か、保存してある続きから始める。
 initialState :: Input -> State
 initialState input@{ setup, text } =
   { input
@@ -112,14 +114,12 @@ next game movesLeft
 -- | 画面の状態を変え、親に知らせ、待ったり音を鳴らしたりできる処理。
 type Run slots m = H.HalogenM State Action slots Output m
 
+-- | 操作への応答。長いものは、下の「指とマウスの動き」「1手の進行」「対戦」に分けてある。
 handleAction :: forall slots m. MonadAff m => Action -> Run slots m Unit
 handleAction = case _ of
   Initialize -> do
     { phase, input: { ui } } <- H.get
-    document <- H.liftEffect (Window.document =<< window)
-    void $ H.subscribe $ eventListener (Web.EventType "visibilitychange") (HTMLDocument.toEventTarget document) (const (Just Hidden))
-    screen <- H.liftEffect window
-    void $ H.subscribe $ eventListener (Web.EventType "resize") (Window.toEventTarget screen) (const (Just Look))
+    listen
     onView panWithTwoFingers
     onView showMiddle
     look
@@ -129,10 +129,7 @@ handleAction = case _ of
       handleAction Tick
     case phase of
       Over end -> finish end
-      _ -> do
-        chime _.start
-        progress
-        takeTurn ""
+      _ -> open
 
   -- プレイの間に変わるのは、音量と最高点だけ
   Receive input -> H.modify_ _ { input = input }
@@ -233,10 +230,21 @@ handleAction = case _ of
     H.put ((initialState (input { start = New seed (_.versus <$> match) })) { tickedAt = tickedAt })
     onView showMiddle
     look
+    open
+  where
+  -- 画面が隠れたときと、大きさが変わったときに知らせてもらう
+  listen = do
+    screen <- H.liftEffect window
+    document <- H.liftEffect (Window.document screen)
+    void $ H.subscribe $ eventListener (Web.EventType "visibilitychange") (HTMLDocument.toEventTarget document) (const (Just Hidden))
+    void $ H.subscribe $ eventListener (Web.EventType "resize") (Window.toEventTarget screen) (const (Just Look))
+
+  -- 始まりを知らせ、最初の人の番にする
+  open = do
     chime _.start
     progress
     takeTurn ""
-  where
+
   -- 選びかけの駒や文字を、すべて手放す
   letGo = _ { gesture = Gesture.idle, held = Nothing, writing = Nothing, lastPoint = Nothing }
 
@@ -336,6 +344,7 @@ swapWith { gesture, swap } = do
   H.modify_ _ { gesture = gesture }
   for_ swap \(Tuple a b) -> play (Swap a b)
 
+-- | 今の操作。始めた後は変わらない。
 controlOf :: State -> Config.Control
 controlOf state = state.input.setup.settings.control
 
@@ -364,6 +373,7 @@ whenIdle run = do
 -- | buttons は今押しているボタンの組(0 なら離れている)。
 type Pointer = { point :: Point, button :: Int, buttons :: Int }
 
+-- | 出来事から指やマウスの位置を取り出して使う。それ以外の出来事なら何もしない。
 withPointer
   :: forall slots m
    . Web.Event
@@ -385,71 +395,90 @@ onBoard point use = join <$> rectOf viewRef \frame ->
 rectOf :: forall a slots m. MonadAff m => H.RefLabel -> (DOMRect -> Run slots m a) -> Run slots m (Maybe a)
 rectOf label use = H.getRef label >>= traverse \element -> H.liftEffect (getBoundingClientRect element) >>= use
 
+-- | 要素の位置を、マスの計算に使う形に直す。
 toBox :: DOMRect -> Box
 toBox rect = { left: rect.left, bottom: rect.bottom, width: rect.width }
 
 -- ------------------------------------------------------------- 1手の進行
 
--- | 1手を試し、起きたことを順に見せる。
+-- | 1手を試す。受け付けられれば起きたことを見せ、受け付けられなければ、わけを伝えて元に戻す。
 -- | 見せている間は phase が Idle ではないので、次の操作は受け付けない。
 play :: forall slots m. MonadAff m => Move -> Run slots m Unit
 play move = do
-  { game, match, input: { setup, text, ui } } <- H.get
-  let
-    show' state = H.modify_ _ { game = game { state = state } }
+  { game } <- H.get
   case Game.play move game of
-    Left rejection -> do
-      chime _.rejected
-      H.modify_ _ { message = rejectionText text setup rejection }
-      case move, rejection of
-        Trace path, _ -> do
-          H.modify_ _ { phase = Shaking path }
-          wait ui.shakeMs
-        -- 入れ替わったところを見せてから戻す
-        Swap a b, NoWord -> do
-          H.modify_ _ { phase = Moving }
-          show' game.state { board = swapped a b game.state.board }
-          wait ui.moveMs
-          show' game.state
-          wait ui.moveMs
-        _, _ -> pure unit
+    Left rejection -> reject move rejection
+    Right events -> perform events
+
+-- | 盤面を入れ替えて描き直す。
+showState :: forall slots m. S.State -> Run slots m Unit
+showState state = H.modify_ \s -> s { game = s.game { state = state } }
+
+-- | 受け付けなかった手を、わけと一緒に見せる。盤面は変わらない。
+reject :: forall slots m. MonadAff m => Move -> Rejection -> Run slots m Unit
+reject move rejection = do
+  { game: { state }, input: { setup, text, ui } } <- H.get
+  chime _.rejected
+  H.modify_ _ { message = rejectionText text setup rejection }
+  case move, rejection of
+    Trace path, _ -> do
+      H.modify_ _ { phase = Shaking path }
+      wait ui.shakeMs
+    -- 入れ替わったところを見せてから戻す
+    Swap a b, NoWord -> do
+      H.modify_ _ { phase = Moving }
+      showState state { board = swapped a b state.board }
+      wait ui.moveMs
+      showState state
+      wait ui.moveMs
+    _, _ -> pure unit
+  conclude
+
+-- | 受け付けた手で起きたことを順に見せ、次の番に移るか、続ける。
+perform :: forall slots m. MonadAff m => Array Event -> Run slots m Unit
+perform events = do
+  { game, match, input: { text } } <- H.get
+  let
+    after = Game.final events game
+    turn = match <#> \one -> Match.advance { game: after, match: one }
+    news = newsText text (Array.drop (Array.length game.state.made) after.state.made)
+  -- 動いている間に閉じられても、消した単語が残るようにする。対戦では、次の人の番から続ける
+  case turn of
+    Nothing -> H.raise (Progress { state: after.state, match: Nothing })
+    Just (Next saved) -> H.raise (Progress { state: saved.game.state, match: Just saved.match })
+    Just (Finished _ _) -> pure unit
+  H.modify_ _ { hint = Nothing, settledId = game.state.supply.nextId }
+  for_ events (showEvent words)
+  case turn of
+    Just outcome -> changeTurn news outcome
+    Nothing -> do
+      movesLeft <- H.gets (Game.movesLeft <<< _.game)
+      H.modify_ _ { movesLeft = movesLeft }
       conclude
-    Right events -> do
-      let
-        after = Game.final events game
-        turn = match <#> \one -> Match.advance { game: after, match: one }
-        news = newsOf text (Array.drop (Array.length game.state.made) after.state.made)
-      -- 動いている間に閉じられても、消した単語が残るようにする。対戦では、次の人の番から続ける
-      case turn of
-        Nothing -> H.raise (Progress { state: after.state, match: Nothing })
-        Just (Next saved) -> H.raise (Progress { state: saved.game.state, match: Just saved.match })
-        Just (Finished _ _) -> pure unit
-      H.modify_ _ { hint = Nothing, settledId = game.state.supply.nextId }
-      -- 続けて消えた単語も、同じ1手の分はまとめて意味を出す。消えない手では、前の意味を残す
-      let
-        words = events >>= case _ of
-          Cleared cleared -> map _.word cleared.made
-          _ -> []
-      for_ events case _ of
-        Moved state -> do
-          chime _.place
-          H.modify_ _ { phase = Moving }
-          show' state
-          wait ui.moveMs
-        Cleared cleared -> do
-          chime _.made
-          H.modify_ _ { phase = Vanishing cleared.ids, explained = words, message = clearedText text cleared.made }
-          wait ui.vanishMs
-        Settled state -> do
-          H.modify_ _ { phase = Moving }
-          show' state
-          wait ui.fallMs
-      case turn of
-        Just outcome -> changeTurn news outcome
-        Nothing -> do
-          movesLeft <- H.gets (Game.movesLeft <<< _.game)
-          H.modify_ _ { movesLeft = movesLeft }
-          conclude
+  where
+  -- 続けて消えた単語も、同じ1手の分はまとめて意味を出す。消えない手では、前の意味を残す
+  words = events >>= case _ of
+    Cleared { made } -> map _.word made
+    _ -> []
+
+-- | 起きたことを1つ見せ、その動きが終わるまで待つ。words は、この1手で作ったすべての単語。
+showEvent :: forall slots m. MonadAff m => Array String -> Event -> Run slots m Unit
+showEvent words event = do
+  { text, ui } <- H.gets _.input
+  case event of
+    Moved state -> do
+      chime _.place
+      H.modify_ _ { phase = Moving }
+      showState state
+      wait ui.moveMs
+    Cleared { made, ids } -> do
+      chime _.made
+      H.modify_ _ { phase = Vanishing ids, explained = words, message = madeText text ui.listedWords made }
+      wait ui.vanishMs
+    Settled state -> do
+      H.modify_ _ { phase = Moving }
+      showState state
+      wait ui.fallMs
 
 -- | 1手が済んだ後、続けるか、終わるか、中断するかを決める。
 conclude :: forall slots m. MonadAff m => Run slots m Unit
@@ -463,24 +492,7 @@ conclude = do
     _ | pauseNext -> handleAction Pause
     phase -> H.modify_ _ { phase = phase }
 
--- | 一度にできた単語と得点の文。2語までは並べ、多いときはまとめて1行に収める。
-clearedText :: Config.Text -> Array WordMade -> String
-clearedText text made = if Array.length made > 2 then newsOf text made else joinWith " " (wordsIn text (Cleared { made, ids: [] }))
-
--- | その出来事でできた単語と得点の文。
-wordsIn :: Config.Text -> Event -> Array String
-wordsIn text = case _ of
-  Cleared { made } -> made <#> \{ word, points } -> fill text.made [ Tuple "word" word, Tuple "points" (show points) ]
-  _ -> []
-
 -- ------------------------------------------------------------------- 対戦
-
--- | 1手で作った単語のまとめ。多いときは、最初の単語と合計だけにして1行に収める。
-newsOf :: Config.Text -> Array WordMade -> String
-newsOf text made = case Array.head made of
-  Just { word } | Array.length made > 1 -> fill text.madeMany
-    [ Tuple "word" word, Tuple "count" (show (Array.length made)), Tuple "points" (show (sum (map _.points made))) ]
-  _ -> joinWith "" (wordsIn text (Cleared { made, ids: [] }))
 
 -- | 時計を進める要があるか。
 isTimed :: State -> Boolean
@@ -492,7 +504,7 @@ outOfTime state = Game.timeUp state.game || maybe false Match.turnOver state.mat
 
 -- | 番の人の名前を入れた文。
 nameIn :: (Config.Text -> String) -> Maybe Match -> Config.Text -> String
-nameIn choose match text = fill (choose text) [ Tuple "name" (maybe "" _.name (match >>= Match.current)) ]
+nameIn choose match text = nameText (choose text) (maybe "" _.name (match >>= Match.current))
 
 -- | 手を打たずに次の人に回す。words は、そのわけを伝える文。
 passTurn :: forall slots m. MonadAff m => (Config.Text -> String) -> Run slots m Unit
@@ -536,7 +548,7 @@ takeTurn news = do
 -- | CPU の番。考え、選んだ手を見せてから打つ。
 ponder :: forall slots m. MonadAff m => Game -> Match -> Player -> Run slots m Unit
 ponder game match player = for_ player.cpu \thought -> do
-  { input: { setup, ui, versus: { limits, showMs } } } <- H.get
+  { input: { setup, ui, versus: { limits } } } <- H.get
   -- 番が変わったことを先に見せる
   wait ui.tickMs
   known <- H.gets (Array.find (\one -> one.seed == player.seed) <<< _.minds)
@@ -555,27 +567,36 @@ ponder game match player = for_ player.cpu \thought -> do
   case move of
     Nothing -> passTurn (nameIn _.passed (Just match))
     Just chosen -> do
-      -- 大きな盤面では、選んだマスを見えるところまで動かす
-      let show' = onView <<< revealCell game.state.board.size
-      case chosen of
-        Trace path -> for_ (Array.range 1 (Array.length path)) \count -> do
-          H.modify_ \s -> s { gesture = s.gesture { selection = Array.take count path } }
-          show' (Array.drop (count - 1) path)
-          wait showMs.letter
-        Swap a b -> do
-          H.modify_ \s -> s { gesture = s.gesture { selection = [ a, b ] } }
-          show' [ a ]
-          wait showMs.choice
-        Place id pos -> do
-          H.modify_ _ { held = Just { id, at: Nothing }, hint = Just { cells: [ pos ], tile: Just id, letter: Nothing } }
-          show' [ pos ]
-          wait showMs.choice
-        Write letter pos -> do
-          H.modify_ _ { writing = Just { pos, letter: Just letter } }
-          show' [ pos ]
-          wait showMs.choice
+      demonstrate chosen
       H.modify_ _ { gesture = Gesture.idle, held = Nothing, writing = Nothing }
       play chosen
+
+-- | CPU がこれから打つ手を、人が選ぶときと同じ見た目で示す。
+-- | 大きな盤面では、選んだマスを見えるところまで動かす。
+demonstrate :: forall slots m. MonadAff m => Move -> Run slots m Unit
+demonstrate move = do
+  { game: { state: { board: { size } } }, input: { versus: { showMs } } } <- H.get
+  let
+    look' = onView <<< revealCell size
+    choosing path = H.modify_ \s -> s { gesture = s.gesture { selection = path } }
+  case move of
+    -- 1文字ずつ、つなぐ順に見せる
+    Trace path -> for_ (Array.range 1 (Array.length path)) \count -> do
+      choosing (Array.take count path)
+      look' (Array.drop (count - 1) path)
+      wait showMs.letter
+    Swap a b -> do
+      choosing [ a, b ]
+      look' [ a ]
+      wait showMs.choice
+    Place id pos -> do
+      H.modify_ _ { held = Just { id, at: Nothing }, hint = Just { cells: [ pos ], tile: Just id, letter: Nothing } }
+      look' [ pos ]
+      wait showMs.choice
+    Write letter pos -> do
+      H.modify_ _ { writing = Just { pos, letter: Just letter } }
+      look' [ pos ]
+      wait showMs.choice
 
 -- | 画面が止まらないよう、少し考えるごとに手を休める。期限が来たら、そこまでで決める。
 reason :: Int -> Number -> Thinking -> Aff (Tuple (Maybe Move) Gen)

@@ -105,6 +105,7 @@ loadPictures { backgrounds, surfaces, designs } =
 loadMeanings :: Config -> Aff Glossary
 loadMeanings config = either (const Unavailable) (Ready <<< Meanings.parse) <$> runExceptT (fetch config.dictionary.meaningList)
 
+-- | 失敗するかもしれない計算を、読み込みの途中に挟む。
 except :: forall a. Either (Array String) a -> ExceptT (Array String) Aff a
 except = ExceptT <<< pure
 

@@ -14,6 +14,7 @@ import Test.Fixture (setupWith, shipped)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
 
+-- | 得点と日付だけを決めた記録。
 entry :: Int -> String -> Entry
 entry score date = { score, date, words: 1, longest: "ねこ" }
 

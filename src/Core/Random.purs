@@ -7,6 +7,8 @@ module Core.Random
   ( Gen
   , below
   , fromSeed
+  , rolls
+  , shuffled
   , weighted
   ) where
 
@@ -17,9 +19,10 @@ import Core.Config (TileWeight)
 import Data.Argonaut.Decode (class DecodeJson)
 import Data.Argonaut.Encode (class EncodeJson)
 import Data.Array ((!!))
+import Data.Array as Array
 import Data.Foldable (sum)
 import Data.Int.Bits (shl, xor, zshr)
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), maybe)
 import Data.Tuple (Tuple(..))
 
 -- | 乱数の今の状態。0 になると 0 しか出なくなるので、fromSeed で避ける。
@@ -54,6 +57,19 @@ below :: Int -> Gen -> Tuple Int Gen
 below limit gen = Tuple ((x `zshr` 1) `mod` max 1 limit) next
   where
   next@(Gen x) = step gen
+
+-- | 1つずつに、limit 未満の乱数を付ける。gen は、すべてに付け終えた後の乱数。
+rolls :: forall a. Int -> Gen -> Array a -> { items :: Array { roll :: Int, item :: a }, gen :: Gen }
+rolls limit gen items =
+  { items: Array.zipWith (\{ roll } item -> { roll, item }) drawn items, gen: maybe gen _.gen (Array.last drawn) }
+  where
+  drawn = Array.scanl (\before _ -> let Tuple roll next = below limit before.gen in { roll, gen: next }) { roll: 0, gen } items
+
+-- | 並びを無作為に入れ替える。1つずつに乱数を付け、その小さい順にするので、広い盤面でも速い。
+shuffled :: forall a. Array a -> Gen -> Tuple (Array a) Gen
+shuffled items gen = Tuple (map _.item (Array.sortWith _.roll rolled.items)) rolled.gen
+  where
+  rolled = rolls top gen items
 
 -- | weight に比例した確率で文字を1つ選ぶ。重みの合計は tiles を渡したときに1度だけ計算するので、
 -- | 続けて選ぶときは、tiles まで渡したものを使い回す。

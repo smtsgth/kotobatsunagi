@@ -29,7 +29,7 @@ module Core.State
 import Prelude
 
 import Core.Board (Board, Letters, Pos, Supply, Tile, empty, refill, remove, settle, tileAt)
-import Core.Config (Amount(..), Rules, Score, Settings, Tiles, boardShape, minWordLength)
+import Core.Config (Amount(..), Rules, Score, Settings, Tiles, boardShape, inMs, minWordLength)
 import Core.Dictionary (Dictionary, contains, letterCount)
 import Core.Words (Line, PathProblem, Range, Reading, everywhere, spelled, steps, together)
 import Data.Array as Array
@@ -120,7 +120,7 @@ fresh { settings } board supply =
   { board
   , supply
   , hand: []
-  , timeLeftMs: (_ * 1000) <$> settings.timeLimitSeconds
+  , timeLeftMs: inMs <$> settings.timeLimitSeconds
   , hintsLeft: settings.hints
   , score: 0
   , made: []

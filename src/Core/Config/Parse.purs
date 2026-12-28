@@ -9,6 +9,7 @@ module Core.Config.Parse
   , parseConfig
   , parseRules
   , parseTiles
+  , parseUi
   , readSources
   ) where
 
@@ -16,7 +17,7 @@ import Prelude
 
 import Core.Board (neighbours)
 import Core.Bundled (Sources) as Bundled
-import Core.Bundled (Sources, files, messages)
+import Core.Bundled (Sources, files, fill, limits, messages)
 import Core.Config (Amount(..), Background, Config, Design, DictionaryInfo, Hand(..), Pos, Rules, Surface, Text, Tiles, Ui, allDirections, allowed, blank, controlName, controlNamed, controls, directionsName, directionsNamed, fits, notOffered, withId)
 import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, boolean, check, child, distinct, key, letters, nullable, number, object, oneLetter, oneOf, parseFile, satisfying, string, strings, within)
 import Core.Config.Decode (ConfigError(..), Problem(..), describeError) as Decode
@@ -134,8 +135,8 @@ parseRules = parseFile files.rules \at json -> do
     pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, directions, place }
 
   boardChoices at json = do
-    least <- key "least" (within 1 mostCells) at json
-    most <- key "most" (within least mostCells) at json
+    least <- key "least" (within 1 limits.boardSide) at json
+    most <- key "most" (within least limits.boardSide) at json
     let side = within least most
     presets <- key "presets" (array (sizeOf side)) at json
     pure { least, most, presets }
@@ -176,7 +177,7 @@ parseRules = parseFile files.rules \at json -> do
     pure { filledRatio, lettersPerGap }
 
   scoreOf at json = do
-    exponent <- key "exponent" (within 0 5) at json
+    exponent <- key "exponent" (within 0 limits.scoreExponent) at json
     coefficient <- key "coefficient" (atLeast 1) at json
     pure { exponent, coefficient }
 
@@ -202,15 +203,12 @@ parseRules = parseFile files.rules \at json -> do
     check (connected cells) at messages.disconnected
     pure { size, missing }
 
-  boardSize = sizeOf (within 1 mostCells)
+  boardSize = sizeOf (within 1 limits.boardSide)
 
   sizeOf side at json = do
     columns <- key "columns" side at json
     rows <- key "rows" side at json
     pure { columns, rows }
-
-  -- 選べる大きさは JSON で決める。ここは、画面が動かなくなるほどの書き間違いを防ぐための上限
-  mostCells = 100
 
 -- | 駒の文字を読む。文字を選ぶ一覧に抜けや重なりがないことも確かめる。
 parseTiles :: String -> Either ConfigError Tiles
@@ -236,7 +234,7 @@ parseTiles = parseFile files.tiles \at json -> do
 
   tile at json = do
     letter <- key "letter" oneLetter at json
-    weight <- key "weight" (within 0 1000000) at json
+    weight <- key "weight" (within 0 limits.tileWeight) at json
     pure { letter, weight }
 
   letterMap at json = do
@@ -255,7 +253,7 @@ parseUi = parseFile files.ui \at json -> do
   maxTickMs <- key "maxTickMs" (atLeast tickMs) at json
   minTilePx <- key "minTilePx" (atLeast 1) at json
   maxTilePx <- key "maxTilePx" (atLeast minTilePx) at json
-  hitRadius <- key "hitRadius" (satisfying (\radius -> radius > 0.0 && radius <= 0.5) messages.radius number) at json
+  hitRadius <- key "hitRadius" (satisfying (\radius -> radius > 0.0 && radius <= limits.hitRadius) (fill messages.radius [ Tuple "high" (show limits.hitRadius) ]) number) at json
   tracePointsPerCell <- key "tracePointsPerCell" (atLeast 1) at json
   handColumns <- key "handColumns" (atLeast 1) at json
   handRows <- key "handRows" (atLeast 1) at json
@@ -264,8 +262,10 @@ parseUi = parseFile files.ui \at json -> do
   firstCells <- key "firstCells" (atLeast 1) at json
   panMs <- key "panMs" (atLeast 0) at json
   designShift <- key "designShift" (atLeast 0) at json
+  designSamples <- key "designSamples" (atLeast 1) at json
+  listedWords <- key "listedWords" (atLeast 1) at json
   pure
-    { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, firstCells, panRatio, panMs, designShift }
+    { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, firstCells, panRatio, panMs, designShift, designSamples, listedWords }
 
 -- | 文言を読む。
 parseText :: String -> Either ConfigError Text

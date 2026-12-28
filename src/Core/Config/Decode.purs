@@ -61,6 +61,7 @@ import Type.Proxy (Proxy(..))
 -- | 今読んでいる場所。field は「defaults.board」のように、外側から「.」でつなぐ。
 type Location = { file :: String, field :: String }
 
+-- | 誤りの種類。
 data Problem
   = InvalidJson String
   -- | 項目がない
@@ -72,6 +73,7 @@ data Problem
 
 derive instance Eq Problem
 
+-- | どこが、どう誤っているか。
 data ConfigError = ConfigError Location Problem
 
 derive instance Eq ConfigError
@@ -135,14 +137,17 @@ satisfying ok rule decoder at json = do
 
 -- | 決まった名前のどれでもないときの説明。
 oneOf :: Array String -> String
-oneOf names = fill messages.choose [ Tuple "names" (joinWith "、" (map show names)) ]
+oneOf names = fill messages.choose [ Tuple "names" (joinWith messages.separator (map show names)) ]
 
+-- | 文字列。空でもよい。
 string :: Decoder String
 string = expect messages.text toString
 
+-- | true か false。
 boolean :: Decoder Boolean
 boolean = expect messages.boolean toBoolean
 
+-- | 小数でもよい数。
 number :: Decoder Number
 number = expect messages.number toNumber
 
@@ -190,6 +195,8 @@ distinct at options = check (Array.length (Array.nub ids) == Array.length ids) a
 strings :: forall list row. RowToList row list => Strings list row => Decoder (Record row)
 strings = stringsOf (Proxy :: Proxy list)
 
+-- | 型の項目名の一覧(list)に沿って、文字列だけのレコード(row)を読む。
+-- | 項目がなくなったら空のレコード(Nil)、あれば先頭の1つを読んで残りに足す(Cons)。
 class Strings (list :: RowList Type) (row :: Row Type) | list -> row where
   stringsOf :: Proxy list -> Decoder (Record row)
 

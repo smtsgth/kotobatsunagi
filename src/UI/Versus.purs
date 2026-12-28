@@ -21,15 +21,17 @@ import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import UI.Panel (attr, button, choice, classes, given, levelWith, only)
-import UI.Text (timeLimitText)
+import UI.Text (nameText, timeLimitText)
 
 -- | 名前のない席に、番号の名前を付ける。
 named :: Text -> Versus -> Versus
 named text versus = versus { seats = Array.mapWithIndex (\index seat -> seat { name = nameOf text index seat }) versus.seats }
 
+-- | 席の名前。空白だけなら、番号の名前にする。
 nameOf :: Text -> Int -> Seat -> String
 nameOf text index seat = if trim seat.name == "" then numbered text.seatUnnamed index else trim seat.name
 
+-- | 文言の {number} を席の番号に置き換える。index は 0 から、番号は 1 から数える。
 numbered :: String -> Int -> String
 numbered template index = fill template [ Tuple "number" (show (index + 1)) ]
 
@@ -124,7 +126,7 @@ mindPanel
    . { text :: Text, info :: VersusInfo, index :: Int, seat :: Seat, choose :: Seat -> action, close :: action }
   -> Array (HH.HTML slots action)
 mindPanel { text, info, index, seat, choose, close } =
-  [ HH.h2_ [ HH.text (fill text.mindHeading [ Tuple "name" (nameOf text index seat) ]) ]
+  [ HH.h2_ [ HH.text (nameText text.mindHeading (nameOf text index seat)) ]
   , choice
       { name: "preset"
       , label: text.mindPreset

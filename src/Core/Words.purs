@@ -115,6 +115,7 @@ firstPath range dictionary accept board =
 searchFrom :: Range -> Dictionary -> (String -> Boolean) -> Board -> Pos -> Array Found
 searchFrom range dictionary accept board = runFn5 searchImpl (tree dictionary) range accept (letterAt board)
 
+-- | searchFrom の計算。前から順に、木、長さの範囲、accept、盤面、始めるマス。
 foreign import searchImpl :: Fn5 Tree Range (String -> Boolean) Letters Pos (Array Found)
 
 -- ------------------------------------------------------------- 一直線の並び
@@ -179,6 +180,7 @@ through dictionary reading board pos = linesIn dictionary reading board [ pos ]
 linesIn :: Dictionary -> Reading -> Board -> Array Pos -> Array Line
 linesIn dictionary { range, steps: ways } board = runFn5 linesImpl (tree dictionary) range ways (letterAt board)
 
+-- | linesIn の計算。前から順に、木、長さの範囲、読む向き、盤面、通るマス。
 foreign import linesImpl :: Fn5 Tree Range (Array Step) Letters (Array Pos) (Array Line)
 
 -- | そのマスに letter を置いたときに、そのマスを通って並ぶ、辞書にある単語。今そのマスにある駒は見ない。
@@ -187,6 +189,7 @@ foreign import linesImpl :: Fn5 Tree Range (Array Step) Letters (Array Pos) (Arr
 spelled :: Dictionary -> Reading -> Letters -> Pos -> String -> Array String
 spelled dictionary { range, steps: ways } = runFn5 spelledImpl (tree dictionary) range ways
 
+-- | spelled の計算。マスまで渡すと周りを読み、文字を受け取る関数を返す。
 foreign import spelledImpl :: Fn5 Tree Range (Array Step) Letters Pos (String -> Array String)
 
 -- | そのマスに letter を置くと、並びの全体が単語の始まりになり、続きも置けるなら、その長さ。読む向きごとの合計。
@@ -194,6 +197,7 @@ foreign import spelledImpl :: Fn5 Tree Range (Array Step) Letters Pos (String ->
 growing :: Dictionary -> Array Step -> Board -> Pos -> String -> Int
 growing dictionary ways board = runFn5 growingImpl (tree dictionary) ways (letterAt board) (vacant board)
 
+-- | growing の計算。4番目は、そのマスに駒を置けるかを調べる関数。
 foreign import growingImpl :: Fn5 Tree (Array Step) Letters (Pos -> Boolean) Pos (String -> Int)
 
 -- | 並びの中から、一度に成り立つものを選ぶ。長いものから順に、同じ長さなら everywhere の順で先のものから選ぶ。
@@ -203,4 +207,5 @@ foreign import growingImpl :: Fn5 Tree (Array Step) Letters (Pos -> Boolean) Pos
 together :: Array Line -> Array Line
 together = runFn2 togetherImpl (steps AllWays)
 
+-- | together の計算。始めの引数は、並べる順を決めるための、すべての読む向き。
 foreign import togetherImpl :: Fn2 (Array Step) (Array Line) (Array Line)

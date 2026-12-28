@@ -27,7 +27,9 @@ import Effect (Effect)
 import Web.DOM.Element (Element)
 import Web.Event.Event (Event)
 
+-- | 効果音の音を、今から鳴らす。始めの引数は流し方、次は大きさ。
 foreign import playNotes :: Playback -> Number -> Array Note -> Effect Unit
+-- | 譜面を順に、終わりなく流す。前に流していたものは止まる。
 foreign import playTunes :: Playback -> Number -> Array Score -> Effect Unit
 
 -- | public/ から見た場所を、完全な URL に直す。

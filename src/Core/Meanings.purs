@@ -31,6 +31,7 @@ data Glossary
   | Unavailable
   | Ready Meanings
 
+-- | meanings.txt の中身を、読みから引ける形にする。
 parse :: String -> Meanings
 parse = Meanings <<< lines
 

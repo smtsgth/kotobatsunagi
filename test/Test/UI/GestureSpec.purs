@@ -81,6 +81,8 @@ spec = do
   size = { columns: 3, rows: 2 }
   box = { left: 0.0, bottom: 40.0, width: 60.0 }
 
+-- a、b、c は斜めと縦に続く駒。right は a の右隣、far は、どれとも離れたマス
+
 a :: Pos
 a = at 0 0
 
@@ -96,6 +98,7 @@ right = at 1 0
 far :: Pos
 far = at 4 4
 
+-- | path を押したままたどり、離す。
 drag :: Array Pos -> Gesture -> Outcome
 drag path gesture = release (foldl enter (press Nothing gesture) path)
   where
@@ -103,5 +106,6 @@ drag path gesture = release (foldl enter (press Nothing gesture) path)
     | state == idle = press (Just pos) gesture
     | otherwise = move pos state
 
+-- | 1マスずつ、押してその場で離す。
 taps :: Array Pos -> Gesture
 taps = foldl (\gesture pos -> (drag [ pos ] gesture).gesture) idle

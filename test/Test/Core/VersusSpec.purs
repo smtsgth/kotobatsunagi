@@ -33,6 +33,7 @@ import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual, shouldSatisfy)
 import Tools.Files (readDictionary, readEasy)
 
+-- | 対戦の1つの場面。
 type Board = { game :: Game.Game, match :: Match }
 
 spec :: Spec Unit
@@ -231,12 +232,15 @@ spec = do
               Next next -> run (limit - 1) minds next
               Finished _ done -> Just done
 
+-- | 人の席。
 human :: String -> Seat
 human name = { kind: Human, name, preset: "normal", changed: Object.empty }
 
+-- | その性格の CPU の席。
 cpu :: String -> Seat
 cpu preset = { kind: Cpu, name: preset, preset, changed: Object.empty }
 
+-- | 席だけを替えた、同梱の初期値の対戦。
 table :: VersusInfo -> Array Seat -> Versus
 table { defaults } seats = defaults { seats = seats }
 
@@ -249,6 +253,7 @@ real control = do
     easy <- readEasy config
     pure { rules: config.rules, settings: config.rules.defaults { control = control }, tiles: config.tiles, dictionary, easy }
 
+-- | 1人60秒の持ち時間を付ける。
 timed :: Setup -> Setup
 timed setup = setup { settings { timeLimitSeconds = Just 60 } }
 
@@ -275,6 +280,7 @@ sample drawing list = do
     board = boardOf drawing
   pure { game: game { state { board = board, supply { remaining = Limited 0, nextId = 100 } } }, match }
 
+-- | どの操作でも手が残る、小さな盤面での対戦。参加者は seats のとおり。
 cats :: Array Seat -> Aff Board
 cats seats = do
   config <- shipped
@@ -286,23 +292,28 @@ cats seats = do
 choice :: Thought -> Board -> Maybe Move
 choice thought { game, match } = fst (think (begin limits (mindOf game.setup 1 thought) game.state match))
 
+-- | 手を打ち、番が移った結果を返す。打てなければテストを落とす。
 tried :: Move -> Board -> Aff Turn
 tried move { game, match } = do
   events <- failLeft (Game.play move game)
   pure (advance { game: Game.final events game, match })
 
+-- | 手を打った後の、次の人の番。
 played :: Move -> Board -> Aff Board
 played move board = tried move board >>= going
 
+-- | 続いている対戦を取り出す。終わっていればテストを落とす。
 going :: Turn -> Aff Board
 going = case _ of
   Next next -> pure next
   Finished finish _ -> liftEffect (throw ("終わってしまった: " <> show finish))
 
+-- | 終わった理由。続いていれば Nothing。
 finishOf :: Turn -> Maybe Finish
 finishOf = case _ of
   Next _ -> Nothing
   Finished finish _ -> Just finish
 
+-- | 席の順の得点。
 scores :: Board -> Array Int
 scores = _.match >>> _.players >>> map _.score

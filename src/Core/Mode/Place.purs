@@ -18,7 +18,7 @@ import Prelude
 import Core.Board (Pos, Supply, Tile, draw, drawMany, empty, gaps, letterAt, put, vacant)
 import Core.Config (Amount(..), Hand(..), boardShape, freeLetters, less)
 import Core.Dictionary (contains)
-import Core.Random (Gen, below)
+import Core.Random (shuffled)
 import Core.State (Event(..), Hint, Rejection(..), Setup, State, award, fresh, makes, newWords, preferEasy, reading, without)
 import Core.Words (through)
 import Data.Array ((!!))
@@ -76,17 +76,6 @@ oneEach :: Array String -> Supply -> Tuple (Array Tile) Supply
 oneEach letters supply = Tuple
   (Array.mapWithIndex (\index letter -> { id: supply.nextId + index, letter }) letters)
   (supply { nextId = supply.nextId + Array.length letters })
-
--- | 無作為に並べ替える。1つずつに乱数を付け、その小さい順にする。
-shuffled :: forall a. Array a -> Gen -> Tuple (Array a) Gen
-shuffled items first = Tuple (map _.item (Array.sortWith _.key numbered.done)) numbered.gen
-  where
-  numbered = foldl number { done: [], gen: first } items
-  number { done, gen } item =
-    let
-      Tuple key next = below top gen
-    in
-      { done: Array.snoc done { key, item }, gen: next }
 
 -- | 手持ちの駒を置く。id は手持ちの駒の番号。
 play :: Setup -> State -> Int -> Pos -> Either Rejection (Array Event)

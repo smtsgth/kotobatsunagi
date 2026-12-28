@@ -1,0 +1,23 @@
+{
+  "simulate": { "count": 100, "firstSeed": 1, "moveLimit": 1000 },
+  "versus": { "count": 10, "refill": 30 },
+  "font": {
+    "source": "node_modules/@expo-google-fonts/zen-maru-gothic/",
+    "target": "src/fonts/",
+    "ranges": [
+      ["0020", "007e"],
+      ["3000", "30ff"]
+    ],
+    "weights": [
+      { "from": "500Medium/ZenMaruGothic_500Medium.ttf", "to": "maru-500.woff2" },
+      { "from": "700Bold/ZenMaruGothic_700Bold.ttf", "to": "maru-700.woff2" }
+    ]
+  },
+  "icon": {
+    "source": "public/favicon.svg",
+    "images": [
+      { "file": "public/favicon-32.png", "size": 32, "padding": 0, "filled": false },
+      { "file": "public/apple-touch-icon.png", "size": 180, "padding": 22, "filled": true }
+    ]
+  }
+}

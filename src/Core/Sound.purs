@@ -16,7 +16,7 @@ module Core.Sound
 
 import Prelude
 
-import Core.Bundled (fill, messages)
+import Core.Bundled (fill, limits, messages)
 import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, check, child, distinct, key, number, object, oneOf, parseFile, satisfying, string, within)
 import Data.Array as Array
 import Data.Either (Either(..))
@@ -162,7 +162,7 @@ scoreOf tuning instruments at json = do
     beats = fromMaybe 0.0 (maximum (map _.beats parts))
     -- 1拍の秒数。tempo は1分間の拍の数
     beat = 60.0 / Int.toNumber tempo
-    fits one = let times = beats / one.beats in abs (times - round times) < 0.001
+    fits one = let times = beats / one.beats in abs (times - round times) < limits.loopError
     sounding one = do
       times <- Array.range 0 (Int.round (beats / one.beats) - 1)
       note <- one.notes
@@ -217,6 +217,7 @@ pitch tuning name = do
       Just 'b' -> -1
       _ -> 0
   octave <- Int.fromString (drop (if shift == 0 then 1 else 2) name)
+  -- C4 から数えた半音の数から、A4 までの9を引く
   pure (tuning * pow 2.0 (Int.toNumber (base + shift + 12 * (octave - 4) - 9) / 12.0))
   where
   -- C から数えた半音の数

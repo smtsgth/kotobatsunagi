@@ -7,7 +7,7 @@ module Tools.Versus (main) where
 
 import Prelude
 
-import Core.Config (Amount(..), controlNamed)
+import Core.Config (Amount(..))
 import Core.Cpu (Mind, begin, mindOf, think)
 import Core.Game as Game
 import Core.Match (Finish, Turn(..), advance, pass, start, winners)
@@ -30,23 +30,23 @@ import Effect.Exception (throw)
 import Effect.Now (now)
 import Foreign.Object as Object
 import Node.Process (argv)
-import Tools.Files (readConfig, readDictionary, readEasy)
+import Tools.Files (readConfig, readControl, readDictionary, readEasy, readSettings)
 
 -- | 1回の対戦の結果。scores と won は、渡した性格の順。
 type Result = { finish :: Finish, scores :: Array Int, won :: Array Boolean, turns :: Int }
 
+-- | 引数のとおりに戦わせ、1回ごとの結果と、性格ごとのまとめを書き出す。
 main :: Effect Unit
 main = do
   args <- Array.drop 2 <$> argv
-  control <- case args !! 0 >>= controlNamed of
-    Just control -> pure control
-    Nothing -> throw "操作(trace、swap、place)を書いてください"
+  control <- readControl args
+  defaults <- _.versus <$> readSettings
   config <- readConfig
   dictionary <- readDictionary config
   easy <- readEasy config
   let
-    count = fromMaybe 10 (args !! 1 >>= Int.fromString)
-    refill = fromMaybe 30 (args !! 2 >>= Int.fromString)
+    count = fromMaybe defaults.count (args !! 1 >>= Int.fromString)
+    refill = fromMaybe defaults.refill (args !! 2 >>= Int.fromString)
     presets = Array.drop 3 args
     size = Array.length presets
     setup =

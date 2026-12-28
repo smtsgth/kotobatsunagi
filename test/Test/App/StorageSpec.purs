@@ -50,6 +50,7 @@ spec = describe "App.Storage" do
     kept Storage.records "records" \records ->
       Records.best rules rules.defaults records `shouldEqual` Just 40
 
+-- | test/saved/ の、公開した版が実際に保存した文字列を読み、値を check で確かめる。
 kept :: forall a. DecodeJson a => EncodeJson a => Slot a -> String -> (a -> Aff Unit) -> Aff Unit
 kept slot name check = do
   source <- trim <$> liftEffect (readTextFile UTF8 ("test/saved/" <> name <> ".json"))

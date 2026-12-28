@@ -19,6 +19,7 @@ import Test.Spec.Reporter.Console (consoleReporter)
 import Test.Spec.Runner.Node (runSpecAndExitProcess)
 import Test.UI.GestureSpec as GestureSpec
 
+-- | すべてのテストを順に走らせ、1つでも失敗すれば誤りとして終わる。
 main :: Effect Unit
 main = runSpecAndExitProcess [ consoleReporter ] do
   BundledSpec.spec

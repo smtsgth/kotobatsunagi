@@ -22,7 +22,7 @@ module Core.Match
 import Prelude
 
 import Core.Board (Tile)
-import Core.Config (Amount(..))
+import Core.Config (Amount(..), inMs)
 import Core.Game (Game)
 import Core.Game as Game
 import Core.Mode.Place (dealHand)
@@ -132,9 +132,10 @@ start info versus setup seed =
 
 -- | 1手にかけられる時間。
 turnTime :: Versus -> Maybe Int
-turnTime versus = (_ * 1000) <$> versus.turnSeconds
+turnTime versus = inMs <$> versus.turnSeconds
 
--- | 並びを無作為に入れ替える。
+-- | 席の順をくじで決める。
+-- | Core.Random の shuffled とは乱数の使い方が違い、替えると、同じ種でも始める順が変わる。
 shuffle :: forall a. Array a -> Gen -> Tuple (Array a) Gen
 shuffle items gen
   | Array.null items = Tuple [] gen

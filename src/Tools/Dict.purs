@@ -39,6 +39,7 @@ type Source =
   , readingColumn :: Int
   }
 
+-- | 一覧を書き出し、語の数と、駒の出やすさの元になる文字の数を示す。
 main :: Effect Unit
 main = do
   paths <- Array.drop 2 <$> argv
@@ -57,6 +58,7 @@ main = do
   for_ config.tiles.tiles \{ letter } ->
     log ("    { \"letter\": \"" <> letter <> "\", \"weight\": " <> show (fromMaybe 0 (Map.lookup letter counts)) <> " },")
 
+-- | dict/source.json を読む。
 readSource :: Effect Source
 readSource = do
   text <- readTextFile UTF8 path

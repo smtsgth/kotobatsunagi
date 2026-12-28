@@ -80,9 +80,11 @@ playlist sound prefs = case prefs.music of
   Nothing -> sound.tunes
   Just id -> Array.filter (\tune -> tune.id == id) sound.tunes
 
+-- | 効果音のつまみの段。
 effectStep :: Sound -> Prefs -> Int
 effectStep sound prefs = stepOf sound sound.effectStep prefs.soundStep
 
+-- | 音楽のつまみの段。
 musicStep :: Sound -> Prefs -> Int
 musicStep sound prefs = stepOf sound sound.musicStep prefs.musicStep
 

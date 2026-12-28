@@ -75,9 +75,11 @@ spec = describe "Core.Board" do
   supplyOf remaining seed = { remaining, nextId: 100, gen: fromSeed seed }
   weights = [ { letter: "あ", weight: 2 }, { letter: "い", weight: 1 }, { letter: "う", weight: 0 } ]
 
+-- | settle に渡す、すべての列の番号。
 everyColumn :: Board -> Array Int
 everyColumn board = Array.range 0 (board.size.columns - 1)
 
+-- | 列ごとの、下から並べた駒の番号。
 ids :: Board -> Array (Array Int)
 ids board = map (map _.id <<< Array.catMaybes) board.columns
 

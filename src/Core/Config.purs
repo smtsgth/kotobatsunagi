@@ -40,6 +40,7 @@ module Core.Config
   , directionsNamed
   , fits
   , freeLetters
+  , inMs
   , less
   , minWordLength
   , notOffered
@@ -136,9 +137,11 @@ controlName = case _ of
   Swap -> "swap"
   Place -> "place"
 
+-- | 名前から操作を選ぶ。知らない名前なら Nothing。
 controlNamed :: String -> Maybe Control
 controlNamed name = Array.find (\control -> controlName control == name) controls
 
+-- | すべての操作。
 controls :: Array Control
 controls = [ Trace, Swap, Place ]
 
@@ -167,12 +170,15 @@ directionsName = case _ of
   Diagonal -> "diagonal"
   AllWays -> "all"
 
+-- | 名前から向きを選ぶ。知らない名前なら Nothing。
 directionsNamed :: String -> Maybe Directions
 directionsNamed name = Array.find (\one -> directionsName one == name) allDirections
 
+-- | すべての向きの選び方。
 allDirections :: Array Directions
 allDirections = [ Straight, Diagonal, AllWays ]
 
+-- | 盤面の、横(columns)と縦(rows)のマスの数。
 type BoardSize = { columns :: Int, rows :: Int }
 
 -- | 列は左から、段は下から、どちらも 0 から数える。
@@ -307,6 +313,10 @@ type Ui =
   , panMs :: Int
   -- | 駒の柄を取り混ぜるとき、1回りごとにずらす数
   , designShift :: Int
+  -- | 「取り混ぜ」の見本に並べる柄の数
+  , designSamples :: Int
+  -- | 1手でできた単語を1つずつ書く数。これより多いときは、最初の単語と合計だけにする
+  , listedWords :: Int
   }
 
 -- | text.json の中身。画面に出す文言で、{ } の部分は Core.Bundled の fill が値に置き換える。
@@ -319,6 +329,9 @@ type Text =
   , close :: String
   , yes :: String
   , no :: String
+  -- | 語を並べるときの区切りと、日付の書き方
+  , separator :: String
+  , date :: String
   , toTitle :: String
   -- | 始めるボタンを押したのに、単語の一覧がまだ届いていないとき
   , loadingWords :: String
@@ -576,6 +589,10 @@ type Config =
 -- | 制限時間がないと終わらないので、補充の無制限は選べない。
 allowed :: Settings -> Amount -> Boolean
 allowed settings refill = refill /= Unlimited || settings.timeLimitSeconds /= Nothing
+
+-- | 秒をミリ秒に直す。設定は秒で書き、時計はミリ秒で数える。
+inMs :: Int -> Int
+inMs seconds = seconds * 1000
 
 -- | 一覧の中から、id が同じものを探す。
 withId :: forall id r. Eq id => id -> Array { id :: id | r } -> Maybe { id :: id | r }

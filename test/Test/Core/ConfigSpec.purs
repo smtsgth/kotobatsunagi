@@ -3,7 +3,7 @@ module Test.Core.ConfigSpec (spec) where
 import Prelude
 
 import Core.Config (Amount(..), Control(..), Hand(..), boardShape, offers)
-import Core.Config.Parse (ConfigError(..), Problem(..), Sources, parseConfig, parseRules, parseTiles)
+import Core.Config.Parse (ConfigError(..), Problem(..), Sources, parseConfig, parseRules, parseTiles, parseUi)
 import Core.Dictionary as Dictionary
 import Data.Array as Array
 import Data.Either (Either(..))
@@ -152,8 +152,14 @@ spec = describe "Core.Config" do
     case parseConfig files { rules = "{", text = "{}" } of
       Left errors -> Array.length errors `shouldEqual` 2
       Right _ -> fail "誤りを見つけられなかった"
+
+  it "src/limits.json の限りを超える値を拒む" do
+    rejects parseUi _.ui "\"hitRadius\": 0.44" "\"hitRadius\": 0.51" "hitRadius" isOutOfRange
+    rejects parseRules _.rules "\"exponent\": 2" "\"exponent\": 6" "score.exponent" isOutOfRange
   where
+  -- 明暗の差(WCAG 2 のコントラスト比)。4.5 以上なら、ふつうの大きさの文字が読める
   contrast a b = (max (luminance a) (luminance b) + 0.05) / (min (luminance a) (luminance b) + 0.05)
+  -- 色の明るさ。「#rrggbb」の3色を、目の感じ方に合わせた重みで足す
   luminance color = 0.2126 * channel 1 color + 0.7152 * channel 3 color + 0.0722 * channel 5 color
   channel start color = maybe 0.0 (linear <<< (_ / 255.0) <<< Int.toNumber)
     (Int.fromStringAs Int.hexadecimal (take 2 (drop start color)))

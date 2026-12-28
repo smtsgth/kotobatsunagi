@@ -15,6 +15,7 @@ import Halogen.VDom.Driver (runUI)
 import UI.App as App
 import UI.Panel as Panel
 
+-- | 設定を読み終えたら、保存してある値と一緒に全体の画面(UI.App)に渡す。
 main :: Effect Unit
 main = HA.runHalogenAff do
   body <- HA.awaitBody

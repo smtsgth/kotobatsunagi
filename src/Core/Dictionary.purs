@@ -40,21 +40,28 @@ data Dictionary = Dictionary (Array String) Tree
 -- | 1文字進むごとに枝分かれする、単語の木。Core.Words の探索が、単語の続きを1文字ずつたどるのに使う。
 foreign import data Tree :: Type
 
+-- | 並べ替え済みの一覧から木を作る。実際に作るのは、初めて探すとき。
 foreign import treeOf :: Array String -> Tree
 
+-- | 木に、その語があるか。
 foreign import containsImpl :: Fn2 Tree String Boolean
 
+-- | 木に、その文字で始まる語があるか。
 foreign import hasPrefixImpl :: Fn2 Tree String Boolean
 
+-- | 位置と語を渡した条件に合うものだけを残す。
 foreign import onlyImpl :: Fn2 (Fn2 Int String Boolean) (Array String) (Array String)
 
 -- | 語の文字数。Data.String.CodePoints の length と同じ数を、文字に分けずに数える。
 foreign import letterCount :: String -> Int
 
+-- | 二分探索で、その語以上になる最初の位置を探す。
 foreign import lowerBoundImpl :: Fn2 (Array String) String Int
 
+-- | 前の行が次の行以上になる最初の位置。正しく並んでいれば -1。
 foreign import firstDescent :: Array String -> Int
 
+-- | 文字列に出てくる文字を、重複なしで並べる。
 foreign import distinctUnits :: String -> Array String
 
 -- | 数は、一覧の何行目かを表す。
@@ -85,6 +92,7 @@ words (Dictionary list _) = list
 tree :: Dictionary -> Tree
 tree (Dictionary _ found) = found
 
+-- | 並べ替え済みの一覧から作る。
 listed :: Array String -> Dictionary
 listed list = Dictionary list (treeOf list)
 

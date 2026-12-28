@@ -168,7 +168,7 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
   , HH.p [ attr "role" "status" ] [ HH.text (if cleared then text.cleared else "") ]
   ]
   where
-  { config: { text, sound } } = loaded
+  { config: { text, sound, ui } } = loaded
 
   tuneName id
     | id == musicOff = text.musicOff
@@ -201,7 +201,7 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
     , look: \id -> case withId id loaded.designs of
         Just { name, face } -> [ HH.span [ classes [ "face" ], tileFace face ] [], HH.b_ [ HH.text name ] ]
         Nothing ->
-          [ HH.span [ classes [ "face", "various" ] ] (map (\{ face } -> HH.i [ tileFace face ] []) (Array.take 4 loaded.designs))
+          [ HH.span [ classes [ "face", "various" ] ] (map (\{ face } -> HH.i [ tileFace face ] []) (Array.take ui.designSamples loaded.designs))
           , HH.b_ [ HH.text text.designMixed ]
           ]
     }

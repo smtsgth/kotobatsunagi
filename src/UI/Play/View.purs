@@ -48,7 +48,7 @@ import Halogen.HTML.Properties as HP
 import UI.Gesture (Gesture, Point)
 import UI.Play.Board (cellLayer, face, position, tileLayer)
 import UI.Panel (attr, button, classes, dialog, given, only, question)
-import UI.Text (clockText, counted, explanation, summary)
+import UI.Text (clockText, counted, explanation, nameText, scoreText, summary, turnLeftText)
 import Web.Event.Event (Event, EventType(..)) as Web
 
 -- --------------------------------------------------------------------- 型
@@ -117,6 +117,7 @@ type Held = { id :: Int, at :: Maybe Point }
 -- | 好きな文字を置くマスと、確定する前の文字。
 type Writing = { pos :: Pos, letter :: Maybe String }
 
+-- | 画面が覚えておくこと。遊びの状態(game)のほかは、見た目と進行のためのもの。
 type State =
   { input :: Input
   -- 最高点を更新したか。結果の画面で使う
@@ -155,6 +156,7 @@ type State =
   , settledId :: Int
   }
 
+-- | 触れたり、時計が進んだりすると起きること。応答は UI.Play の handleAction にある。
 data Action
   = Initialize
   | Receive Input
@@ -190,6 +192,7 @@ data Action
 
 -- 指の位置とマスを対応させるため、画面上の場所を調べる要素の名前
 
+-- | 盤面。
 boardRef :: H.RefLabel
 boardRef = H.RefLabel "board"
 
@@ -209,6 +212,7 @@ handLayout { settings, tiles } ui = { columns: ceiling count rows, rows }
 
 -- ------------------------------------------------------------------- 描画
 
+-- | プレイ画面の全体。上から順に、得点と残り、できた単語、盤面、手持ちか残りの手、ボタンを並べる。
 render :: forall slots m. State -> H.ComponentHTML Action slots m
 render state =
   HH.div
@@ -219,24 +223,7 @@ render state =
     , HE.handler (Web.EventType "pointerup") Release
     , HE.handler (Web.EventType "pointercancel") (const Cancel)
     ]
-    [ HH.header_
-        [ case state.match of
-            Just match -> scoreboard text match
-            Nothing -> HH.div_
-              [ HH.p [ HP.id "score" ] [ HH.text (scoreText text game.score) ]
-              , HH.p [ HP.id "best" ] [ HH.text (maybe "" (\points -> fill text.best [ Tuple "points" (show points) ]) best) ]
-              ]
-        , HH.dl_
-            [ case state.match >>= _.turnLeftMs of
-                Just left -> HH.dd [ HP.id "turn-time" ] [ HH.text (fill text.turnLeft [ Tuple "seconds" (show ((left + 999) / 1000)) ]) ]
-                Nothing -> HH.text ""
-            , case game.timeLeftMs of
-                Just left -> HH.dd [ HP.id "time" ] [ HH.text (clockText text left) ]
-                Nothing -> HH.text ""
-            , HH.dd_ [ HH.text (counted text.wordCount (Array.length game.made)) ]
-            , HH.dd [ HP.id "refill" ] [ HH.text supplyText ]
-            ]
-        ]
+    [ status state
     , only (not free) (wordView state)
     , HH.p [ HP.id "message", attr "role" "status" ] [ HH.text state.message ]
     , boardView state
@@ -244,72 +231,18 @@ render state =
     , only free (wordView state)
     , case control of
         Config.Place | free -> maybe (HH.text "") (keyboard state) (if state.phase == Idle then state.writing else Nothing)
-        Config.Place -> HH.div [ HP.id "hand" ] (map (handTile state) game.hand)
-        _ -> HH.div [ HP.id "left" ]
-          [ arrow "left" text.panLeft "←" (Pan (-1) 0)
-          , arrow "up" text.panUp "↑" (Pan 0 (-1))
-          , HH.p_ [ HH.text leftText ]
-          , arrow "down" text.panDown "↓" (Pan 0 1)
-          , arrow "right" text.panRight "→" (Pan 1 0)
-          ]
-    , HH.footer_
-        [ HH.button [ HP.id "hint", classes (given noHints "spent"), HP.disabled (state.phase /= Idle || isJust state.hint || noHints), HE.onClick (const UseHint) ]
-            [ HH.text hintLabel ]
-        , only (isJust state.match) (HH.button [ HP.id "pass", HP.disabled (state.phase /= Idle), HE.onClick (const Pass) ] [ HH.text text.pass ])
-        , HH.button [ HP.id "pause", HP.disabled (state.phase /= Idle && state.phase /= Thinking), HE.onClick (const Pause) ] [ HH.text text.pause ]
-        ]
-    , case state.phase of
-        Paused -> dialog true
-          [ HH.h2_ [ HH.text text.menuHeading ]
-          , HH.div [ classes [ "menu" ] ]
-              [ button "back" Dismiss text.backToPlay
-              , button "quit" (Ask AskQuit) text.quit
-              , button "restart" (Ask AskRestart) text.restart
-              , button "how-to" (Open OpenHowTo) text.howTo
-              , button "prefs" (Open OpenPrefs) text.prefs
-              , button "to-title" (Open ToTitle) text.toTitle
-              ]
-          ]
-        Asking AskRestart -> dialog true (question text text.confirmRestart Restart Pause)
-        Asking AskQuit -> dialog true (question text (if isJust state.match then text.confirmQuitVersus else text.confirmQuit) Quit Pause)
-        Over end -> dialog false (maybe (resultPanel state end) (rankingPanel state end) state.match)
-        _ -> HH.text ""
+        Config.Place -> HH.div [ HP.id "hand" ] (map (handTile state) state.game.state.hand)
+        _ -> movesView state
+    , controls state
+    , overlay state
     ]
   where
-  { text, ui, setup, best } = state.input
+  { ui, setup } = state.input
   { control } = setup.settings
-  game = state.game.state
-  size = game.board.size
+  { size } = state.game.state.board
   hand = handLayout setup ui
   free = Config.freeLetters setup.settings
   dealt = control == Config.Place && not free
-
-  -- 1本の指を駒に使う操作では、盤面を動かすボタンを出す
-  arrow name label sign action = only state.wide
-    (HH.button [ HP.id ("pan-" <> name), classes [ "pan" ], attr "aria-label" label, HE.onClick (const action) ] [ HH.text sign ])
-
-  noHints = game.hintsLeft == Limited 0
-  hintLabel = case game.hintsLeft of
-    Limited count -> counted text.hint count
-    Unlimited -> text.hintUnlimited
-
-  supplyText =
-    if not (Config.refills setup.settings) then ""
-    else if free then counted text.placesLeft state.movesLeft
-    else case game.supply.remaining of
-      Limited n -> counted text.refillLeft n
-      Unlimited -> text.refillUnlimited
-
-  -- 知らない単語だけが残ったときにやめやすいよう、補充が尽きたら残りを示す
-  leftText = case control of
-    _ | game.supply.remaining /= Limited 0 && Config.refills setup.settings -> ""
-    Config.Trace -> upToLimit text.wordsLeft text.wordsLeftMany
-    Config.Swap -> upToLimit text.swapsLeft text.swapsLeftMany
-    Config.Place -> ""
-  -- countLimit より多いときは、正確な数を数えていない
-  upToLimit exact many
-    | state.movesLeft > setup.rules.countLimit = counted many setup.rules.countLimit
-    | otherwise = counted exact state.movesLeft
 
   -- 駒の大きさや動きの時間は、CSS の変数で style.css に渡す
   measures =
@@ -325,6 +258,98 @@ render state =
     , Tuple "fall" (show ui.fallMs <> "ms")
     , Tuple "shake" (show ui.shakeMs <> "ms")
     ]
+
+-- | 画面の上の段。得点、残り時間、作った単語の数、残りの補充。対戦では、得点の代わりに全員の得点表を出す。
+status :: forall slots m. State -> H.ComponentHTML Action slots m
+status { input: { text, setup: { settings }, best }, game: { state: game }, match, movesLeft } =
+  HH.header_
+    [ case match of
+        Just one -> scoreboard text one
+        Nothing -> HH.div_
+          [ HH.p [ HP.id "score" ] [ HH.text (scoreText text game.score) ]
+          , HH.p [ HP.id "best" ] [ HH.text (maybe "" (\points -> fill text.best [ Tuple "points" (show points) ]) best) ]
+          ]
+    , HH.dl_
+        [ case match >>= _.turnLeftMs of
+            Just left -> HH.dd [ HP.id "turn-time" ] [ HH.text (turnLeftText text left) ]
+            Nothing -> HH.text ""
+        , case game.timeLeftMs of
+            Just left -> HH.dd [ HP.id "time" ] [ HH.text (clockText text left) ]
+            Nothing -> HH.text ""
+        , HH.dd_ [ HH.text (counted text.wordCount (Array.length game.made)) ]
+        , HH.dd [ HP.id "refill" ] [ HH.text supplyText ]
+        ]
+    ]
+  where
+  -- 好きな文字を置くときは、補充の数ではなく、あと何個置けるかを出す
+  supplyText
+    | not (Config.refills settings) = ""
+    | Config.freeLetters settings = counted text.placesLeft movesLeft
+    | otherwise = case game.supply.remaining of
+        Limited n -> counted text.refillLeft n
+        Unlimited -> text.refillUnlimited
+
+-- | 盤面の下の、残りの手の数。盤面が枠に収まらなければ、動かすための矢印のボタンで挟む。
+-- | 1本の指を駒に使う、なぞる操作と「隣と入替え」だけで出す。
+movesView :: forall slots m. State -> H.ComponentHTML Action slots m
+movesView { input: { text, setup }, game: { state: game }, movesLeft, wide } =
+  HH.div [ HP.id "left" ]
+    [ arrow "left" text.panLeft "←" (Pan (-1) 0)
+    , arrow "up" text.panUp "↑" (Pan 0 (-1))
+    , HH.p_ [ HH.text leftText ]
+    , arrow "down" text.panDown "↓" (Pan 0 1)
+    , arrow "right" text.panRight "→" (Pan 1 0)
+    ]
+  where
+  arrow name label sign action = only wide
+    (HH.button [ HP.id ("pan-" <> name), classes [ "pan" ], attr "aria-label" label, HE.onClick (const action) ] [ HH.text sign ])
+
+  -- 知らない単語だけが残ったときにやめやすいよう、補充が尽きたら残りを示す
+  leftText = case setup.settings.control of
+    _ | game.supply.remaining /= Limited 0 && Config.refills setup.settings -> ""
+    Config.Trace -> upToLimit text.wordsLeft text.wordsLeftMany
+    Config.Swap -> upToLimit text.swapsLeft text.swapsLeftMany
+    Config.Place -> ""
+  -- countLimit より多いときは、正確な数を数えていない
+  upToLimit exact many
+    | movesLeft > setup.rules.countLimit = counted many setup.rules.countLimit
+    | otherwise = counted exact movesLeft
+
+-- | 画面の下のボタン。ヒント、パス(対戦だけ)、中断。
+controls :: forall slots m. State -> H.ComponentHTML Action slots m
+controls { input: { text }, game: { state: { hintsLeft } }, phase, hint, match } =
+  HH.footer_
+    [ HH.button [ HP.id "hint", classes (given noHints "spent"), HP.disabled (phase /= Idle || isJust hint || noHints), HE.onClick (const UseHint) ]
+        [ HH.text hintLabel ]
+    , only (isJust match) (HH.button [ HP.id "pass", HP.disabled (phase /= Idle), HE.onClick (const Pass) ] [ HH.text text.pass ])
+    , HH.button [ HP.id "pause", HP.disabled (phase /= Idle && phase /= Thinking), HE.onClick (const Pause) ] [ HH.text text.pause ]
+    ]
+  where
+  noHints = hintsLeft == Limited 0
+  hintLabel = case hintsLeft of
+    Limited count -> counted text.hint count
+    Unlimited -> text.hintUnlimited
+
+-- | プレイ画面に重ねるもの。中断のメニュー、確認、結果。
+overlay :: forall slots m. State -> H.ComponentHTML Action slots m
+overlay state = case state.phase of
+  Paused -> dialog true
+    [ HH.h2_ [ HH.text text.menuHeading ]
+    , HH.div [ classes [ "menu" ] ]
+        [ button "back" Dismiss text.backToPlay
+        , button "quit" (Ask AskQuit) text.quit
+        , button "restart" (Ask AskRestart) text.restart
+        , button "how-to" (Open OpenHowTo) text.howTo
+        , button "prefs" (Open OpenPrefs) text.prefs
+        , button "to-title" (Open ToTitle) text.toTitle
+        ]
+    ]
+  Asking AskRestart -> dialog true (question text text.confirmRestart Restart Pause)
+  Asking AskQuit -> dialog true (question text (if isJust state.match then text.confirmQuitVersus else text.confirmQuit) Quit Pause)
+  Over end -> dialog false (maybe (resultPanel state end) (rankingPanel state end) state.match)
+  _ -> HH.text ""
+  where
+  { text } = state.input
 
 -- | 参加者の名前と得点。番の人を目立たせる。
 scoreboard :: forall slots m. Text -> Match -> H.ComponentHTML Action slots m
@@ -483,7 +508,7 @@ rankingPanel :: forall slots m. State -> End -> Match -> Array (H.ComponentHTML 
 rankingPanel { input: { text, glossary, setup } } end match =
   [ HH.h2 [ HP.id "winner" ]
       [ HH.text case winners match of
-          [ { name } ] -> fill text.winner [ Tuple "name" name ]
+          [ { name } ] -> nameText text.winner name
           _ -> text.draw
       ]
   , HH.p_ [ HH.text (endText text end) ]
@@ -521,6 +546,3 @@ wordLine text glossary { word, points } = HH.li_
   ( [ HH.span_ [ HH.text word ], HH.span_ [ HH.text (scoreText text points) ] ]
       <> map (\words -> HH.p_ [ HH.text words ]) (explanation text glossary word)
   )
-
-scoreText :: Text -> Int -> String
-scoreText text points = fill text.score [ Tuple "points" (show points) ]

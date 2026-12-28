@@ -4,13 +4,16 @@
 -- | - constants(src/constants.json): 乱数の計算に使う数と、保存する場所の名前。変えると、同じ種から
 -- |   違う盤面ができ、保存してあるものは読めなくなる
 -- | - files(src/files.json): 設定ファイルの場所。vite.config.js も、先に読み始めるために使う
+-- | - limits(src/limits.json): 設定ファイルの書き間違いを見つけるための限り。遊び方を決める値ではない
 module Core.Bundled
   ( Constants
+  , Limits
   , Messages
   , Sources
   , constants
   , files
   , fill
+  , limits
   , messages
   ) where
 
@@ -60,6 +63,7 @@ type Messages =
   , volume :: String
   , radius :: String
   , emptyList :: String
+  , separator :: String
   , oneLetter :: String
   , repeatedId :: String
   , choose :: String
@@ -86,6 +90,21 @@ type Messages =
   , unknownLetter :: String
   }
 
+-- | 設定ファイルに書ける値の限り。
+-- |
+-- | - boardSide: 盤面の1辺のマスの数。選べる大きさは rules.json で決める。ここは、画面が動かなくなるのを防ぐ
+-- | - tileWeight: 駒の出やすさ。合計が整数で表せる範囲に収まるようにする
+-- | - scoreExponent: 得点の計算で、文字数を何乗までできるか。大きすぎると整数で表せない
+-- | - hitRadius: なぞるときに反応する、マスの中心からの距離。半分(0.5)を超えると、隣のマスに重なる
+-- | - loopError: 曲のパートの長さが割り切れるかを調べるときに許す、小数の計算のずれ(拍)
+type Limits =
+  { boardSide :: Int
+  , tileWeight :: Int
+  , scoreExponent :: Int
+  , hitRadius :: Number
+  , loopError :: Number
+  }
+
 -- | 設定ファイルごとの値。場所にも、読み込んだ中身にも使う。
 type Sources =
   { rules :: String
@@ -100,11 +119,16 @@ type Sources =
   , versus :: String
   }
 
+-- | 中身の意味は Constants の説明にある。
 foreign import constants :: Constants
 
 -- | public/ から見た、設定ファイルの場所。
 foreign import files :: Sources
 
+-- | 中身の意味は Limits の説明にある。
+foreign import limits :: Limits
+
+-- | 設定を読めないときに出す文。値を入れる所は fill で置き換える。
 foreign import messages :: Messages
 
 -- | 文言の {名前} を値に置き換える。

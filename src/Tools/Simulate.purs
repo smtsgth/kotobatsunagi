@@ -8,7 +8,7 @@ module Tools.Simulate (main) where
 import Prelude
 
 import Core.Board (gaps)
-import Core.Config (Amount(..), Control(..), controlNamed, freeLetters)
+import Core.Config (Amount(..), Control(..), freeLetters)
 import Core.Game (Game, Move)
 import Core.Game as Game
 import Core.Mode.Swap as Swap
@@ -25,30 +25,21 @@ import Data.Set as Set
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Console (log)
-import Effect.Exception (throw)
 import Node.Process (argv)
-import Tools.Files (readConfig, readDictionary)
+import Tools.Files (readConfig, readControl, readDictionary, readSettings)
 
 -- | 1回のプレイの結果。ended は、手がなくなって終わったか。
 type Result = { moves :: Int, words :: Int, score :: Int, ended :: Boolean }
 
--- | 回数を書かないときに遊ぶ回数。
-defaultCount :: Int
-defaultCount = 100
-
--- | 終わらない遊び方を打ち切る手数。盤面をすべて使い切る手数より十分に多い。
-moveLimit :: Int
-moveLimit = 1000
-
+-- | 引数のとおりに遊び、手数、単語、得点の平均と範囲を書き出す。
 main :: Effect Unit
 main = do
   args <- Array.drop 2 <$> argv
-  control <- case args !! 0 >>= controlNamed of
-    Just control -> pure control
-    Nothing -> throw "操作(trace、swap、place)を書いてください"
+  control <- readControl args
+  { simulate } <- readSettings
   let
-    count = fromMaybe defaultCount (args !! 1 >>= Int.fromString)
-    first = fromMaybe 1 (args !! 2 >>= Int.fromString)
+    count = fromMaybe simulate.count (args !! 1 >>= Int.fromString)
+    first = fromMaybe simulate.firstSeed (args !! 2 >>= Int.fromString)
     shape = args !! 3
     size = args !! 4 >>= Int.fromString
     refill = args !! 5 >>= Int.fromString
@@ -67,7 +58,7 @@ main = do
       , dictionary
       , easy: Set.empty
       }
-    results = map (\seed -> run (Game.start setup seed) (fromSeed (seed + 1))) (Array.range first (first + count - 1))
+    results = map (\seed -> run simulate.moveLimit (Game.start setup seed) (fromSeed (seed + 1))) (Array.range first (first + count - 1))
   log ("終わった回数 " <> show (Array.length (Array.filter _.ended results)) <> "/" <> show count)
   report "手数" (map _.moves results)
   report "単語" (map _.words results)
@@ -82,8 +73,8 @@ main = do
     )
 
 -- | 終わらない場合に備え、手数に限りを付ける。
-run :: Game -> Gen -> Result
-run = go 0
+run :: Int -> Game -> Gen -> Result
+run moveLimit = go 0
   where
   go :: Int -> Game -> Gen -> Result
   go moves game gen

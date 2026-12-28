@@ -111,6 +111,7 @@ type Choice a action =
   , choose :: a -> action
   }
 
+-- | どの値も選べ、添える文もないとき。
 choice :: forall a slots action. Eq a => Choice a action -> HH.HTML slots action
 choice = choiceWith { enabled: const true, note: "" }
 
@@ -123,6 +124,7 @@ choiceWith { enabled, note } { name, label, options, describe, current, choose }
 type Level action =
   { name :: String, label :: String, least :: Int, top :: Int, current :: Int, choose :: Int -> action, done :: Maybe action }
 
+-- | 1つずつ選び、値をそのまま見せるとき。
 level :: forall slots action. Level action -> HH.HTML slots action
 level options = levelWith { step: 1, shown: show options.current, note: "" } options
 

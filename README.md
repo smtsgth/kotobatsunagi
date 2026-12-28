@@ -105,14 +105,16 @@ npm run build    # dist/ に公開用のファイルを作る
 | --- | --- |
 | `public/config/*.json` | ルール、駒、動き、文言、音、背景と、盤面と駒の柄の一覧 |
 | `public/backgrounds/`、`public/surfaces/`、`public/designs/` | 背景、盤面、駒の柄の絵(SVG) |
-| `src/theme.css` | 色、余白、書体 |
+| `src/theme.css` | 色、余白、書体、部品の大きさ、動きの大きさ |
 | `src/messages.json` | 設定を読めないときに出す文 |
 | `src/constants.json` | 乱数の計算に使う数と、保存する場所の名前 |
 | `src/files.json` | 設定ファイルの場所 |
+| `src/limits.json` | 設定ファイルの書き間違いを見つけるための、値の限り |
+| `tools/settings.json` | フォントとアイコンの作り方、自動プレイの回数の初期値 |
 | `src/decor/` | 題名の木札と組紐、ボタン、盤面の金具の絵(SVG) |
 | `public/dict/`、`dict/` | 単語の一覧、除外する語、単語の意味 |
 
-`src/messages.json`、`src/constants.json`、`src/files.json` は、通信に失敗しても使えるよう、ビルドで中に入れます。**`src/constants.json` は、公開した後は変えないでください。** `random` を変えると途中のプレイの補充が変わり、`noise` を変えると音が変わり、`storage` を変えると、保存してある記録や設定が見つからなくなります。`before` は、後から足したルールの設定の、足す前の値です。古い保存を読むのに使います。`adopted` は、そのうち「ルールの設定」を引き継ぐときだけ `before` の代わりに使う値です(途中のプレイと記録には使いません)。
+`src/messages.json`、`src/constants.json`、`src/files.json`、`src/limits.json` は、通信に失敗しても使えるよう、ビルドで中に入れます。**`src/constants.json` は、公開した後は変えないでください。** `random` を変えると途中のプレイの補充が変わり、`noise` を変えると音が変わり、`storage` を変えると、保存してある記録や設定が見つからなくなります。`before` は、後から足したルールの設定の、足す前の値です。古い保存を読むのに使います。`adopted` は、そのうち「ルールの設定」を引き継ぐときだけ `before` の代わりに使う値です(途中のプレイと記録には使いません)。
 
 `public/config/` の JSON は、変えても PureScript の再コンパイルが要りません。書き間違えると、ゲームは始まらず、ファイル名と項目名が画面に出ます。
 
@@ -163,10 +165,12 @@ npm run build    # dist/ に公開用のファイルを作る
 | `panRatio` | 矢印のボタンで1度に動かす、見えている幅に対する割合 |
 | `panMs` | 矢印のボタンで動かし終わるまでの時間(ミリ秒)。その間にまた押すと、行き先を足す |
 | `designShift` | 駒の柄を取り混ぜるとき、柄をひと回り使うごとにずらす数 |
+| `designSamples` | 「取り混ぜ」の見本に並べる柄の数 |
+| `listedWords` | 1手でできた単語を1つずつ書く数。これより多いときは、最初の単語と合計だけにする |
 
 ### `text.json` 文言
 
-画面に出す言葉です。`{count}` のような部分は値に置き換わります。`figure` で始まる項目は遊び方の図で、`/` で段を分け、`*` は直前の駒を光らせ、`・` は空きマスにします。
+画面に出す言葉です。`title` はゲームの題名で、ブラウザのタブの題名にもビルドのときに入ります。`separator` は語を並べるときの区切り、`date` は記録の日付の書き方です。`{count}` のような部分は値に置き換わります。`figure` で始まる項目は遊び方の図で、`/` で段を分け、`*` は直前の駒を光らせ、`・` は空きマスにします。
 
 ### `backgrounds.json`、`surfaces.json`、`designs.json` 背景、盤面、駒の柄
 
@@ -299,7 +303,7 @@ index.html ─ Main ────────────────────
 | --- | --- |
 | `index.html`、`src/Main.purs` | 始まり。設定を読めなければ理由を出す |
 | `src/Core/Config.purs` | 設定の型と、選んだ設定から決まること。`Config/Parse.purs` は JSON の読み込みと検査、`Config/Decode.purs` は JSON を項目の場所つきで読む部品 |
-| `src/Core/Bundled.purs`、`Bundled.js` | ビルドで中に入れる `messages.json`、`constants.json`、`files.json` の型と読み込み |
+| `src/Core/Bundled.purs`、`Bundled.js` | ビルドで中に入れる `messages.json`、`constants.json`、`files.json`、`limits.json` の型と読み込み |
 | `src/Core/Sound.purs` | 譜面を、鳴らす時刻と高さの一覧に直す |
 | `src/Core/Dictionary.purs`、`Dictionary.js` | 単語の一覧の読み込みと、検索に使う木 |
 | `src/Core/Meanings.purs` | 作った単語の意味を引く。ファイルは大きいので、`UI.App` がタイトルを出した後に読む |

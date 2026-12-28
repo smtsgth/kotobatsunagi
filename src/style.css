@@ -13,14 +13,14 @@ body {
 /* 選んだ背景の変数は #app に付くので、文字の色もここで決め直す */
 #app { color: var(--ink); }
 /* 設定ファイルを読めなかったときの説明 */
-#failure { max-width: 640px; margin: 0 auto; padding: 32px var(--page-margin); overflow-wrap: anywhere; }
+#failure { max-width: var(--failure-width); margin: 0 auto; padding: 32px var(--page-margin); overflow-wrap: anywhere; }
 /* ---------------------------------------------------------- プレイ画面 */
 /* 駒の大きさは、横幅と高さの両方に盤面が収まる値を、最小と最大の間で選ぶ */
 .play {
   /* hand-room は2段以上の手持ちの高さ。1段なら駒は盤面と同じ大きさなので、段の数(stack)に入れる */
   --hand-room: 0px;
   --hand-height: 0px;
-  --hand-tile: 44px;
+  --hand-tile: var(--many-tile);
   --pan-room: 0px;
   --tile-size: clamp(
     var(--min-tile),
@@ -42,7 +42,7 @@ body {
   .play.many { --most-rows: 2; }
 }
 /* 矢印のボタンの分だけ、枠を低くする */
-.play.wide:not(.place) { --pan-room: 24px; }
+.play.wide:not(.place) { --pan-room: var(--pan-height); }
 .play > header {
   width: 100%;
   max-width: var(--content-width);
@@ -90,8 +90,8 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #word p { margin: 0; }
 #word .spelled { height: 100%; display: grid; place-items: center; font: 700 30px/1 var(--text-font); }
 /* 作った単語の意味。欄に収まらない分は、中でスクロールする */
-#word .meaning { height: 100%; padding: 0 8px; display: flex; flex-direction: column; overflow-y: auto; font: 14px/21px var(--meaning-font); }
-#word .meaning:focus-visible { outline: 3px solid var(--ink); }
+#word .meaning { height: 100%; padding: 0 8px; display: flex; flex-direction: column; overflow-y: auto; font: 14px/var(--meaning-line) var(--meaning-font); }
+#word .meaning:focus-visible { outline: var(--focus-line) var(--ink); }
 /* 短いときは中央に置く。長いときに上が切れないよう、余白で寄せる */
 #word .meaning p:first-child { margin-top: auto; }
 #word .meaning p:last-child { margin-bottom: auto; }
@@ -106,7 +106,7 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 /* ---------------------------------------------------------------- 盤面 */
 /* 盤面をのせる枠。余白は、盤面の縁と金具が切れないようにするため */
 #view {
-  --rim: 10px;
+  --rim: var(--board-room);
   flex: none;
   max-width: calc(100% + var(--rim) * 2);
   max-height: calc(max(var(--tile-size) * 3, 100dvh - var(--chrome-height) - var(--hand-height) - var(--pan-room)) + var(--rim) * 2);
@@ -172,7 +172,7 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   height: 100%;
   border-bottom-width: 3px;
   border-radius: 5px;
-  font: calc(var(--tile-size) * 0.48) / 1 var(--letter-font);
+  font: calc(var(--tile-size) * var(--letter-ratio)) / 1 var(--letter-font);
 }
 .tile.selected > span, .hand-tile.selected > span, .figure i.marked { background: var(--selected); color: var(--selected-ink); }
 .tile.selected > span, .hand-tile.selected > span { border: 4px solid var(--selected-edge); }
@@ -195,12 +195,12 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 }
 /* つないだ順を示す線 */
 #line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#line polyline { fill: none; stroke: var(--selected-edge); stroke-width: 0.07; stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
+#line polyline { fill: none; stroke: var(--selected-edge); stroke-width: var(--line-ratio); stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
 /* 置く操作では、駒は落ちてこない */
 #app .place .tile, .tile.settled { animation: none; }
 /* -------------------------------------------------------------- ボタン */
 button {
-  min-height: 48px;
+  min-height: var(--button-height);
   padding: 0 12px;
   border: 12px solid transparent;
   background: none;
@@ -210,7 +210,7 @@ button {
 }
 button:not(.key) { border-image: url("./decor/button.svg") 12 fill / 12px; }
 button.spent { opacity: 0.5; cursor: default; }
-button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+button:focus-visible { outline: var(--focus-line) var(--ink); outline-offset: 2px; }
 /* ------------------------------------------------ 置く操作の手持ちと一覧 */
 #hand {
   width: calc(var(--tile-size) * var(--hand));
@@ -240,7 +240,7 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   bottom: 0;
   left: 50%;
   z-index: 1;
-  width: min(100vw, 480px);
+  width: min(100vw, var(--keys-width));
   translate: -50% 0;
   padding: 8px 4px;
   display: grid;
@@ -288,7 +288,7 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .seat { padding-bottom: 12px; display: grid; gap: 8px; border-bottom: 1px solid var(--gold); }
 .seat > input {
   width: 100%;
-  min-height: 44px;
+  min-height: var(--touch-height);
   padding: 0 12px;
   border: 2px solid var(--wood);
   border-radius: 6px;
@@ -297,8 +297,8 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   font: 16px/1 var(--text-font);
 }
 .seat > input::placeholder { color: var(--ink); opacity: 0.6; }
-.seat > input:focus-visible, summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-summary { min-height: 44px; padding: 10px 4px; border-bottom: 1px solid var(--gold); font-weight: 700; text-align: left; cursor: pointer; }
+.seat > input:focus-visible, summary:focus-visible { outline: var(--focus-line) var(--ink); outline-offset: 2px; }
+summary { min-height: var(--touch-height); padding: 10px 4px; border-bottom: 1px solid var(--gold); font-weight: 700; text-align: left; cursor: pointer; }
 details > .level { margin-top: 12px; }
 #ranking summary span, #ranking summary b { margin-right: 10px; }
 #ranking summary b { font-variant-numeric: tabular-nums; }
@@ -350,7 +350,7 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 .panel {
   --panel-padding: 20px;
   width: 100%;
-  max-width: 400px;
+  max-width: var(--panel-width);
   max-height: 100%;
   overflow: auto;
   padding: var(--panel-padding);
@@ -378,7 +378,7 @@ legend { padding: 0 0 4px; font-weight: 700; }
 fieldset label { position: relative; }
 fieldset input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 fieldset span {
-  min-height: 44px;
+  min-height: var(--touch-height);
   padding: 0 14px;
   display: flex;
   align-items: center;
@@ -397,31 +397,31 @@ fieldset.swatches span {
 }
 #background span { background: var(--picture) var(--background); }
 /* 盤面と同じように、小さいマスを並べて見せる */
-#surface span { background: var(--board-picture) 0 0 / 42px 42px var(--board); }
+#surface span { background: var(--board-picture) 0 0 / var(--sample-cell) var(--sample-cell) var(--board); }
 .swatches b { width: 100%; padding: 2px 0; background: var(--panel); color: var(--ink); font: 13px/1.4 var(--text-font); text-align: center; }
 fieldset.swatches input:checked + span { border: 4px solid; color: inherit; }
 /* 駒の柄の見本。various は「取り混ぜ」で、柄を4つ並べる */
 .faces { justify-content: center; }
 fieldset .face { width: 64px; height: 64px; padding: 0; justify-content: center; background: var(--tile-face); color: var(--tile-ink); border-color: var(--tile-edge); font: 30px/1 var(--letter-font); }
 fieldset input:checked + .face { background: var(--tile-face); color: var(--tile-ink); border: 4px solid var(--ink); font-weight: 400; }
-fieldset .face:not(.various)::before { content: "あ" / ""; }
+fieldset .face:not(.various)::before { content: var(--sample-letter) / ""; }
 fieldset .face.various { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; align-items: stretch; }
 .various i { background: var(--tile-face); }
 .faces label { display: grid; justify-items: center; font-size: 13px; }
 /* 音量のつまみ */
 .level { display: grid; grid-template-columns: 1fr auto; text-align: left; font-weight: 700; }
-.level input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--gold); cursor: pointer; }
+.level input { grid-column: 1 / -1; width: 100%; height: var(--touch-height); margin: 0; accent-color: var(--gold); cursor: pointer; }
 .level small { grid-column: 1 / -1; font-size: 13px; font-weight: 400; }
-.level input:focus-visible { outline: 3px solid var(--ink); }
+.level input:focus-visible { outline: var(--focus-line) var(--ink); }
 .group { display: grid; gap: 12px; }
 fieldset input:disabled { cursor: not-allowed; }
 fieldset input:disabled + span { border-style: dashed; opacity: 0.55; }
-fieldset input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+fieldset input:focus-visible + span { outline: var(--focus-line) var(--ink); outline-offset: 2px; }
 /* ---------------------------------------------------------------- 動き */
-@keyframes enter { from { translate: 0 calc(min(var(--rows), 12) * -100%); } }
-@keyframes vanish { to { transform: scale(0.2); opacity: 0; } }
-@keyframes join { 50% { transform: scale(1.12); } }
-@keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+@keyframes enter { from { translate: 0 calc(min(var(--rows), var(--enter-rows)) * -100%); } }
+@keyframes vanish { to { transform: scale(var(--vanish-scale)); opacity: 0; } }
+@keyframes join { 50% { transform: scale(var(--join-scale)); } }
+@keyframes shake { 25% { transform: translateX(calc(var(--shake-width) * -1)); } 75% { transform: translateX(var(--shake-width)); } }
 /* 動きを減らす設定の端末では、落下や消える動きを出さない */
 @media (prefers-reduced-motion: reduce) {
   .tile { transition: none; animation: none; }

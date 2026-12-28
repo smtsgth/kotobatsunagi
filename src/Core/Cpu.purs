@@ -25,13 +25,13 @@ module Core.Cpu
 import Prelude
 
 import Core.Board (Pos, crossings, gaps, letterAt, placed, present, tileAt, whole)
-import Core.Config (Amount(..), TileWeight, freeLetters, letters)
+import Core.Config (Amount(..), TileWeight, freeLetters, inMs, letters)
 import Core.Config as Config
 import Core.Dictionary (letterCount, only, places, words)
 import Core.Game (Move(..))
 import Core.Game as Game
 import Core.Match (Match, Player, current, left)
-import Core.Random (Gen, below, fromSeed)
+import Core.Random (Gen, below, fromSeed, rolls, shuffled)
 import Core.Mode.Swap (swapsAt)
 import Core.State (Setup, State, isNew, lengths, points, reading)
 import Core.Versus (Limits, Thought)
@@ -80,6 +80,7 @@ mindOf setup seed thought =
   -- すべての単語を知っているなら、くじは要らない
   sure = least >= 100
 
+-- | 出やすさから、文字ごとの珍しさを決める。
 rarityOf :: Array TileWeight -> Object Number
 rarityOf tiles = Object.fromFoldable (tiles <#> \{ letter, weight } -> Tuple letter (1.0 - Int.toNumber weight / most))
   where
@@ -111,6 +112,7 @@ type Thinking =
   , stage :: Stage
   }
 
+-- | 考えている段。1と2の間が Surveying、3の間が Weighing になる。
 data Stage
   = Surveying
   -- | これから先を読む手、読んでいる途中の手、読み終えた手
@@ -174,6 +176,7 @@ begin limits mind state match =
   sight = max 1 (mind.thought.sight - mind.thought.fatigue * view.turns)
   quota = clamp 1 limits.surveySpots (Int.ceil (Int.toNumber (Array.length spots * sight) / 100.0))
 
+-- | 番の人を除いた参加者。
 others :: Match -> Array Player
 others match = fromMaybe match.players (Array.deleteAt match.turn match.players)
 
@@ -224,9 +227,10 @@ pauseMs :: Limits -> Mind -> Game.Game -> Match -> Gen -> Tuple Int Gen
 pauseMs limits { thought } game match gen = Tuple (maybe hurried (\ms -> min hurried (ms / limits.pauseShare)) time) next
   where
   time = left game match
+  -- 0 から 200 までの数から 100 を引き、-100% から 100% までのばらつきにする。sway も百分率なので、100 で2度割る
   Tuple roll next = below 201 gen
   swayed = Int.toNumber thought.think * (1.0 + Int.toNumber (thought.sway * (roll - 100)) / 10000.0)
-  whole = (_ * 1000) <$> game.setup.settings.timeLimitSeconds
+  whole = inMs <$> game.setup.settings.timeLimitSeconds
   pressed = case game.state.timeLeftMs, whole of
     Just rest, Just full -> rest * limits.hurryShare < full
     _, _ -> false
@@ -420,6 +424,7 @@ placings setup state spot each = each \letter move from -> case Array.filter (is
 nearest :: Int -> (Pos -> Boolean) -> Setup -> State -> Array Pos -> Array Pos
 nearest limit there setup { board } cells = widen 2
   where
+  -- reach は、cells から何マス外側まで調べるか。始めの数と広げ方を変えても、速さが変わるだけで結果は同じ
   widen reach =
     let
       area =
@@ -441,6 +446,7 @@ nearest limit there setup { board } cells = widen 2
 
   lowest part = fromMaybe 0 (minimum (map part cells))
   highest part = fromMaybe 0 (maximum (map part cells))
+  -- 斜めも1マスと数えた、最も近い cells までの距離
   distance pos = fromMaybe 0 (minimum (map (\cell -> max (abs (cell.column - pos.column)) (abs (cell.row - pos.row))) cells))
 
 -- ------------------------------------------------------------------ 4. 決める
@@ -461,16 +467,3 @@ decide { mind: { thought }, view, found, gen } weighed =
       Tuple swing next = below (thought.whim * 2 + 1) before
     in
       { gen: next, scored: Array.snoc scored (Tuple (one.value + Int.toNumber (swing - thought.whim)) one) }
-
--- | 並びを無作為に入れ替える。広い盤面でも速いよう、乱数を付けて並べ替える。
-shuffled :: forall a. Array a -> Gen -> Tuple (Array a) Gen
-shuffled items gen = Tuple (map _.item (Array.sortWith _.roll rolled.items)) rolled.gen
-  where
-  rolled = rolls top gen items
-
--- | 1つずつに、limit 未満の乱数を付ける。
-rolls :: forall a. Int -> Gen -> Array a -> { items :: Array { roll :: Int, item :: a }, gen :: Gen }
-rolls limit gen items =
-  { items: Array.zipWith (\{ roll } item -> { roll, item }) drawn items, gen: maybe gen _.gen (Array.last drawn) }
-  where
-  drawn = Array.scanl (\before _ -> let Tuple roll next = below limit before.gen in { roll, gen: next }) { roll: 0, gen } items
