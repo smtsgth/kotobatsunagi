@@ -1,19 +1,23 @@
 -- | 判定に使う単語の一覧。
 -- |
--- | 約10万語あるので、読み込みを軽くするため、木や表を作らずに並べ替え済みの配列を二分探索する。
--- | 探す計算は1手ごとに何千回も使うので、Dictionary.js に書いて速くしてある。
+-- | 約10万語あるので、読み込むときは並べ替え済みの配列のまま持つ。探すための木(Tree)は、初めて探すときに作る。
+-- | 探す計算は1手ごとに何万回も使うので、Dictionary.js に書いて速くしてある。
 -- | 小さい文字は、一覧を作る時点(Tools.Dict)で大きい文字に直してある。
 module Core.Dictionary
   ( Dictionary
   , DictionaryError(..)
+  , Tree
   , contains
   , describeError
   , hasPrefix
+  , letterCount
   , lines
   , lowerBound
   , normalize
   , only
   , parse
+  , places
+  , tree
   , words
   ) where
 
@@ -24,14 +28,28 @@ import Core.Config (Tiles, letters)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..))
-import Data.Function.Uncurried (Fn2, runFn2)
-import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
-import Data.String (Pattern(..), joinWith, split, stripPrefix)
+import Data.Function.Uncurried (Fn2, mkFn2, runFn2)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.String (Pattern(..), joinWith, split)
 import Data.Tuple (Tuple(..))
 import Foreign.Object as Object
 
 -- | 文字コード順に並び、重複がないことを parse が確かめた一覧。
-newtype Dictionary = Dictionary (Array String)
+data Dictionary = Dictionary (Array String) Tree
+
+-- | 1文字進むごとに枝分かれする、単語の木。Core.Words の探索が、単語の続きを1文字ずつたどるのに使う。
+foreign import data Tree :: Type
+
+foreign import treeOf :: Array String -> Tree
+
+foreign import containsImpl :: Fn2 Tree String Boolean
+
+foreign import hasPrefixImpl :: Fn2 Tree String Boolean
+
+foreign import onlyImpl :: Fn2 (Fn2 Int String Boolean) (Array String) (Array String)
+
+-- | 語の文字数。Data.String.CodePoints の length と同じ数を、文字に分けずに数える。
+foreign import letterCount :: String -> Int
 
 foreign import lowerBoundImpl :: Fn2 (Array String) String Int
 
@@ -61,12 +79,26 @@ describeError = case _ of
 
 -- | すべての単語。
 words :: Dictionary -> Array String
-words (Dictionary list) = list
+words (Dictionary list _) = list
+
+-- | 単語の木。
+tree :: Dictionary -> Tree
+tree (Dictionary _ found) = found
+
+listed :: Array String -> Dictionary
+listed list = Dictionary list (treeOf list)
 
 -- | 条件に合う単語だけの一覧。条件には、一覧の中の位置と単語を渡す。並び順は変わらない。
 only :: (Int -> String -> Boolean) -> Dictionary -> Dictionary
-only keep (Dictionary list) =
-  Dictionary (Array.catMaybes (Array.mapWithIndex (\index word -> if keep index word then Just word else Nothing) list))
+only keep (Dictionary list _) = listed (runFn2 onlyImpl (mkFn2 keep) list)
+
+-- | 渡した語が、一覧の中のどこにあるか。一覧にない語は飛ばす。
+places :: Dictionary -> Array String -> Array Int
+places (Dictionary list _) = Array.mapMaybe \word ->
+  let
+    index = lowerBound list word
+  in
+    if list !! index == Just word then Just index else Nothing
 
 -- | 小さい文字を、対応表に従って大きい文字に直す。
 normalize :: Tiles -> String -> String
@@ -83,8 +115,8 @@ parse :: Tiles -> String -> Either DictionaryError Dictionary
 parse tiles source =
   if Array.null list then Left Empty
   else if descent >= 0 then Left (OutOfOrder (descent + 1))
-  else if not suspicious then Right (Dictionary list)
-  else maybe (Right (Dictionary list)) (Left <<< UnknownLetter <<< (_ + 1)) (Array.findIndex unknown list)
+  else if not suspicious then Right (listed list)
+  else maybe (Right (listed list)) (Left <<< UnknownLetter <<< (_ + 1)) (Array.findIndex unknown list)
   where
   list = lines source
   -- 前の行が次の行以上なら、並び順の誤りか重複
@@ -100,9 +132,8 @@ lowerBound list word = runFn2 lowerBoundImpl list word
 
 -- | 一覧にある単語か。
 contains :: Dictionary -> String -> Boolean
-contains (Dictionary list) word = maybe false (_ == word) (list !! lowerBound list word)
+contains = runFn2 containsImpl <<< tree
 
 -- | word で始まる語があるか。word そのものも含む。
 hasPrefix :: Dictionary -> String -> Boolean
-hasPrefix (Dictionary list) word =
-  isJust (list !! lowerBound list word >>= stripPrefix (Pattern word))
+hasPrefix = runFn2 hasPrefixImpl <<< tree

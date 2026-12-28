@@ -28,8 +28,7 @@ play :: Setup -> State -> Path -> Either Rejection (Array Event)
 play setup state path = do
   tiles <- lmap InvalidPath (validate (lengths setup) state.board path)
   made <- judge setup state (joinWith "" (map _.letter tiles))
-  let cleared = { made: [ made ], ids: map _.id tiles }
-  pure [ Cleared cleared, Settled (collapse (refill setup.tiles.tiles) setup cleared state) ]
+  pure [ Cleared { made: [ made ], ids: map _.id tiles }, Settled (collapse (refill setup.tiles.tiles) setup [ made ] path state) ]
 
 -- | まだ使っておらず、今の盤面で作れる単語。空になったら終わり。countLimit を超えたら、そこで数えるのをやめる。
 words :: Setup -> State -> Set String

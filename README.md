@@ -290,7 +290,8 @@ index.html ─ Main ────────────────────
 
 - **題名画面:** 設定ファイルは、`vite.config.js` が `index.html` に書き足す指定で、プログラムと同時に読み始めます。そろったらすぐに題名画面を出し、単語の一覧、絵柄、意味の順に後から読みます。単語が届く前に「始める」を押すと、届くのを待って始まります。
 - **描画:** `UI/Play/Board.purs` は、マスと駒の見え方が変わったときだけ描き直します。時計が進んだだけなら、盤面には触れません。大きな盤面では、見えている範囲の近くだけを描きます。
-- **計算:** 単語を探すときは、辞書の語の始まりにならない並びをすぐに捨てます。1手の後は、変わったマスを通る並びだけを読みます。
+- **計算:** 単語の一覧は、初めて探すときに、1文字進むごとに枝分かれする木に直します。盤面の文字をたどりながら木を1段ずつ進み、続く語がなくなった所で止まります。1手の後と連鎖では、変わったマスを通る並びだけを読みます。くり返しの多いこの計算だけは JavaScript(`Dictionary.js`、`Words.js`)で書いてあります。
+- **CPU の思考:** 単語ができない手は、打たずに見分けます。打った後の盤面を作るのは、先を読む手だけです。先読みは1マスずつ区切って進めるので、広い盤面でも画面は止まりません。`versus.json` の `budgetMs` を過ぎると、読み終えた手の中から選びます。
 
 ### ファイル
 
@@ -300,11 +301,11 @@ index.html ─ Main ────────────────────
 | `src/Core/Config.purs` | 設定の型と、選んだ設定から決まること。`Config/Parse.purs` は JSON の読み込みと検査、`Config/Decode.purs` は JSON を項目の場所つきで読む部品 |
 | `src/Core/Bundled.purs`、`Bundled.js` | ビルドで中に入れる `messages.json`、`constants.json`、`files.json` の型と読み込み |
 | `src/Core/Sound.purs` | 譜面を、鳴らす時刻と高さの一覧に直す |
-| `src/Core/Dictionary.purs`、`Dictionary.js` | 単語の一覧の読み込みと検索 |
+| `src/Core/Dictionary.purs`、`Dictionary.js` | 単語の一覧の読み込みと、検索に使う木 |
 | `src/Core/Meanings.purs` | 作った単語の意味を引く。ファイルは大きいので、`UI.App` がタイトルを出した後に読む |
 | `src/Core/Random.purs` | 種から同じ列を返す乱数 |
 | `src/Core/Board.purs` | 盤面と、駒の削除、落下、補充 |
-| `src/Core/Words.purs` | 盤面から単語を読む。経路の検査、作れる単語の探索、一直線の並び |
+| `src/Core/Words.purs`、`Words.js` | 盤面から単語を読む。経路の検査、作れる単語の探索、一直線の並び |
 | `src/Core/State.purs` | プレイの状態と、どの操作でも同じ処理(始め方、単語の判定、得点、ヒントの選び方) |
 | `src/Core/Mode/` | 操作ごとの決まり。`Trace` なぞる、`Swap` 隣と入替え、`Place` 置く |
 | `src/Core/Game.purs` | 操作に応じて `Mode` を呼び分ける入口 |
