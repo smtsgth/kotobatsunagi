@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" preserveAspectRatio="none">
+  <path d="M0 0H100V100H0Z" fill="#fbd9e2"/>
+  <defs><path id="p" d="M0 0C-.6 -.35 -.5 -.9 -.14 -1L0 -.84L.14 -1C.5 -.9 .6 -.35 0 0Z"/><g id="f"><use href="#p" transform="rotate(0)"/><use href="#p" transform="rotate(72)"/><use href="#p" transform="rotate(144)"/><use href="#p" transform="rotate(216)"/><use href="#p" transform="rotate(288)"/></g></defs>
+  <g fill="#f3a9bf"><use href="#f" transform="translate(30 32) rotate(10) scale(20)"/><use href="#p" transform="translate(24 80) rotate(150) scale(10)"/></g>
+  <g fill="#fff3f6"><use href="#f" transform="translate(71 70) rotate(40) scale(17)"/><use href="#p" transform="translate(76 24) rotate(60) scale(10)"/></g>
+</svg>

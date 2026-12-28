@@ -14,5 +14,15 @@
   {"id": "nanohana", "name": "菜の花", "color": "#fdf5cd", "panel": "#fffcee", "ink": "#33340c", "button": "#33340c", "image": "backgrounds/nanohana.svg"},
   {"id": "kingyo", "name": "金魚", "color": "#e2f5f8", "panel": "#f6fdfe", "ink": "#0f2f42", "button": "#0f2f42", "image": "backgrounds/kingyo.svg"},
   {"id": "temari", "name": "手まり", "color": "#fff6e6", "panel": "#fffcf6", "ink": "#46201a", "button": "#46201a", "image": "backgrounds/temari.svg"},
-  {"id": "asagao", "name": "朝顔", "color": "#eef1fd", "panel": "#fafbff", "ink": "#231f55", "button": "#231f55", "image": "backgrounds/asagao.svg"}
+  {"id": "asagao", "name": "朝顔", "color": "#eef1fd", "panel": "#fafbff", "ink": "#231f55", "button": "#231f55", "image": "backgrounds/asagao.svg"},
+  {"id": "seigaiha-light", "name": "明るい青海波", "color": "#dcedf8", "panel": "#f6fbfe", "ink": "#12324f", "button": "#12324f", "image": "backgrounds/seigaiha-light.svg"},
+  {"id": "asanoha-light", "name": "明るい麻の葉", "color": "#e3f3dd", "panel": "#f7fcf5", "ink": "#17402a", "button": "#17402a", "image": "backgrounds/asanoha-light.svg"},
+  {"id": "ichimatsu-light", "name": "明るい市松", "color": "#edf2f4", "panel": "#fafcfd", "ink": "#24323b", "button": "#24323b", "image": "backgrounds/ichimatsu-light.svg"},
+  {"id": "shippo-light", "name": "明るい七宝", "color": "#f3eafa", "panel": "#fcf9fe", "ink": "#3d1f55", "button": "#3d1f55", "image": "backgrounds/shippo-light.svg"},
+  {"id": "yagasuri-light", "name": "明るい矢絣", "color": "#fcebf3", "panel": "#fffafc", "ink": "#4f1836", "button": "#4f1836", "image": "backgrounds/yagasuri-light.svg"},
+  {"id": "kikko-light", "name": "明るい亀甲", "color": "#fbf0dc", "panel": "#fffcf6", "ink": "#4a2d0e", "button": "#4a2d0e", "image": "backgrounds/kikko-light.svg"},
+  {"id": "sakura-light", "name": "明るい桜", "color": "#fbd3df", "panel": "#fff5f8", "ink": "#521b34", "button": "#521b34", "image": "backgrounds/sakura-light.svg"},
+  {"id": "hoshizora-light", "name": "明るい星空", "color": "#dfe5fb", "panel": "#f7f9ff", "ink": "#1c2452", "button": "#1c2452", "image": "backgrounds/hoshizora-light.svg"},
+  {"id": "take-light", "name": "明るい竹", "color": "#ecf6dc", "panel": "#fafdf5", "ink": "#23431f", "button": "#23431f", "image": "backgrounds/take-light.svg"},
+  {"id": "yuki-light", "name": "明るい雪", "color": "#eaf3fb", "panel": "#fafdff", "ink": "#1d3a54", "button": "#1d3a54", "image": "backgrounds/yuki-light.svg"}
 ]
