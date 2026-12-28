@@ -33,7 +33,7 @@ nameOf text index seat = if trim seat.name == "" then numbered text.seatUnnamed 
 numbered :: String -> Int -> String
 numbered template index = fill template [ Tuple "number" (show (index + 1)) ]
 
--- | 席、始める順、1手の時間、目標の点。
+-- | 席、始める順、パス、1手の時間、目標の点。
 versusPanel
   :: forall slots action
    . { text :: Text
@@ -62,6 +62,14 @@ versusPanel { text, info, versus, summary, choose, openMind, start, close } =
           , choose: \shuffled -> choose versus { shuffled = shuffled }
           }
       , choice
+          { name: "passing"
+          , label: text.pass
+          , options: [ true, false ]
+          , describe: if _ then text.passingOn else text.passingOff
+          , current: versus.passing
+          , choose: \passing -> choose versus { passing = passing }
+          }
+      , choice
           { name: "turn-time"
           , label: text.turnTime
           , options: info.choices.turnSeconds
@@ -77,7 +85,7 @@ versusPanel { text, info, versus, summary, choose, openMind, start, close } =
           , current: versus.goal
           , choose: \goal -> choose versus { goal = goal }
           }
-      , HH.p [ classes [ "small" ] ] [ HH.text text.howToVersus ]
+      , HH.p [ classes [ "small" ] ] [ HH.text (text.howToVersus <> if versus.passing then text.howToPass else text.howToNoPass) ]
       , only (not (enough versus)) (HH.p [ attr "role" "status" ] [ HH.text text.versusFew ])
       , HH.footer_
           [ HH.button [ HP.id "start-versus", HP.disabled (not (enough versus)), classes (given (not (enough versus)) "spent"), HE.onClick (const start) ]

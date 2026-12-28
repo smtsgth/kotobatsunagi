@@ -57,7 +57,7 @@ type Match =
   { players :: Array Player
   -- | 番の人の、players の中の位置
   , turn :: Int
-  -- | 続けてパスした数。全員が続けてパスしたら終わる
+  -- | 続けて手を打たなかった(パスか時間切れの)数。全員が続けて打たなかったら終わる
   , passes :: Int
   -- | この1手の残り時間
   , turnLeftMs :: Maybe Int
@@ -72,6 +72,8 @@ data Finish
   -- | 誰も手を打てない
   = Stuck
   | AllPassed
+  -- | パスなしの対戦で、全員が続けて1手の時間を使い切った
+  | AllLate
   | GoalReached
   -- | 全員が持ち時間を使い切った
   | OutOfTime
@@ -82,6 +84,7 @@ instance Show Finish where
   show = case _ of
     Stuck -> "Stuck"
     AllPassed -> "AllPassed"
+    AllLate -> "AllLate"
     GoalReached -> "GoalReached"
     OutOfTime -> "OutOfTime"
 
@@ -154,6 +157,7 @@ advance :: { game :: Game, match :: Match } -> Turn
 advance { game, match } = handOver { game, match: match { passes = 0 } }
 
 -- | 手を打たずに、次の人に回す。時間切れもこれで扱う。
+-- | パスなしの対戦では、時間切れのときだけ呼ぶ。手のない人は handOver が飛ばすので、呼ばなくても止まらない。
 -- | 持ち時間が尽きて抜けた人がいれば、残った人がもう一度打てるよう、パスを数え直す。
 pass :: { game :: Game, match :: Match } -> Turn
 pass { game, match } = handOver { game, match: match { passes = if Game.timeUp game then 0 else match.passes + 1 } }
@@ -163,7 +167,7 @@ handOver :: { game :: Game, match :: Match } -> Turn
 handOver { game, match } = case reached, remaining, find 1 of
   true, _, _ -> Finished GoalReached here
   _, [], _ -> Finished OutOfTime here
-  _, _, _ | match.passes >= Array.length remaining -> Finished AllPassed here
+  _, _, _ | match.passes >= Array.length remaining -> Finished (if match.versus.passing then AllPassed else AllLate) here
   _, _, Nothing -> Finished Stuck here
   _, _, Just next -> Next next
   where

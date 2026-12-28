@@ -12,6 +12,7 @@ import Core.Config (Directions(..), Hand(..))
 import Core.Records as Records
 import Data.Argonaut.Decode (class DecodeJson)
 import Data.Argonaut.Encode (class EncodeJson)
+import Data.Array as Array
 import Data.Maybe (Maybe(..))
 import Data.String (trim)
 import Effect.Aff (Aff)
@@ -44,6 +45,14 @@ spec = describe "App.Storage" do
       -- 途中のプレイは、始めたときの決まりのまま
       settings.directions `shouldEqual` Straight
       state.supply.nextId `shouldEqual` 30
+
+  it "パスを選べるようになる前の対戦を読め、パスありになる" do
+    kept Storage.prefs "versus-prefs" \prefs -> do
+      map _.passing prefs.versus `shouldEqual` Just true
+      (prefs.versus >>= _.turnSeconds) `shouldEqual` Just 30
+    kept Storage.game "versus-game" \{ match } -> do
+      map _.versus.passing match `shouldEqual` Just true
+      (_.score <$> (match >>= _.players >>> Array.head)) `shouldEqual` Just 40
 
   it "これまでの記録を読め、同じルールの記録として見つかる" do
     { rules } <- shipped
