@@ -5,20 +5,24 @@ module Core.Board
   ( Area
   , Board
   , module Config
+  , Letters
   , Placed
   , Supply
   , Tile
   , adjacent
   , cells
   , cellsIn
+  , crossings
   , draw
   , drawMany
   , empty
   , exists
   , gaps
+  , letterAt
   , neighbours
   , placed
   , placedIn
+  , present
   , put
   , refill
   , remove
@@ -36,10 +40,12 @@ import Core.Random (Gen, weighted)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Foldable (foldl)
-import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
+import Data.Function.Uncurried (Fn2, mkFn2)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing)
 import Data.Ord (abs)
 import Data.Set as Set
 import Data.Tuple (Tuple(..))
+import Partial.Unsafe (unsafePartial)
 
 -- | 文字の駒。id は1回のプレイの中で重ならず、画面が同じ駒の動きを追うのに使う。
 type Tile = { id :: Int, letter :: String }
@@ -76,6 +82,17 @@ tileAt board { column, row } = case board.columns !! column of
   Just tiles | Just tile <- tiles !! row -> tile
   _ -> Nothing
 
+-- | 列と段から文字を読む関数。駒がなければ空の文字列。単語を探す計算(Words.js)が、盤面を読むのに使う。
+type Letters = Fn2 Int Int String
+
+-- | 盤面を読む関数。1手ごとに何万回も使うので、範囲を確かめたら、途中の値を作らずに読む。
+letterAt :: Board -> Letters
+letterAt { size, columns } = mkFn2 \column row ->
+  if column < 0 || column >= size.columns || row < 0 || row >= size.rows then ""
+  else case unsafePartial (Array.unsafeIndex (Array.unsafeIndex columns column) row) of
+    Just { letter } -> letter
+    Nothing -> ""
+
 -- | 駒を置ける、空いているマスか。
 vacant :: Board -> Pos -> Boolean
 vacant board pos = exists board pos && isNothing (tileAt board pos)
@@ -103,11 +120,15 @@ whole { columns, rows } = { left: 0, right: columns - 1, bottom: 0, top: rows - 
 cellsIn :: Area -> Board -> Array Pos
 cellsIn area board
   | area.left > area.right || area.bottom > area.top = []
-  | otherwise = Array.filter (present board) (crossings (Array.range area.bottom area.top) (Array.range area.left area.right))
+  | otherwise = Array.filter (present board) (crossings area)
+
+-- | 範囲の中のすべてのマス。欠けも含む。並びは cells と同じ。
+crossings :: Area -> Array Pos
+crossings { left, right, bottom, top } = across (Array.range bottom top) (Array.range left right)
 
 -- | 段と列の組み合わせ。下の段から、同じ段では左の列から並べる。
-crossings :: Array Int -> Array Int -> Array Pos
-crossings rows columns = rows >>= \row -> columns <#> \column -> { column, row }
+across :: Array Int -> Array Int -> Array Pos
+across rows columns = rows >>= \row -> columns <#> \column -> { column, row }
 
 -- | 欠けていないマスか。盤面を渡したときに集合を作るので、続けて調べるときは盤面まで渡したものを使い回す。
 present :: Board -> Pos -> Boolean
@@ -122,40 +143,39 @@ placed board = placedIn (whole board.size) board
 
 -- | 範囲の中の駒。
 placedIn :: Area -> Board -> Array Placed
-placedIn area board = Array.mapMaybe (\pos -> { tile: _, pos } <$> tileAt board pos) (cellsIn area board)
+placedIn area board
+  | area.left > area.right || area.bottom > area.top = []
+  -- 欠けたマスには駒がないので、tileAt だけで除ける
+  | otherwise = Array.mapMaybe (\pos -> { tile: _, pos } <$> tileAt board pos) (crossings area)
 
 -- | 空いているマス。並びは cells と同じ。空きのない列は飛ばす。
 gaps :: Board -> Array Pos
 gaps board =
   if Array.null open then []
-  else Array.filter (\pos -> isNothing (tileAt board pos) && there pos) (crossings (Array.range 0 (board.size.rows - 1)) open)
+  else Array.filter (\pos -> isNothing (tileAt board pos) && there pos) (across (Array.range 0 (board.size.rows - 1)) open)
   where
   there = present board
   open = Array.catMaybes (Array.mapWithIndex (\column tiles -> if Array.any isNothing tiles then Just column else Nothing) board.columns)
 
--- | 番号の駒を消して空きにする。まだ落とさない。
-remove :: Array Int -> Board -> Board
-remove ids board = board { columns = map clear board.columns }
-  where
-  -- 消す駒のない列は、そのまま使う
-  clear tiles = if Array.any (maybe false gone) tiles then map (_ >>= keep) tiles else tiles
-  keep tile = if gone tile then Nothing else Just tile
-  gone tile = Array.elem tile.id ids
+-- | マスの駒を消して空きにする。まだ落とさない。
+remove :: Array Pos -> Board -> Board
+remove gone board = foldl (\rest pos -> put pos Nothing rest) board gone
 
--- | 上の駒を真下に落とす。途中の欠けは通り抜け、空きは上に集まる。
-settle :: Board -> Board
-settle board = board { columns = Array.mapWithIndex fall board.columns }
+-- | 番号の列だけ、上の駒を真下に落とす。途中の欠けは通り抜け、空きは上に集まる。
+-- | 広い盤面では、ほとんどの列は何も落ちないので、駒を消した列だけを渡す。
+settle :: Array Int -> Board -> Board
+settle indexes board = board { columns = foldl (\columns index -> fromMaybe columns (Array.modifyAt index (fall index) columns)) board.columns indexes }
   where
-  -- 駒で埋まった列は、何も落ちない
   fall column tiles =
-    if Array.length standing + Array.length lacking == board.size.rows then tiles
+    -- 欠けのない列は、下に詰めて残りを空きにするだけ
+    if Array.null lacking then standing <> Array.replicate (board.size.rows - Array.length standing) Nothing
     else (foldl land { rest: standing, landed: [] } (Array.range 0 (board.size.rows - 1))).landed
     where
-    standing = Array.catMaybes tiles
+    standing = Array.filter isJust tiles
     lacking = _.row <$> Array.filter (\pos -> pos.column == column) board.missing
     -- 下の段から順に、欠けていないマスへ残りの駒を1つずつ入れる
     land { rest, landed } row
-      | not (Array.elem row lacking) = { rest: Array.drop 1 rest, landed: Array.snoc landed (Array.head rest) }
+      | not (Array.elem row lacking) = { rest: Array.drop 1 rest, landed: Array.snoc landed (join (Array.head rest)) }
       | otherwise = { rest, landed: Array.snoc landed Nothing }
 
 -- | 駒を1個引く。補充が尽きていれば Nothing。
@@ -181,8 +201,11 @@ drawMany count weights supply = foldl add (Tuple [] supply) (Array.replicate cou
 
 -- | 空いたマスを、下の段から、同じ段では左の列から埋める。
 refill :: Array TileWeight -> Board -> Supply -> { board :: Board, supply :: Supply }
-refill weights board supply = { board: foldl fill board (Array.zip targets tiles), supply: left }
-  where
-  targets = gaps board
-  Tuple tiles left = drawMany (Array.length targets) weights supply
-  fill state (Tuple pos tile) = put pos (Just tile) state
+refill weights board supply
+  -- 尽きていれば、空きを探すまでもない
+  | supply.remaining == Limited 0 = { board, supply }
+  | otherwise = { board: foldl fill board (Array.zip targets tiles), supply: left }
+      where
+      targets = gaps board
+      Tuple tiles left = drawMany (Array.length targets) weights supply
+      fill state (Tuple pos tile) = put pos (Just tile) state
