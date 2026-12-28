@@ -1,7 +1,7 @@
 -- | 盤面から単語を読み取る関数をまとめたもの。操作ごとに読み方が違う。
 -- |
 -- | - なぞる操作は、指が通った「経路」を検査し(validate)、作れる単語をすべて探す(makeable、paths)。
--- | - 自動判定と置く操作は、縦横の「一直線の並び」を読む(everywhere、through、longest)。
+-- | - 「隣と入替え」と置く操作は、縦横の「一直線の並び」を読む(everywhere、through、longest)。
 -- |
 -- | 辞書にあるかどうかの最終判断は Core.State の judge が受け持ち、ここでは文字の並びだけを扱う。
 module Core.Words

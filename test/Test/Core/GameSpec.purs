@@ -68,7 +68,7 @@ spec = do
       movesLeft game `shouldEqual` 2
       movesLeft (game { state { made = [ { word: "ねこ", points: 40 }, { word: "さくら", points: 90 } ] } }) `shouldEqual` 0
 
-  describe "Core.Game の自動判定" do
+  describe "Core.Game の「隣と入替え」" do
     it "入れ替えてできた単語を消し、落ちてできた単語も続けて消す" do
       game <- example Config.Swap [ "とけい", "さらく", "ぬやま" ]
       let dry = game { state { supply { remaining = Limited 0 } } }
@@ -280,7 +280,7 @@ spec = do
       shown [ "ねこ" ] `shouldEqual` Just { cells: neko, tile: Nothing, letter: Nothing }
       shown [ "さくら" ] `shouldEqual` Just { cells: [ at 0 2, at 1 2 ], tile: Nothing, letter: Nothing }
 
-    it "自動判定では、入れ替えると単語ができる2つを示す" do
+    it "「隣と入替え」では、入れ替えると単語ができる2つを示す" do
       game <- example Config.Swap [ "さらく", "いぬま" ]
       map (_.hint) (hint game) `shouldEqual` Just { cells: [ at 1 1, at 2 1 ], tile: Nothing, letter: Nothing }
 
