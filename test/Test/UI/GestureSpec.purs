@@ -38,7 +38,7 @@ spec = do
       (press Nothing (taps [ a, b ])).selection `shouldEqual` []
     it "タップで選んだ後になぞり始めると、前の選択を捨てる" do
       (drag [ b, c ] (taps [ a ])).submit `shouldEqual` Just [ b, c ]
-  describe "UI.Gesture の自動判定" do
+  describe "UI.Gesture の「隣と入替え」" do
     it "上下左右の隣へ払うと、離す前に入れ替える" do
       (swapMove right (press (Just a) idle)).swap `shouldEqual` Just (Tuple a right)
     it "斜めへ払っても入れ替えない" do

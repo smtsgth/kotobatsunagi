@@ -58,7 +58,7 @@ refillText text = case _ of
 keepText :: Text -> Boolean -> String
 keepText text keep = if keep then text.keepOn else text.keepOff
 
--- | 自動判定と置く操作で、単語を読む向き。
+-- | 「隣と入替え」と置く操作で、単語を読む向き。
 directionsText :: Text -> Directions -> String
 directionsText text = case _ of
   Straight -> text.directionsStraight

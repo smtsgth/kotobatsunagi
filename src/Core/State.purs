@@ -150,7 +150,7 @@ dealUntil setup accept build = attempt setup.rules.dealAttempts
 lengths :: Setup -> Range
 lengths { rules, settings } = { min: minWordLength rules settings, max: rules.maxWordLength }
 
--- | 自動判定と置く操作での、一直線の並びの読み方。
+-- | 「隣と入替え」と置く操作での、一直線の並びの読み方。
 reading :: Setup -> Reading
 reading setup = { range: lengths setup, steps: steps setup.settings.directions }
 
@@ -205,7 +205,7 @@ award made state = state { score = foldl (\sum one -> sum + one.points) state.sc
 without :: Setup -> Array Int -> Board -> Board
 without { settings } ids board = if settings.keep then board else remove ids board
 
--- | 単語の駒を消し、上の駒を落とし、空いた所を fill で補充する。なぞる操作と自動判定で使う。
+-- | 単語の駒を消し、上の駒を落とし、空いた所を fill で補充する。なぞる操作と「隣と入替え」で使う。
 -- | 駒を残す設定では、得点を足すだけで盤面は変えない。
 collapse :: Filling -> Setup -> Cleared -> State -> State
 collapse fill setup { made, ids } state

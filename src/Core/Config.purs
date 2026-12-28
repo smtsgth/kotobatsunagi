@@ -142,7 +142,7 @@ controlNamed name = Array.find (\control -> controlName control == name) control
 controls :: Array Control
 controls = [ Trace, Swap, Place ]
 
--- | 自動判定と置く操作で、一直線に並んだ文字を読む向き。
+-- | 「隣と入替え」と置く操作で、一直線に並んだ文字を読む向き。
 -- |
 -- | - Straight: 横は左から右、縦は上から下
 -- | - Diagonal: Straight に、左から右へ読む斜めを足したもの
