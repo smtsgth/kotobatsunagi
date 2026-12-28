@@ -94,10 +94,10 @@ test("盤面の大きさ、得点の係数、補充の有無を、設定ファ�
   await expect(page.locator(".tile")).toHaveCount(14);
 });
 
-test("操作を自動判定に変え、入れ替えて単語を消せる", async ({ page }) => {
+test("操作を隣と入替えに変え、入れ替えて単語を消せる", async ({ page }) => {
   await open(page, { letters: ["ね", "こ", "と"], words: ["ねこと"] });
-  await setRules(page, { 操作: "自動判定" });
-  await expect(page.locator("#summary")).toContainText("自動判定");
+  await setRules(page, { 操作: "隣と入替え" });
+  await expect(page.locator("#summary")).toContainText("隣と入替え");
   await begin(page);
   await settled(page);
 
@@ -195,7 +195,7 @@ test("文言のファイルを読めなくても、理由を出す", async ({ pa
   await expect(page.locator("#failure")).toContainText("config/text.json を読み込めません");
 });
 
-for (const control of ["なぞる", "自動判定", "置く"])
+for (const control of ["なぞる", "隣と入替え", "置く"])
   test(`${control}の画面が、スクロールなしで収まり、駒は48px以上`, async ({ page }) => {
     await page.goto("./");
     await setRules(page, { 操作: control, 制限時間: "3分" });
@@ -586,6 +586,20 @@ test("縦と横を1マスずつ選べ、64×64でも画面に収まり、見え�
   await page.locator("#board-rows").fill("9");
   await page.locator("#close-rules").click();
   await expect(page.locator("#summary")).toContainText("37×9");
+});
+
+test("ルールの設定の「戻る」は、選んだものをやめて、開く前の設定で閉じる", async ({ page }) => {
+  await page.goto("./");
+  await setRules(page, { 盤面: "5×5" });
+  const before = await page.locator("#summary").textContent();
+  await press(page, "open-rules");
+  await choose(page, "操作", "置く");
+  await expect(page.locator("#summary")).not.toHaveText(before);
+  await press(page, "cancel-rules");
+  await expect(page.locator(".panel")).toHaveCount(0);
+  await expect(page.locator("#summary")).toHaveText(before);
+  await page.reload();
+  await expect(page.locator("#summary")).toHaveText(before);
 });
 
 test("大きな盤面では、ヒントの駒が見える所まで動く", async ({ page }) => {

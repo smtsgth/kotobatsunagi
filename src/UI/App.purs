@@ -50,7 +50,8 @@ data Screen
 
 -- | 今の画面の上に重ねるもの。
 data Overlay
-  = EditRules
+  -- | 開いたときの設定。「戻る」で、これに戻す
+  = EditRules Settings
   -- | 閉じたら、そのまま1人(Just Nothing)か対戦で始めるか。Nothing なら始めない
   | HowTo (Maybe (Maybe Versus))
   -- | 記録を消した直後か
@@ -92,6 +93,8 @@ data Action
   | Close
   -- 「ルールの設定」で選んだ
   | Choose Settings
+  -- 「ルールの設定」で選んだものをやめて、開く前の設定に戻す
+  | CancelRules Settings
   -- 「対戦の設定」で選んだ
   | ChooseVersus Versus
   -- 「設定」の画面。選ぶとすぐに効き、保存する。曲にかかわるもの以外は Change にまとめる
@@ -183,7 +186,7 @@ render { loaded, problems, glossary, prefs, settings, versus, records, saved, sc
           Nothing -> HH.text ""
       , button "start" (Start Nothing) text.start
       , button "open-versus" (Open EditVersus) text.versus
-      , button "open-rules" (Open EditRules) text.openRules
+      , button "open-rules" (Open (EditRules settings)) text.openRules
       , HH.footer_
           [ button "open-how-to" (Open (HowTo Nothing)) text.howTo
           , button "open-prefs" (Open (EditPrefs false)) text.prefs
@@ -198,7 +201,7 @@ render { loaded, problems, glossary, prefs, settings, versus, records, saved, sc
 
   maybeOverlay = case overlay of
     Nothing -> HH.text ""
-    Just EditRules -> dialog false (rulesPanel { text, rules, settings, choose: Choose, close: Close })
+    Just (EditRules before) -> dialog false (rulesPanel { text, rules, settings, choose: Choose, close: Close, cancel: CancelRules before })
     Just (HowTo _) -> dialog true (howTo text rules playing <> [ closing ])
     Just (EditPrefs cleared) -> dialog true
       ( prefsPanel
@@ -285,6 +288,11 @@ handleAction = case _ of
   Choose settings -> do
     H.modify_ _ { settings = settings }
     changePrefs _ { settings = Just settings }
+
+  CancelRules before -> do
+    changed <- H.gets (notEq before <<< _.settings)
+    when changed (handleAction (Choose before))
+    handleAction Close
 
   ChooseVersus versus -> do
     H.modify_ _ { versus = versus }

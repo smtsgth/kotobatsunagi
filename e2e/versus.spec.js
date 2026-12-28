@@ -42,7 +42,7 @@ test("CPU と1手ずつ交代し、それぞれに得点が入る", async ({ pag
   await expect(page.locator("#resume")).toHaveCount(0);
 });
 
-for (const control of ["自動判定", "置く"])
+for (const control of ["隣と入替え", "置く"])
   test(`CPU 4人だけでも、最後まで進む(${control})`, async ({ page }) => {
     await paced(page, 0);
     await open(page, { ...cats, rules: withDefaults({ control: control === "置く" ? "place" : "swap" }) });

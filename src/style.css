@@ -364,6 +364,8 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 .panel p { margin: 0; }
 /* 中身が長くても、閉じるボタンがいつも見えるようにする */
 .panel > footer { position: sticky; bottom: calc(var(--panel-padding) * -1); margin: 0 calc(var(--panel-padding) * -1) calc(var(--panel-padding) * -1); padding: 8px var(--panel-padding) var(--panel-padding); background: var(--panel); }
+/* 3つ並べるときは左右を詰め、幅360pxの画面でも1段に収める */
+.panel > footer:has(> :nth-child(3)) button { padding: 0 5px; }
 #result { font-size: 40px; font-weight: 700; line-height: 1.1; }
 .panel ul { margin: 8px 0 0; padding: 0; max-height: 30dvh; overflow: auto; list-style: none; }
 .panel li { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 4px 8px; }
