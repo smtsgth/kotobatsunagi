@@ -255,7 +255,7 @@ render state =
     , HH.footer_
         [ HH.button [ HP.id "hint", classes (given noHints "spent"), HP.disabled (state.phase /= Idle || isJust state.hint || noHints), HE.onClick (const UseHint) ]
             [ HH.text hintLabel ]
-        , only (isJust state.match) (HH.button [ HP.id "pass", HP.disabled (state.phase /= Idle), HE.onClick (const Pass) ] [ HH.text text.pass ])
+        , only (maybe false _.versus.passing state.match) (HH.button [ HP.id "pass", HP.disabled (state.phase /= Idle), HE.onClick (const Pass) ] [ HH.text text.pass ])
         , HH.button [ HP.id "pause", HP.disabled (state.phase /= Idle && state.phase /= Thinking), HE.onClick (const Pause) ] [ HH.text text.pause ]
         ]
     , case state.phase of
@@ -512,6 +512,7 @@ endText text = case _ of
   Matched finish -> case finish of
     Stuck -> text.overHeading
     AllPassed -> text.allPassed
+    AllLate -> text.allLate
     GoalReached -> text.goalReached
     OutOfTime -> text.timeUpHeading
 
