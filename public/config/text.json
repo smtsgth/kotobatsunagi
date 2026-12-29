@@ -10,6 +10,7 @@
   "toTitle": "タイトルへ",
   "loadingWords": "単語を読み込んでいます…",
 
+  "you": "あなた",
   "score": "{points}点",
   "best": "最高 {points}点",
   "timeLeft": "残り {minutes}:{seconds}",
@@ -155,7 +156,7 @@
   "partMeaning": "単語の意味",
   "partMeaningNote": "つないでいる途中の文字も、同じ欄に出ます。",
   "placeAuto": "おまかせ",
-  "placeHeader": "得点の横",
+  "placeHeader": "得点の下",
   "placeTop": "いちばん上",
   "placeAbove": "盤面の上",
   "placeBelow": "盤面の下",

@@ -52,8 +52,8 @@ body {
   .play.many:not(.hand-rows) { --most-rows: 2; }
 }
 .play.meaning-rows { --meaning-height: calc(var(--meaning-line) * var(--meaning-rows) + 2px); }
-/* 語数と補充を得点の段から出すと、その段は低くなり、1行と間の分が増える */
-.play.counted { --counts-room: 20px; }
+/* 語数と補充を得点の段から出すと、1行と間の分(36px)が増える。上下の余白を詰めて、増える分を20pxに抑える */
+.play.counted { --counts-room: 20px; padding-block: 8px; }
 /* 部品の順番。「設定」で選んだ位置(at-…)に、盤面に近づけたい順(--rank)で並べる。盤面の上と下で、順は逆になる */
 .at-top { --slot: 10; --side: 1; }
 .play > header { order: 20; }
@@ -68,15 +68,36 @@ body {
 #message { --rank: 3; }
 #hand { --rank: 4; }
 #counts, #word, #message, #hand { order: calc(var(--slot) + var(--rank) * var(--side)); }
-/* 矢印のボタンの分だけ、枠を低くする */
-.play.wide:not(.place) { --pan-room: var(--pan-height); }
+/* 盤面を動かして見るときは、枠の下の縁と、矢印のボタンの分だけ、枠を低くする。
+   UI/Browser.js が数として読むので、calc を使わずに px の値だけを渡す */
+.play.wide { --pan-room: var(--pan-height); }
+.play.wide.place { --pan-room: var(--board-room); }
 .play > header {
   width: 100%;
   max-width: var(--content-width);
   display: flex;
-  justify-content: space-between;
-  align-items: end;
+  flex-direction: column;
+  gap: 2px;
 }
+/* 得点表の下の1行。両端までいっぱいに広げて並べる */
+.play > header dl { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; white-space: nowrap; }
+/* 得点表。1人のプレイでも対戦でも、参加者の枠を同じ幅で並べる */
+#players { margin: 0; padding: 0; display: flex; gap: 4px; list-style: none; }
+#players li {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 4px;
+  display: grid;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: var(--panel);
+  text-align: center;
+  text-shadow: none;
+}
+/* 番の人 */
+#players li.now { border-color: var(--gold); background: var(--ink); color: var(--panel); }
+#players span { overflow: hidden; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
+#players b { font-variant-numeric: tabular-nums; line-height: 1.3; }
 h1, h2, h3 { margin: 0; line-height: 1.2; }
 /* 組紐に下げた木札 */
 h1 {
@@ -103,9 +124,9 @@ h1 span:nth-child(even) { translate: 0 5px; }
 h2 { font-size: 22px; }
 h3 { font-size: 16px; }
 dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-#score { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.2; }
-#best { margin: 0; min-height: 21px; font-size: 14px; }
-#time { font-size: 20px; font-weight: 700; line-height: 1.2; }
+/* 制限時間があって4つ並ぶときも、幅360pxの画面で1行に収まるよう、最高点だけ小さくする */
+#best { font-size: 14px; }
+#time { font-weight: 700; }
 /* 得点の段から出した、語数と補充 */
 #counts { width: 100%; max-width: var(--content-width); min-height: 24px; display: flex; justify-content: center; gap: 16px; }
 #word {
@@ -317,27 +338,9 @@ button:focus-visible { outline: var(--focus-line) var(--ink); outline-offset: 2p
 .play.versus { --chrome-height: var(--chrome-height-versus); --word-height: var(--word-height-place); padding-block: 8px; gap: 8px; }
 .play.versus.place { --chrome-height: var(--chrome-height-versus-place); }
 .play.versus.counted { --counts-room: 32px; }
-.versus > header { flex-direction: column; align-items: stretch; gap: 2px; }
-.versus dl { display: flex; justify-content: space-between; gap: 12px; }
-.versus #time { font-size: 16px; line-height: 1.5; }
 /* できた単語の行のほかに、次の人の番を1行で出す。行の数が変わっても盤面が動かないようにする */
 .play.versus { --score-line: 22px; --score-rest: 22px; }
 .versus #message { line-height: 22px; display: grid; align-content: center; }
-#players { margin: 0; padding: 0; display: flex; gap: 4px; list-style: none; }
-#players li {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 0 4px;
-  display: grid;
-  border: 2px solid transparent;
-  border-radius: 6px;
-  background: var(--panel);
-  text-align: center;
-  text-shadow: none;
-}
-#players li.now { border-color: var(--gold); background: var(--ink); color: var(--panel); }
-#players span { overflow: hidden; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
-#players b { font-variant-numeric: tabular-nums; line-height: 1.3; }
 /* ほかの人の番の間は、使えないボタンを薄くする */
 .versus > footer button:disabled { opacity: 0.5; cursor: default; }
 /* CPU の手持ちは裏向きに見せる */

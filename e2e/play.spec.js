@@ -34,6 +34,43 @@ test("マウスでなぞって単語を消すと、得点が入り、駒が補�
   await expect(page.locator(".tile")).toHaveCount(30);
 });
 
+test("1人のプレイの得点も、対戦と同じ得点表に「あなた」の名前で出る", async ({ page }) => {
+  await openWithCats(page);
+  const players = page.locator("#players li");
+  await expect(players).toHaveText(["あなた0点"]);
+  await expect(players).toHaveAttribute("aria-current", "true");
+  await makeCat(page);
+  await expect(players).toHaveText(["あなた40点"]);
+  // 1度も終えていないうちは、最高点を出さない
+  await expect(page.locator("#best")).toHaveCount(0);
+});
+
+test("制限時間と、桁の多い最高点があっても、得点表の下の1行に収まる", async ({ page }) => {
+  await open(page, { letters: ["ね", "こ"], words: ["こねこね", "ねこ"] });
+  await setRules(page, { 制限時間: "3分" });
+  await begin(page);
+  await makeCat(page);
+  await ready(page);
+  await press(page, "pause", "quit", "yes");
+  // 記録は端末のブラウザに残るので、得点だけを大きくして読み直す
+  await page.evaluate(() => {
+    const key = "letterclear.records";
+    localStorage.setItem(key, localStorage.getItem(key).replace('"score":40', '"score":12340'));
+  });
+  await page.reload();
+  await press(page, "start");
+  await ready(page);
+  await expect(page.locator("#best")).toHaveText("最高 12340点");
+  const row = await page.locator(".play > header dl").evaluate((list) => ({
+    over: list.scrollWidth - list.clientWidth,
+    middles: [...list.children].map((one) => one.getBoundingClientRect()).map(({ top, bottom }) => (top + bottom) / 2),
+  }));
+  expect(row.middles).toHaveLength(4);
+  expect(Math.max(...row.middles) - Math.min(...row.middles)).toBeLessThan(6);
+  expect(row.over).toBeLessThanOrEqual(0);
+  expect(await pageOverflow(page)).toEqual([0, 0]);
+});
+
 test("単語を作ると意味が出て、つなぐ間は文字に替わり、結果でも読める", async ({ page }) => {
   await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: "ねこ 猫:身軽な動物/根粉:根の粉\n" }));
   await openWithCats(page);

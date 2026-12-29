@@ -46,8 +46,8 @@
   --meaning-line: 21px;
   --word-height: 66px;
   --word-height-place: 44px;
-  /* 矢印のボタンを出すとき、残りの手の段が高くなる分 */
-  --pan-height: 24px;
+  /* 矢印のボタンを出すとき、残りの手の段が高くなる分(24px)と、枠の下の縁の分(--board-room) */
+  --pan-height: 34px;
   /* 部品の最大の幅。中身、重ねる画面の板、文字を選ぶ一覧、設定を読めないときの説明 */
   --content-width: 440px;
   --panel-width: 400px;
