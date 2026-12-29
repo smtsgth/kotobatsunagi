@@ -576,6 +576,10 @@ test("盤面の柄を選ぶと変わり、開き直しても残る", async ({ pa
   await choose(page, "盤面の柄", "藍染");
   await expect(board).toHaveCSS("background-color", "rgb(44, 90, 138)");
   await expect(board).toHaveCSS("background-image", /\/surfaces\/aizome\.svg/);
+  // 端と角のマスだけ、柄の上に明るい色を重ねる
+  await expect(page.locator(".cell.edge")).toHaveCount(18);
+  await expect(board).toHaveCSS("background-image", /^linear-gradient\(rgba\(255, 255, 255, 0\.5\)/);
+  await expect(page.locator(".cell:not(.edge)").first()).toHaveCSS("background-image", /^url\(/);
   await expectKept(page, "盤面の柄", "藍染");
 });
 
