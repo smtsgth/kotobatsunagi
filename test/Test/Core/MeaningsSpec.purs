@@ -49,5 +49,7 @@ spec = describe "Core.Meanings" do
     Array.sort marks `shouldEqual` Array.sort (map _.mark config.dictionary.meaningSources)
     Array.filter (not <<< Dictionary.contains dictionary) listed `shouldEqual` []
     Array.filter (\word -> let found = lookup meanings word in Array.null found || Array.any blank found) listed `shouldEqual` []
+    -- 意味と書き方だけの語は、同じ行に並ばない。並ぶのは、意味の文の「/」で語が切れたとき
+    Array.filter (\word -> explained word && Array.any (isNothing <<< _.meaning) (lookup meanings word)) listed `shouldEqual` []
     Array.filter (not <<< explained) (Dictionary.lines easy) `shouldEqual` []
     isNothing (Array.head listed) `shouldEqual` false
