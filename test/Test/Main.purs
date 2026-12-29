@@ -6,6 +6,7 @@ import Effect (Effect)
 import Test.App.PrefsSpec as PrefsSpec
 import Test.App.StorageSpec as StorageSpec
 import Test.Core.BoardSpec as BoardSpec
+import Test.Core.BriefSpec as BriefSpec
 import Test.Core.BundledSpec as BundledSpec
 import Test.Core.ConfigSpec as ConfigSpec
 import Test.Core.DictionarySpec as DictionarySpec
@@ -31,6 +32,7 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   BoardSpec.spec
   DictionarySpec.spec
   ReadingsSpec.spec
+  BriefSpec.spec
   MeaningsSpec.spec
   WordsSpec.spec
   GameSpec.spec

@@ -10,10 +10,12 @@ module Core.Meanings
   , Meanings
   , lookup
   , parse
+  , shortened
   ) where
 
 import Prelude
 
+import Core.Brief (brief)
 import Core.Config (MeaningSource)
 import Core.Dictionary (lines, lowerBound)
 import Data.Array (find, (!!))
@@ -22,7 +24,8 @@ import Data.String (Pattern(..), indexOf, lastIndexOf, split, splitAt, stripPref
 import Data.String as String
 
 -- | 文字コード順に並んだ行。並びは tools/meanings.mjs が単語の一覧からそろえる。
-newtype Meanings = Meanings { sources :: Array MeaningSource, list :: Array String }
+-- | short なら、引いた意味を簡素な説明にする。
+newtype Meanings = Meanings { sources :: Array MeaningSource, list :: Array String, short :: Boolean }
 
 -- | 1つの読みに当たる語の1つ。form は漢字などの書き方、source は引用した意味の出典の名前。
 type Entry = { form :: String, meaning :: Maybe String, source :: Maybe String }
@@ -35,11 +38,17 @@ data Glossary
 
 -- | meanings.txt の中身を、読みから引ける形にする。
 parse :: Array MeaningSource -> String -> Meanings
-parse sources text = Meanings { sources, list: lines text }
+parse sources text = Meanings { sources, list: lines text, short: false }
+
+-- | 今の説明の代わりに、簡素な説明を引くようにする。false なら元に戻す。
+shortened :: Boolean -> Glossary -> Glossary
+shortened short = case _ of
+  Ready (Meanings meanings) -> Ready (Meanings meanings { short = short })
+  other -> other
 
 -- | 読みに当たる語。よく使う順に並ぶ。一覧になければ空。
 lookup :: Meanings -> String -> Array Entry
-lookup (Meanings { sources, list }) word = fromMaybe [] do
+lookup (Meanings { sources, list, short }) word = fromMaybe [] do
   -- 区切りの空白はどのかなよりも前に並ぶので、その語の行がちょうど見つかる
   line <- list !! lowerBound list key
   map entry <<< split (Pattern "/") <$> stripPrefix (Pattern key) line
@@ -52,7 +61,7 @@ lookup (Meanings { sources, list }) word = fromMaybe [] do
         { before: form, after } = splitAt index source
         { meaning, mark } = cited (String.drop 1 after)
       in
-        { form, meaning: Just meaning, source: _.name <$> (mark >>= \one -> find (eq one <<< _.mark) sources) }
+        { form, meaning: Just (if short then brief word meaning else meaning), source: _.name <$> (mark >>= \one -> find (eq one <<< _.mark) sources) }
   -- 「@」は意味の文には出ない。tools/meanings.mjs が全角に直してある
   cited said = case lastIndexOf (Pattern "@") said of
     Nothing -> { meaning: said, mark: Nothing }

@@ -520,6 +520,10 @@ type Text =
   , secondsMore :: String
   , turnAlways :: String
   , turnChosen :: String
+  , brief :: String
+  , briefOff :: String
+  , briefOn :: String
+  , briefNote :: String
   , meaningSources :: String
   , meaningSourcesNote :: String
   , clearRecords :: String

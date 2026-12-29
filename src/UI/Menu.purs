@@ -177,6 +177,14 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
   , designs
   , swatches "surface" text.surface loaded.surfaces prefs.surface \id -> change _ { surface = Just id }
   , swatches "background" text.background loaded.backgrounds prefs.background \id -> change _ { background = Just id }
+  , choiceWith { enabled: const true, note: text.briefNote }
+      { name: "brief"
+      , label: text.brief
+      , options: [ false, true ]
+      , describe: if _ then text.briefOn else text.briefOff
+      , current: Prefs.brief prefs
+      , choose: \on -> change _ { brief = Just on }
+      }
   , display
   , credits
   , button "clear-records" clear text.clearRecords

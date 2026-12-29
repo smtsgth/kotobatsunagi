@@ -61,6 +61,30 @@ test("引用した意味には出典の名前が付き、設定で出典とラ�
   await expect(sources.getByRole("link", { name: "CC BY-SA 4.0" }).first()).toHaveAttribute("href", /^https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\//);
 });
 
+test("単語の説明は、くわしいものと簡素なものを、プレイの途中でも切り替えられ、開き直しても残る", async ({ page }) => {
+  const body = "こねこね 粉:こねる\nねこ 猫:身軽な動物。人に飼われる。@k/根粉:（主に）根の粉である\n";
+  await page.route("**/dict/meanings.txt", (route) => route.fulfill({ body }));
+  await openWithCats(page);
+  await makeCat(page);
+  const shown = page.locator("#word p");
+  await expect(shown).toHaveText(["猫: 身軽な動物。人に飼われる。(ウィクショナリー)", "根粉: （主に）根の粉である"]);
+  await ready(page);
+  await press(page, "pause", "prefs");
+  await choose(page, "単語の説明", "簡素");
+  await press(page, "close", "back");
+  await expect(shown).toHaveText(["猫: 身軽な動物(ウィクショナリー)", "根粉: 主に根の粉"]);
+  await press(page, "pause", "prefs");
+  await choose(page, "単語の説明", "くわしい");
+  await press(page, "close", "back");
+  await expect(shown).toHaveText(["猫: 身軽な動物。人に飼われる。(ウィクショナリー)", "根粉: （主に）根の粉である"]);
+  await press(page, "pause", "prefs");
+  await choose(page, "単語の説明", "簡素");
+  await press(page, "close", "quit", "yes");
+  // 終わった後の一覧も、選んだほうで出る
+  await expect(page.getByRole("dialog").locator("li p")).toHaveText(["猫: 身軽な動物(ウィクショナリー)", "根粉: 主に根の粉"]);
+  await expectKept(page, "単語の説明", "簡素");
+});
+
 test("意味を読み込めなくても遊べる", async ({ page }) => {
   await page.route("**/dict/meanings.txt", (route) => route.abort());
   await openWithCats(page);

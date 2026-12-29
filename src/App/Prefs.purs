@@ -1,6 +1,7 @@
 -- | 「設定」の画面で選んだ値と、そこから決まること(音量、流す曲、使う柄)。
 module App.Prefs
   ( Prefs
+  , brief
   , chosen
   , designMixed
   , display
@@ -49,6 +50,8 @@ type Prefs =
   , versus :: Maybe Versus
   -- | 表示の位置、行の数、時間。Nothing は display.json の初期値
   , display :: Maybe Display
+  -- | 単語の意味を、簡素な説明で出すか。Nothing は出さない
+  , brief :: Maybe Boolean
   }
 
 -- | まだ何も選んでいないとき。
@@ -65,6 +68,7 @@ fresh =
   , design: Nothing
   , versus: Nothing
   , display: Nothing
+  , brief: Nothing
   }
 
 -- | 曲の id の代わりに保存する、音楽を流さないという印。
@@ -82,6 +86,10 @@ chosen id options = (id >>= (withId <@> options)) <|> Array.head options
 -- | 表示の位置、行の数、時間。
 display :: DisplayInfo -> Prefs -> Display
 display info prefs = maybe info.defaults (usable info) prefs.display
+
+-- | 単語の意味を、簡素な説明で出すか。
+brief :: Prefs -> Boolean
+brief prefs = prefs.brief == Just true
 
 -- | 流す曲。空なら流さない。
 playlist :: Sound -> Prefs -> Array Tune

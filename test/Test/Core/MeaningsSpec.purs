@@ -3,7 +3,7 @@ module Test.Core.MeaningsSpec (spec) where
 import Prelude
 
 import Core.Dictionary as Dictionary
-import Core.Meanings (lookup, parse)
+import Core.Meanings (Glossary(..), lookup, parse, shortened)
 import Data.Array as Array
 import Data.Maybe (Maybe(..), isJust, isNothing)
 import Data.String (Pattern(..), split)
@@ -33,6 +33,17 @@ spec = describe "Core.Meanings" do
       meanings = parse [ source ] "はし 橋:川に掛けるもの@k/箸:食べ物を挟む棒\n"
     lookup meanings "はし" `shouldEqual`
       [ { form: "橋", meaning: Just "川に掛けるもの", source: Just "辞典" }, { form: "箸", meaning: Just "食べ物を挟む棒", source: Nothing } ]
+
+  it "簡素な説明に切り替えられ、出典はそのまま付き、元にも戻せる" do
+    let
+      source = { mark: "k", name: "辞典", url: "", license: "", licenseUrl: "" }
+      glossary = Ready (parse [ source ] "はし 橋:川に掛けるもの。また、その工事。@k/箸\n")
+      found = case _ of
+        Ready meanings -> lookup meanings "はし"
+        _ -> []
+      bridge words = [ { form: "橋", meaning: Just words, source: Just "辞典" }, { form: "箸", meaning: Nothing, source: Nothing } ]
+    found (shortened true glossary) `shouldEqual` bridge "川に掛けるもの"
+    found (shortened false (shortened true glossary)) `shouldEqual` bridge "川に掛けるもの。また、その工事。"
 
   it "同梱の意味の一覧は、単語の一覧と同じ並びで、どの行も引け、やさしい語にはすべて意味がある" do
     config <- shipped

@@ -13,7 +13,7 @@ import App.Prefs as Prefs
 import App.Storage (Kept, Saved)
 import App.Storage as Storage
 import Core.Config (Settings, freeLetters, letters, offers, tilesFor)
-import Core.Meanings (Glossary(..))
+import Core.Meanings (Glossary(..), shortened)
 import Core.Records (Records)
 import Core.Records as Records
 import Core.State (Setup)
@@ -170,7 +170,7 @@ render { loaded, problems, glossary, prefs, settings, versus, records, saved, sc
       HH.slot (Proxy :: Proxy "play") unit Play.component
         { setup
         , text
-        , glossary
+        , glossary: shortened (Prefs.brief prefs) glossary
         , ui: loaded.config.ui
         , versus: loaded.config.versus
         , display: Prefs.display loaded.config.display prefs

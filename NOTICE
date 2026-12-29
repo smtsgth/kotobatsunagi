@@ -25,6 +25,7 @@ public/dict/LICENSE-2.0.txt、含まれる UniDic と NEologd の表示は publi
   CC BY-SA 4.0 で配布する。元の記事は、その書き方を見出しにして探せる。
 - SudachiDict core 20261015: 漢字などの書き方。ライセンスは上と同じ。
 加工の手順は tools/quotes.mjs と tools/meanings.mjs にある。
+画面の設定で「簡素」を選ぶと、これらの説明の一部をさらに省いて出す。手順は src/Core/Brief.js にある。
 
 画面の文字には、Zen Maru Gothic (https://github.com/googlefonts/zen-marugothic) から必要な
 文字だけを取り出したフォントを使う。SIL Open Font License 1.1 で配布されていて、全文は
