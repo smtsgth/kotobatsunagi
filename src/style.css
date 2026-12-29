@@ -224,7 +224,14 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   font: calc(var(--tile-size) * var(--letter-ratio)) / 1 var(--letter-font);
 }
 /* 単語になった駒。色だけに頼らず見分けられるよう、角も丸くする。消える設定では、消えていく間だけ見える */
-.tile.joined > span { background: var(--joined); color: var(--joined-ink); border: min(2px, var(--tile-size) * 0.05) solid var(--joined-edge); border-radius: var(--joined-radius); }
+.tile.joined > span {
+  /* 柄の線を残したまま色味だけを変える */
+  background: linear-gradient(var(--joined-tint), var(--joined-tint)), var(--tile-face);
+  background-blend-mode: multiply, normal;
+  border: min(4px, var(--tile-size) * 0.07) solid var(--joined);
+  border-radius: var(--joined-radius);
+  box-shadow: inset 0 0 0 min(2px, var(--tile-size) * 0.03) var(--joined-edge);
+}
 .tile.selected > span, .hand-tile.selected > span, .figure i.marked { background: var(--selected); color: var(--selected-ink); }
 .tile.selected > span, .hand-tile.selected > span { border: min(4px, var(--tile-size) * 0.085) solid var(--selected-edge); }
 /* 押したまま動かしている手持ちの駒。指に付いてくる */
