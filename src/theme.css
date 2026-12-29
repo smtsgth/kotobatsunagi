@@ -14,10 +14,12 @@
   /* 盤面の柄は config/surfaces.json で上書きする */
   --board: #c98d3d;
   --board-line: #8a5a1d;
-  --board-rim: #1d1210;
+  --board-rim: #ffe9bd;
   --board-picture: none;
   /* 盤面の端と角のマスで、柄に重ねて明るくする色 */
   --edge-light: rgb(255 255 255 / 0.5);
+  /* 盤面の縁を囲む線。盤面の金具(decor/corners.svg)と揃えた、明るい金 */
+  --board-gold: #ffdf8e;
   --gold: #dcae4a;
   /* 駒の柄は config/designs.json で上書きする */
   --tile-face: var(--tile);
