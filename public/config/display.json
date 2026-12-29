@@ -1,0 +1,30 @@
+{
+  "defaults": {
+    "counts": { "place": "header", "rows": null, "seconds": null },
+    "hand": { "place": "below", "rows": null, "seconds": null },
+    "score": { "place": "above", "rows": 1, "seconds": null },
+    "meaning": { "place": "auto", "rows": null, "seconds": null }
+  },
+  "choices": {
+    "counts": {
+      "place": ["header", "top", "above", "below", "bottom"],
+      "rows": [null],
+      "seconds": [null]
+    },
+    "hand": {
+      "place": ["top", "above", "below", "bottom"],
+      "rows": [null, 1, 2, 3, 4, 5, 6],
+      "seconds": [null]
+    },
+    "score": {
+      "place": ["top", "above", "below", "bottom"],
+      "rows": [1, 2, 3, 4, 5],
+      "seconds": [null, 1, 2, 3, 5, 10, 20]
+    },
+    "meaning": {
+      "place": ["auto", "top", "above", "below", "bottom"],
+      "rows": [null, 1, 2, 3, 4, 5, 6, 8],
+      "seconds": [null, 3, 5, 10, 20, 30]
+    }
+  }
+}

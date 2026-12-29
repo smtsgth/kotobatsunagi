@@ -53,6 +53,7 @@ module Core.Config
 import Prelude
 
 import Core.Config.Decode (letters) as Decode
+import Core.Display (DisplayInfo)
 import Core.Sound (Sound)
 import Core.Versus (VersusInfo)
 import Data.Argonaut.Core (toString)
@@ -470,6 +471,30 @@ type Text =
   , designMixed :: String
   , surface :: String
   , background :: String
+  -- 表示の位置と行の数。part… は表示の名前、place… は置く所
+  , display :: String
+  , displayNote :: String
+  , displayPlace :: String
+  , displayRows :: String
+  , displaySeconds :: String
+  , displayReset :: String
+  , partCounts :: String
+  , partHand :: String
+  , partHandNote :: String
+  , partScore :: String
+  , partScoreNote :: String
+  , partMeaning :: String
+  , partMeaningNote :: String
+  , placeAuto :: String
+  , placeHeader :: String
+  , placeTop :: String
+  , placeAbove :: String
+  , placeBelow :: String
+  , placeBottom :: String
+  , rowsAuto :: String
+  , rowsCount :: String
+  , secondsAlways :: String
+  , secondsCount :: String
   , meaningSources :: String
   , meaningSourcesNote :: String
   , clearRecords :: String
@@ -608,6 +633,7 @@ type Config =
   , surfaces :: Array Surface
   , sound :: Sound
   , versus :: VersusInfo
+  , display :: DisplayInfo
   }
 
 -- ------------------------------------------------------- 選んだ設定から決まること

@@ -21,6 +21,7 @@ import Core.Bundled (Sources, files, fill, limits, messages)
 import Core.Config (Amount(..), Background, Config, Design, DictionaryInfo, Hand(..), Pos, Rules, Surface, Text, Tiles, Ui, allDirections, allowed, blank, controlName, controlNamed, controls, directionsName, directionsNamed, fits, notOffered, withId)
 import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, boolean, check, child, distinct, key, letters, nullable, number, object, oneLetter, oneOf, parseFile, satisfying, string, strings, within)
 import Core.Config.Decode (ConfigError(..), Problem(..), describeError) as Decode
+import Core.Display (parseDisplay)
 import Core.Sound (parseSound)
 import Core.Versus (parseVersus)
 import Data.Argonaut.Core (toNumber)
@@ -41,7 +42,7 @@ import Foreign.Object as Object
 -- | 渡された読み方で、すべての設定ファイルを読む。
 readSources :: forall m. Applicative m => (String -> m String) -> m Sources
 readSources read =
-  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, surfaces: _, sound: _, versus: _ }
+  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, surfaces: _, sound: _, versus: _, display: _ }
     <$> read files.rules
     <*> read files.tiles
     <*> read files.ui
@@ -52,13 +53,14 @@ readSources read =
     <*> read files.surfaces
     <*> read files.sound
     <*> read files.versus
+    <*> read files.display
 
 -- ---------------------------------------------------------- JSON の検査と変換
 
 -- | すべてのファイルを調べ、誤りはファイルごとに最初の1件を集めて返す。
 parseConfig :: Sources -> Either (Array ConfigError) Config
 parseConfig sources = toEither $
-  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, surfaces: _, sound: _, versus: _ }
+  { rules: _, tiles: _, ui: _, text: _, dictionary: _, backgrounds: _, designs: _, surfaces: _, sound: _, versus: _, display: _ }
     <$> collect (parseRules sources.rules)
     <*> collect (parseTiles sources.tiles)
     <*> collect (parseUi sources.ui)
@@ -69,6 +71,7 @@ parseConfig sources = toEither $
     <*> collect (parseSurfaces sources.surfaces)
     <*> collect (parseSound files.sound sources.sound)
     <*> collect (parseVersus files.versus sources.versus)
+    <*> collect (parseDisplay files.display sources.display)
   where
   -- V は、途中で止まる Either と違い、すべての誤りをつなげて残す
   collect :: forall a. Either ConfigError a -> V (Array ConfigError) a

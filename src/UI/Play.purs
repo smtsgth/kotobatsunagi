@@ -85,6 +85,8 @@ initialState input@{ setup, text } =
   , message: plain (openingText text setup.settings)
   , unfolded: false
   , explained: []
+  , faded: { score: false, meaning: false }
+  , showings: 0
   , hint: Nothing
   , tickedAt: Nothing
   , pauseNext: false
@@ -134,8 +136,11 @@ handleAction = case _ of
       Over end -> finish end
       _ -> open
 
-  -- プレイの間に変わるのは、音量と最高点だけ
-  Receive input -> H.modify_ _ { input = input }
+  -- プレイの間に変わるのは、音量、最高点、表示の出し方だけ。表示が変われば、盤面の見える範囲も変わる
+  Receive input -> do
+    before <- H.gets _.input.display
+    H.modify_ _ { input = input }
+    when (input.display /= before) look
 
   Tick -> do
     at <- H.liftEffect clock
@@ -237,10 +242,10 @@ handleAction = case _ of
   Quit -> finish ByPlayer
   Leave -> H.raise ToTitle
   Restart -> do
-    { input, match, tickedAt } <- H.get
+    { input, match, tickedAt, showings } <- H.get
     seed <- H.liftEffect (randomInt 0 top)
-    -- 時計は動き続けているので、前に進めた時刻は引き継ぐ
-    H.put ((initialState (input { start = New seed (_.versus <$> match) })) { tickedAt = tickedAt })
+    -- 時計と、前の単語を消すための待ちは動き続けているので、前に進めた時刻と回数は引き継ぐ
+    H.put ((initialState (input { start = New seed (_.versus <$> match) })) { tickedAt = tickedAt, showings = showings + 1 })
     onView showMiddle
     look
     open
@@ -502,11 +507,24 @@ showEvent words { event, made } = do
     Cleared { ids } -> do
       chime _.made
       H.modify_ _ { phase = Vanishing ids, explained = words, message = { made, note: "" }, unfolded = true }
+      fadeLater
       wait ui.vanishMs
     Settled state -> do
       H.modify_ _ { phase = Moving }
       showState state
       wait ui.fallMs
+
+-- | 今見せた単語の得点と意味を、選んだ表示時間が過ぎたら消す。
+-- | 待っている間に次の単語を見せたら、何もしない。その分は、次の単語のための待ちが消す。
+fadeLater :: forall slots m. MonadAff m => Run slots m Unit
+fadeLater = do
+  { showings, input: { display } } <- H.modify \s -> s { showings = s.showings + 1, faded = { score: false, meaning: false } }
+  let
+    after part fade = for_ part.seconds \seconds -> H.fork do
+      wait (Config.inMs seconds)
+      H.modify_ \s -> if s.showings == showings then s { faded = fade s.faded } else s
+  after display.score _ { score = true }
+  after display.meaning _ { meaning = true }
 
 -- | 1手が済んだ後、続けるか、終わるか、中断するかを決める。
 conclude :: forall slots m. MonadAff m => Run slots m Unit

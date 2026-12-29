@@ -3,6 +3,7 @@ module App.Prefs
   ( Prefs
   , chosen
   , designMixed
+  , display
   , effectStep
   , effectVolume
   , fresh
@@ -16,11 +17,12 @@ import Prelude
 
 import Control.Alt ((<|>))
 import Core.Config (Control, Settings, withId)
+import Core.Display (Display, DisplayInfo, usable)
 import Core.Sound (Sound, Tune)
 import Core.Versus (Versus)
 import Data.Array as Array
 import Data.Int as Int
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 
 -- | 端末に保存する形。項目の名前や型を変えると、それまでの保存は読めなくなる。
 -- | 項目を足すときは Maybe にすると、項目がない古い保存も読める。
@@ -45,6 +47,8 @@ type Prefs =
   , design :: Maybe String
   -- | 対戦の設定。Nothing は versus.json の初期値
   , versus :: Maybe Versus
+  -- | 表示の位置、行の数、時間。Nothing は display.json の初期値
+  , display :: Maybe Display
   }
 
 -- | まだ何も選んでいないとき。
@@ -60,6 +64,7 @@ fresh =
   , surface: Nothing
   , design: Nothing
   , versus: Nothing
+  , display: Nothing
   }
 
 -- | 曲の id の代わりに保存する、音楽を流さないという印。
@@ -73,6 +78,10 @@ designMixed = "mixed"
 -- | 選んだもの。選んでいないときや、選んだものが一覧からなくなったときは、先頭にする。
 chosen :: forall r. Maybe String -> Array { id :: String | r } -> Maybe { id :: String | r }
 chosen id options = (id >>= (withId <@> options)) <|> Array.head options
+
+-- | 表示の位置、行の数、時間。
+display :: DisplayInfo -> Prefs -> Display
+display info prefs = maybe info.defaults (usable info) prefs.display
 
 -- | 流す曲。空なら流さない。
 playlist :: Sound -> Prefs -> Array Tune

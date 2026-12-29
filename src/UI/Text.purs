@@ -17,6 +17,9 @@ module UI.Text
   , keepText
   , minWordLengthText
   , nameText
+  , placeText
+  , rowsText
+  , secondsText
   , openingText
   , refillText
   , rejectionText
@@ -32,6 +35,7 @@ import Prelude
 
 import Core.Bundled (fill)
 import Core.Config (Amount(..), BoardSize, Control(..), Directions(..), Hand(..), Rules, Settings, Text, blank, freeLetters, letters, minWordLength, withId)
+import Core.Display (Place(..))
 import Core.Meanings (Glossary(..), lookup)
 import Core.Records (Entry)
 import Core.State (Hint, Rejection(..), Setup, WordMade)
@@ -106,6 +110,26 @@ hintsText text = case _ of
   Limited 0 -> text.hintsNone
   Limited count -> counted text.hintsCount count
   Unlimited -> text.hintsUnlimited
+
+-- 以下は、「設定」で選ぶ、表示の出し方を言葉にする
+
+-- | 表示を置く所。
+placeText :: Text -> Place -> String
+placeText text = case _ of
+  Auto -> text.placeAuto
+  Header -> text.placeHeader
+  Top -> text.placeTop
+  Above -> text.placeAbove
+  Below -> text.placeBelow
+  Bottom -> text.placeBottom
+
+-- | 表示の行の数。
+rowsText :: Text -> Maybe Int -> String
+rowsText text = maybe text.rowsAuto (counted text.rowsCount)
+
+-- | 表示しておく時間。
+secondsText :: Text -> Maybe Int -> String
+secondsText text = maybe text.secondsAlways (counted text.secondsCount)
 
 -- | 得点。
 scoreText :: Text -> Int -> String
