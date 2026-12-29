@@ -10,15 +10,18 @@ import Prelude
 import App.Load (Loaded, Paint, variables)
 import App.Prefs (Prefs, chosen, designMixed, effectStep, musicOff, musicStep)
 import App.Prefs as Prefs
+import Core.Bundled (fill)
 import Core.Config (Control(..), Hand(..), Rules, Settings, Text, allowed, freeLetters, minWordLength, refills, withId)
-import Core.Display (Display, Part, PartChoices)
+import Core.Display (Display, Part, PartChoices, Span, fromTenths, tenths)
 import Data.Array as Array
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.Int as Int
+import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.String (joinWith)
 import Data.Tuple (Tuple(..))
 import Halogen.HTML as HH
+import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
-import UI.Panel (attr, button, choice, choiceWith, classes, level, only, picker)
+import UI.Panel (attr, button, choice, choiceWith, classes, level, levelWith, only, picker)
 import UI.Text (boardText, controlText, counted, directionsText, handText, hintsText, keepText, minWordLengthText, placeText, refillText, rowsText, secondsText, shapeText, timeLimitText)
 
 -- -------------------------------------------------------------- ルールの設定
@@ -214,25 +217,56 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
   display = HH.div [ HP.id "display", classes [ "group" ] ]
     [ HH.h3_ [ HH.text text.display ]
     , HH.p [ classes [ "small" ] ] [ HH.text text.displayNote ]
-    , part "counts" text.partCounts "" choices.counts shown.counts shown { counts = _ }
-    , part "hand" text.partHand text.partHandNote choices.hand shown.hand shown { hand = _ }
-    , part "score" text.partScore text.partScoreNote choices.score shown.score shown { score = _ }
-    , part "meaning" text.partMeaning text.partMeaningNote choices.meaning shown.meaning shown { meaning = _ }
+    , part "counts" text.partCounts "" none choices.counts shown.counts shown { counts = _ }
+    , part "hand" text.partHand text.partHandNote none choices.hand shown.hand shown { hand = _ }
+    , part "score" text.partScore text.partScoreNote none choices.score shown.score shown { score = _ }
+    , part "meaning" text.partMeaning text.partMeaningNote turning choices.meaning shown.meaning shown { meaning = _ }
     , button "reset-display" (change _ { display = Nothing }) text.displayReset
     ]
     where
     { choices } = config.display
     shown = Prefs.display config.display prefs
+    none = const ""
+    -- 意味が欄に収まらないとき、表示時間がどう効くか
+    turning timed = if timed then text.turnChosen else fill text.turnAlways [ Tuple "seconds" (secondsText text (Int.toNumber ui.turnMs / 1000.0)) ]
 
-  part :: String -> String -> String -> PartChoices -> Part -> (Part -> Display) -> HH.HTML slots action
-  part id label note options current set = HH.details [ HP.id ("display-" <> id) ]
+  -- timeNote は、時間を決めているかどうかに応じて、表示時間に添える文
+  part :: String -> String -> String -> (Boolean -> String) -> PartChoices -> Part -> (Part -> Display) -> HH.HTML slots action
+  part id label note timeNote options current set = HH.details [ HP.id ("display-" <> id) ]
     [ HH.summary_ [ HH.text label ]
     , only (note /= "") (HH.p [ classes [ "small" ] ] [ HH.text note ])
     , item "place" text.displayPlace options.place (placeText text) current.place current { place = _ }
     , item "rows" text.displayRows options.rows (rowsText text) current.rows current { rows = _ }
-    , item "seconds" text.displaySeconds options.seconds (secondsText text) current.seconds current { seconds = _ }
+    , maybe (HH.text "") time options.seconds
     ]
     where
+    save picked = change _ { display = Just (set picked) }
+
+    -- 表示時間。次の単語まで出すか、0.1秒ずつ選んだ時間だけ出す
+    time :: Span -> HH.HTML slots action
+    time { least, most, usual } = HH.div [ classes [ "group" ] ] $
+      [ choiceWith { enabled: const true, note: timeNote (isJust current.seconds) }
+          { name: id <> "-seconds"
+          , label: text.displaySeconds
+          , options: [ false, true ]
+          , describe: if _ then text.secondsChosen else text.secondsAlways
+          , current: isJust current.seconds
+          , choose: \timed -> save current { seconds = if timed then Just usual else Nothing }
+          }
+      ] <> maybe [] sliding current.seconds
+      where
+      lasting = save <<< current { seconds = _ } <<< Just <<< fromTenths
+      sliding seconds =
+        [ levelWith { step: 1, shown: secondsText text seconds, note: "" }
+            { name: id <> "-tenths", label: text.secondsLength, least: tenths least, top: tenths most, current: tenths seconds, choose: lasting, done: Nothing }
+        -- つまみでは0.1秒を合わせにくいので、1つずつ動かすボタンも置く
+        , HH.div [ classes [ "nudge" ] ]
+            [ nudge "less" text.secondsLess (tenths seconds - 1), nudge "more" text.secondsMore (tenths seconds + 1) ]
+        ]
+      nudge name words count = HH.button
+        [ HP.id (id <> "-" <> name), HP.disabled (not (between (tenths least) (tenths most) count)), HE.onClick (const (lasting count)) ]
+        [ HH.text words ]
+
     item :: forall a. Eq a => String -> String -> Array a -> (a -> String) -> a -> (a -> Part) -> HH.HTML slots action
     item name title values describe value put = only (Array.length values > 1) $ choice
       { name: id <> "-" <> name
@@ -240,7 +274,7 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
       , options: values
       , describe
       , current: value
-      , choose: \picked -> change _ { display = Just (set (put picked)) }
+      , choose: save <<< put
       }
 
   -- 意味を引用した出典と、そのライセンス。引用の条件なので、いつも見られるようにする

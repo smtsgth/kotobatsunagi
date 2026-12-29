@@ -35,7 +35,7 @@ import Prelude
 
 import Core.Bundled (fill)
 import Core.Config (Amount(..), BoardSize, Control(..), Directions(..), Hand(..), Rules, Settings, Text, blank, freeLetters, letters, minWordLength, withId)
-import Core.Display (Place(..))
+import Core.Display (Place(..), tenths)
 import Core.Meanings (Glossary(..), lookup)
 import Core.Records (Entry)
 import Core.State (Hint, Rejection(..), Setup, WordMade)
@@ -127,9 +127,11 @@ placeText text = case _ of
 rowsText :: Text -> Maybe Int -> String
 rowsText text = maybe text.rowsAuto (counted text.rowsCount)
 
--- | 表示しておく時間。
-secondsText :: Text -> Maybe Int -> String
-secondsText text = maybe text.secondsAlways (counted text.secondsCount)
+-- | 表示しておく時間。0.1秒の位まで書く。
+secondsText :: Text -> Number -> String
+secondsText text seconds = fill text.secondsCount [ Tuple "count" (show (count / 10) <> "." <> show (count `mod` 10)) ]
+  where
+  count = tenths seconds
 
 -- | 得点。
 scoreText :: Text -> Int -> String

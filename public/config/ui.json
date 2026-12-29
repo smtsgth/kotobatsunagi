@@ -3,6 +3,7 @@
   "vanishMs": 260,
   "fallMs": 300,
   "shakeMs": 300,
+  "turnMs": 5000,
   "tickMs": 100,
   "maxTickMs": 1000,
   "minTilePx": 48,

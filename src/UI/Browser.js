@@ -22,6 +22,21 @@ export const keepPictures = (addresses) => () => {
   }
 };
 
+// ------------------------------------------------------------- 意味の欄を測る
+
+// 見えない写しを欄に入れ、はみ出さないかを見る
+export const fits = (word) => (lines) => () => {
+  const probe = document.createElement("div");
+  probe.className = "meaning probe";
+  for (const line of lines) probe.appendChild(document.createElement("p")).textContent = line;
+  word.append(probe);
+  const inside = probe.scrollHeight <= probe.clientHeight;
+  probe.remove();
+  return inside;
+};
+
+export const letterFonts = () => document.fonts;
+
 // ------------------------------------------------------- 盤面を動かす、拡大する
 
 // 2本目より後の指ではないか

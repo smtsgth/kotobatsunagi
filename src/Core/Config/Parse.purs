@@ -252,6 +252,7 @@ parseUi = parseFile files.ui \at json -> do
   vanishMs <- key "vanishMs" (atLeast 0) at json
   fallMs <- key "fallMs" (atLeast 0) at json
   shakeMs <- key "shakeMs" (atLeast 0) at json
+  turnMs <- key "turnMs" (atLeast 1) at json
   tickMs <- key "tickMs" (atLeast 1) at json
   maxTickMs <- key "maxTickMs" (atLeast tickMs) at json
   minTilePx <- key "minTilePx" (atLeast 1) at json
@@ -271,7 +272,7 @@ parseUi = parseFile files.ui \at json -> do
   designShift <- key "designShift" (atLeast 0) at json
   designSamples <- key "designSamples" (atLeast 1) at json
   pure
-    { moveMs, vanishMs, fallMs, shakeMs, tickMs, maxTickMs, minTilePx, maxTilePx, zoomMinTilePx, zoomMaxTilePx, zoomStep, zoomWheelPx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, firstCells, panRatio, panMs, designShift, designSamples }
+    { moveMs, vanishMs, fallMs, shakeMs, turnMs, tickMs, maxTickMs, minTilePx, maxTilePx, zoomMinTilePx, zoomMaxTilePx, zoomStep, zoomWheelPx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, firstCells, panRatio, panMs, designShift, designSamples }
 
 -- | 文言を読む。
 parseText :: String -> Either ConfigError Text

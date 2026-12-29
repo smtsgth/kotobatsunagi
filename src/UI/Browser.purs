@@ -3,17 +3,20 @@
 -- | - Web Audio で曲と効果音を鳴らす(波形の計算は Synth.js)
 -- | - 盤面を、枠の中で動かし、拡大や縮小をする
 -- | - 絵柄を先に読んでおく
+-- | - 意味が欄に収まるかを測る
 -- | - 画面が隠れているかを調べる。web-html 4.1.1 の visibilityState は、誤って readyState を返すので使えない
 module UI.Browser
   ( ZoomLimits
   , addressOf
   , arrowRoom
+  , fits
   , followFingers
   , followVisibility
   , followWheel
   , isHidden
   , isPrimary
   , keepPictures
+  , letterFonts
   , panBy
   , playEffect
   , playMusic
@@ -31,6 +34,7 @@ import Data.Array as Array
 import Effect (Effect)
 import Web.DOM.Element (Element)
 import Web.Event.Event (Event)
+import Web.Event.EventTarget (EventTarget)
 
 -- | 効果音の音を、今から鳴らす。始めの引数は流し方、次は大きさ。
 foreign import playNotes :: Playback -> Number -> Array Note -> Effect Unit
@@ -42,6 +46,12 @@ foreign import addressOf :: String -> String
 
 -- | 画像を読み、画面を閉じるまで持っておく。
 foreign import keepPictures :: Array String -> Effect Unit
+
+-- | 意味の欄に、行の並びがスクロールなしで収まるか。
+foreign import fits :: Element -> Array String -> Effect Boolean
+
+-- | 書体のファイルを読み終えると loadingdone を知らせるもの。
+foreign import letterFonts :: Effect EventTarget
 
 -- | 1本目の指かマウスの出来事か。
 foreign import isPrimary :: Event -> Boolean

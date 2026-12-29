@@ -141,6 +141,7 @@ levelWith { step, shown, note } { name, label, least, top, current, choose, done
         , HP.max (Int.toNumber top)
         , HP.step (HP.Step (Int.toNumber step))
         , HP.value (show current)
+        , attr "aria-valuetext" shown
         , HE.onValueInput (choose <<< fromMaybe current <<< Int.fromString)
         , HE.handler' EventTypes.change (const done)
         ]

@@ -16,6 +16,7 @@ import Control.Monad.Rec.Class (forever)
 import Core.Board (Pos, tileAt, vacant)
 import Core.Config as Config
 import Core.Cpu (Thinking, begin, hasten, mindOf, pauseMs, step)
+import Core.Display (inMs)
 import Core.Game (Game, Move(..))
 import Core.Game as Game
 import Core.Match (Match, Player, Turn(..))
@@ -43,10 +44,11 @@ import Effect.Now (now)
 import Effect.Random (randomInt)
 import Halogen as H
 import Halogen.Query.Event (eventListener)
-import UI.Browser (arrowRoom, followFingers, followWheel, isHidden, isPrimary, panBy, playEffect, reveal, showMiddle, zoomBy, zoomable)
+import UI.Browser (arrowRoom, fits, followFingers, followWheel, isHidden, isPrimary, letterFonts, panBy, playEffect, reveal, showMiddle, zoomBy, zoomable)
 import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween, drawnArea, visible)
 import UI.Gesture as Gesture
-import UI.Play.View (Action(..), End(..), Input, Message, Output(..), Phase(..), Start(..), State, boardRef, render, viewRef)
+import UI.Pages (paginate)
+import UI.Play.View (Action(..), End(..), Input, Message, Output(..), Phase(..), Start(..), State, boardRef, meaningLines, render, selected, viewRef, wordRef)
 import UI.Play.View (Input, Output(..), Progress, Start(..)) as View
 import UI.Text (foundText, nameText, openingText, rejectionText)
 import Web.DOM.Element (DOMRect, Element, getBoundingClientRect)
@@ -85,6 +87,8 @@ initialState input@{ setup, text } =
   , message: plain (openingText text setup.settings)
   , unfolded: false
   , explained: []
+  , pages: []
+  , page: 0
   , faded: { score: false, meaning: false }
   , showings: 0
   , hint: Nothing
@@ -138,9 +142,12 @@ handleAction = case _ of
 
   -- プレイの間に変わるのは、音量、最高点、表示の出し方だけ。表示が変われば、盤面の見える範囲も変わる
   Receive input -> do
-    before <- H.gets _.input.display
+    before <- H.get
     H.modify_ _ { input = input }
-    when (input.display /= before) look
+    let changed = input.display /= before.input.display
+    when changed look
+    -- 意味は、遊び始めた後で届くこともある
+    when (changed || meaningLines input before.explained /= meaningLines before.input before.explained) repage
 
   Tick -> do
     at <- H.liftEffect clock
@@ -209,6 +216,9 @@ handleAction = case _ of
     look
     -- 画面に入ってきた駒が、上から落ちてくるように見えないようにする
     H.modify_ \s -> if s.phase == Idle then s { settledId = s.game.state.supply.nextId } else s
+  Refit -> do
+    handleAction Look
+    repage
   Pan x y -> do
     { panRatio, panMs } <- H.gets _.input.ui
     onView \view -> panBy panMs view (Int.toNumber x * panRatio) (Int.toNumber y * panRatio)
@@ -255,7 +265,9 @@ handleAction = case _ of
     screen <- H.liftEffect window
     document <- H.liftEffect (Window.document screen)
     void $ H.subscribe $ eventListener (Web.EventType "visibilitychange") (HTMLDocument.toEventTarget document) (const (Just Hidden))
-    void $ H.subscribe $ eventListener (Web.EventType "resize") (Window.toEventTarget screen) (const (Just Look))
+    void $ H.subscribe $ eventListener (Web.EventType "resize") (Window.toEventTarget screen) (const (Just Refit))
+    fonts <- H.liftEffect letterFonts
+    void $ H.subscribe $ eventListener (Web.EventType "loadingdone") fonts (const (Just Refit))
 
   -- 始まりを知らせ、最初の人の番にする
   open = do
@@ -292,6 +304,19 @@ look = do
     }
   for_ (join (join measured)) \now' -> when (now' /= { area, wide, zoom })
     (H.modify_ _ { area = now'.area, near = drawnArea ui.spareCells size near now'.area, wide = now'.wide, zoom = now'.zoom })
+
+-- | 単語の意味を、今の欄に収まるように分ける。
+pagesOf :: forall slots m. MonadAff m => Array String -> Run slots m (Array (Array String))
+pagesOf words = do
+  lines <- H.gets (\{ input } -> meaningLines input words)
+  H.getRef wordRef >>= maybe (pure [ lines ]) \word -> H.liftEffect (paginate (fits word) lines)
+
+-- | 見せている意味を分け直す。分け方が変われば、先頭から見せる。
+repage :: forall slots m. MonadAff m => Run slots m Unit
+repage = do
+  { explained, pages } <- H.get
+  pages' <- pagesOf explained
+  when (pages' /= pages) (H.modify_ _ { pages = pages', page = 0 })
 
 -- | ヒントや CPU の手が指すマスを、見えるところまで動かす。
 revealCell :: Config.BoardSize -> Array Pos -> Element -> Effect Unit
@@ -506,7 +531,8 @@ showEvent words { event, made } = do
       wait ui.moveMs
     Cleared { ids } -> do
       chime _.made
-      H.modify_ _ { phase = Vanishing ids, explained = words, message = { made, note: "" }, unfolded = true }
+      pages <- pagesOf words
+      H.modify_ _ { phase = Vanishing ids, explained = words, pages = pages, page = 0, message = { made, note: "" }, unfolded = true }
       fadeLater
       wait ui.vanishMs
     Settled state -> do
@@ -514,17 +540,44 @@ showEvent words { event, made } = do
       showState state
       wait ui.fallMs
 
--- | 今見せた単語の得点と意味を、選んだ表示時間が過ぎたら消す。
--- | 待っている間に次の単語を見せたら、何もしない。その分は、次の単語のための待ちが消す。
+-- | 今見せた単語の得点を、選んだ表示時間が過ぎたら消し、意味を1画面ずつ見せていく。
+-- | 待っている間に次の単語を見せたら、何もしない。その分は、次の単語のための待ちが受け持つ。
 fadeLater :: forall slots m. MonadAff m => Run slots m Unit
 fadeLater = do
   { showings, input: { display } } <- H.modify \s -> s { showings = s.showings + 1, faded = { score: false, meaning: false } }
-  let
-    after part fade = for_ part.seconds \seconds -> H.fork do
-      wait (Config.inMs seconds)
-      H.modify_ \s -> if s.showings == showings then s { faded = fade s.faded } else s
-  after display.score _ { score = true }
-  after display.meaning _ { meaning = true }
+  for_ display.score.seconds \seconds -> H.fork do
+    wait (inMs seconds)
+    H.modify_ \s -> if s.showings == showings then s { faded = s.faded { score = true } } else s
+  void (H.fork (turnPages showings))
+
+-- | 意味を、選んだ表示時間ごとに次の画面へ切り替え、最後まで見せたら消す。
+-- | 時間を選んでいなければ、turnMs ごとに切り替え、次の単語まで先頭からくり返す。
+-- | 文字をつないでいる間や中断中は、意味が見えないので、時間に数えない。
+turnPages :: forall slots m. MonadAff m => Int -> Run slots m Unit
+turnPages showing = go 0
+  where
+  go shown = do
+    state@{ input: { ui, display: { meaning: { seconds } } }, pages, page } <- H.get
+    let left = maybe ui.turnMs inMs seconds - shown
+    when (state.showings == showing) case unit of
+      _ | left > 0 -> do
+        began <- H.liftEffect clock
+        wait (min ui.tickMs left)
+        ended <- H.liftEffect clock
+        go (if readable state then shown + clamp 0 ui.maxTickMs (Int.round (ended - began)) else shown)
+      _ | page + 1 < Array.length pages -> do
+        H.modify_ _ { page = page + 1 }
+        go 0
+      _ | isJust seconds -> H.modify_ \s -> s { faded = s.faded { meaning = true } }
+      _ -> do
+        when (page /= 0) (H.modify_ _ { page = 0 })
+        go 0
+
+  readable state = Array.null (selected state) && case state.phase of
+    Paused -> false
+    Asking _ -> false
+    Over _ -> false
+    _ -> true
 
 -- | 1手が済んだ後、続けるか、終わるか、中断するかを決める。
 conclude :: forall slots m. MonadAff m => Run slots m Unit
