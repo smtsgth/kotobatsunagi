@@ -3,7 +3,7 @@
 // jsonl の2つは、tools/quotes.mjs が作る。
 //
 // 判定は読みだけでするので、1つの読みに複数の語がある。意味は次の順で決める。
-//   1. dict/meanings.txt に手で書いた意味
+//   1. dict/meanings.txt に手で書いた意味。なければ、dict/loanwords.txt に書いたカタカナ語の意味
 //   2. 日本語 WordNet で、読みと書き方の両方が合う語の意味
 //   3. 日本語版ウィクショナリー、4. 日本語版ウィキペディアから引いた文
 //   5. どこにもなければ、SudachiDict にある書き方だけ。カタカナ語は、読みに合う書き方にする
@@ -245,9 +245,14 @@ function explain(word, forms) {
 
 // ------------------------------------------------------------------ 出力
 
-const handwritten = new Map((await rows(source.handwritten)).map((line) => [line.slice(0, line.indexOf(" ")), line]));
-const unknown = [...handwritten.keys()].filter((word) => !known.has(word));
-if (unknown.length > 0) throw new Error(`${source.handwritten} に、単語の一覧にない語があります: ${unknown.join("、")}`);
+// 読み → 書いた行。同じ読みがあれば、先に挙げたファイルのものを使う
+const handwritten = new Map();
+for (const path of source.handwritten) {
+  const written = (await rows(path)).map((line) => [line.slice(0, line.indexOf(" ")), line]);
+  const unknown = written.map(([word]) => word).filter((word) => !known.has(word));
+  if (unknown.length > 0) throw new Error(`${path} に、単語の一覧にない語があります: ${unknown.join("、")}`);
+  for (const [word, line] of written) if (!handwritten.has(word)) handwritten.set(word, line);
+}
 
 const tally = { 手書き: 0, 引用: 0, 書き方だけ: 0, なし: 0 };
 // 出典ごとの、意味の数
