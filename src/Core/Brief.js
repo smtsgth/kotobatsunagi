@@ -17,17 +17,17 @@ const remark = /^[ぁ-ゖ]+[\s、,]|^(?:又は|または)|以下|[：:「【]|�
 const alias = /^[^、「」]{1,20}とも(?:呼ばれる?|よばれる?|呼び|呼ぶ|いい|いう|言い|言う|称され|書き)、/;
 // 原語や名前の由来だけの文
 const origin = /^[^「」、]{0,12}(?:語|学名|人名|地名|商標|名前|者の名)(?:の|で)?[^、]*(?:から|より)$/;
-// 略す前の形や、分野だけの文。これだけでは分かりにくいので、短ければ次の文も残す
-const bare = /(?:の略|の略称|の略語|の用語)$/;
-const extra = /^(?:また|または|特に|とくに|別名|旧称|学名|記号|対義|転じて|代名詞|もとは|元は|名は|[^、]*(?:とも|参照|季語))/;
+// 略す前の形だけの文。短ければ次の文も残す
+const shortFor = /(?:の略|の略称|の略語)$/;
 const together = 40;
+// 「職業病の一つ」のように、何の仲間かしか分からない文。中身を説明する次の文も残す
+const category = /^[^、]{1,34}(?:一つ|一種|ひとつ|1つ|1種|総称|用語|年草|高木|低木|の単位|の官職|の役職|の職名|の階級|の称号?|の通貨)$/;
+// 中身の説明にならない文
+const extra = /^(?:また|または|特に|とくに|別名|旧称|学名|記号|対義|転じて|代名詞|もとは|元は|名は|[^、]*(?:とも|参照|季語))/;
 // 文の結び。「すること」の「こと」は残す
 const closing = /(?:(?<=[^ぁ-ん]|など|たち|もの)のこと(?:である|をいう|を言う|を指す|をさす)?|である|であった|をいう|を言う|を指す|をさす|、?という意味(?:の言葉)?)$/;
 // 「、またはその状態」のような、付け足した2つ目の意味
 const second = /(?<=.{6})、?(?:また|または|あるいは|もしくは|および|及び)、?(?:その|それらの)[^、をにがで]{1,12}$/;
-// 長い文は、始めの「〇〇の一種で、」までにする。何の仲間か分からなくなる言葉のときは、切らない
-const long = 45;
-const kind = /^([^、]{4,}(?<!分類|類型|概念|特性|名称|形態|項目|考え|説|方式|単語|用語|言葉)(?:の一つ|の一種|のひとつ|の1つ|の1種|の総称))(?:で|であり|であって)、(?!かつ|その中)/;
 
 // 「」やかっこの中の「。」では切らずに、文に分ける
 function sentences(text) {
@@ -64,13 +64,14 @@ export const briefImpl = (word, meaning) => {
   const said = sentences(plain);
   const at = said.findIndex((one) => !origin.test(one) && sound(one) !== sound(word));
   if (at < 0) return meaning;
-  const next = said[at + 1];
+  const tidy = (one) => one.replace(closing, "").replace(second, "") || one;
   const first = said[at].replace(alias, "");
-  const family = first.length > long ? first.match(kind) : null;
-  const short = family ? family[1] : first.replace(closing, "").replace(second, "") || first;
-  if (next === undefined) return short;
+  const short = tidy(first);
+  const rest = said.slice(at + 1);
+  if (rest.length === 0) return short;
   // 例外を断る文は、いつも残す
-  if (/^(?:ただし|但し)/.test(next)) return `${first}。${next}`;
-  const more = bare.test(first) && !origin.test(next) && !extra.test(next) && first.length + next.length <= together;
-  return more ? `${short}。${next}` : short;
+  if (/^(?:ただし|但し)/.test(rest[0])) return `${first}。${rest[0]}`;
+  const next = rest.find((one) => !origin.test(one) && !extra.test(one));
+  if (next === undefined) return short;
+  return category.test(short) || (shortFor.test(first) && next === rest[0] && first.length + next.length <= together) ? `${short}。${tidy(next)}` : short;
 };
