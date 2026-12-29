@@ -36,7 +36,7 @@
   "unknownMark": "マスは「#」か「.」で書いてください",
   "disconnected": "「#」は、縦か横ですべてつながるようにしてください",
   "repeatedLetter": "同じ文字が2回以上あります",
-  "noWeight": "weight が1以上の文字を、少なくとも1つ書いてください",
+  "noWeight": "weight と plain が1以上の文字を、少なくとも1つずつ書いてください",
   "wrongKeyboard": "tiles の文字を、1回ずつすべて並べてください",
   "tooShortAhead": "checkSeconds より長くしてください",
   "unevenParts": "短いパートの長さは、最も長いパートをちょうど割り切るようにしてください",

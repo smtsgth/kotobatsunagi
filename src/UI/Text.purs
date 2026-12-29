@@ -25,6 +25,7 @@ module UI.Text
   , rejectionText
   , scoreText
   , shapeText
+  , smallText
   , summary
   , timeLimitText
   , turnLeftText
@@ -76,6 +77,10 @@ directionsText text = case _ of
   Straight -> text.directionsStraight
   Diagonal -> text.directionsDiagonal
   AllWays -> text.directionsAll
+
+-- | 小さい「っゃゅょ」の駒を使うか。
+smallText :: Text -> Boolean -> String
+smallText text small = if small then text.smallOn else text.smallOff
 
 -- | 置く操作で、始めに持つ駒。
 handText :: Text -> Hand -> String
@@ -203,6 +208,7 @@ summary text rules settings = joinWith " / " $
   , text.timeLimit <> " " <> timeLimitText text settings.timeLimitSeconds
   , text.hints <> " " <> hintsText text settings.hints
   , text.minWordLength <> " " <> minWordLengthText text (minWordLength rules settings)
+  , text.small <> " " <> smallText text settings.small
   ] <> (if settings.control == Trace then [] else [ text.directions <> " " <> directionsText text settings.directions ])
     <> (if settings.keep then [ text.keep <> " " <> keepText text true ] else [])
     <> if settings.control == Place && not (freeLetters settings) then [ text.hand <> " " <> handText text settings.place.hand ] else []

@@ -22,7 +22,7 @@ import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import UI.Panel (attr, button, choice, choiceWith, classes, level, levelWith, only, picker)
-import UI.Text (boardText, controlText, counted, directionsText, handText, hintsText, keepText, minWordLengthText, placeText, refillText, rowsText, secondsText, shapeText, timeLimitText)
+import UI.Text (boardText, controlText, counted, directionsText, handText, hintsText, keepText, minWordLengthText, placeText, refillText, rowsText, secondsText, shapeText, smallText, timeLimitText)
 
 -- -------------------------------------------------------------- ルールの設定
 
@@ -58,6 +58,14 @@ rulesPanel { text, rules, settings, choose, close, cancel } =
         [ HH.legend_ [ HH.text text.minWordLength ]
         , HH.p_ [ HH.text (counted text.minWordLengthFixed (minWordLength rules settings)) ]
         ]
+  , choiceWith { enabled: const true, note: text.smallNote }
+      { name: "small"
+      , label: text.small
+      , options: choices.small
+      , describe: smallText text
+      , current: settings.small
+      , choose: choose <<< settings { small = _ }
+      }
   , if settings.control == Trace then HH.text ""
     else rule "directions" text.directions choices.directions (directionsText text) settings.directions settings { directions = _ }
   , if settings.control == Place then hand else HH.text ""

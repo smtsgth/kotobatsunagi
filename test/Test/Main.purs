@@ -18,6 +18,7 @@ import Test.Core.VersusSpec as VersusSpec
 import Test.Core.WordsSpec as WordsSpec
 import Test.Spec.Reporter.Console (consoleReporter)
 import Test.Spec.Runner.Node (runSpecAndExitProcess)
+import Test.Tools.ReadingsSpec as ReadingsSpec
 import Test.UI.GestureSpec as GestureSpec
 import Test.UI.PagesSpec as PagesSpec
 
@@ -29,6 +30,7 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   SoundSpec.spec
   BoardSpec.spec
   DictionarySpec.spec
+  ReadingsSpec.spec
   MeaningsSpec.spec
   WordsSpec.spec
   GameSpec.spec

@@ -1,19 +1,14 @@
 {
   "handwritten": ["dict/meanings.txt", "dict/loanwords.txt", "dict/japanese.txt"],
-  "category": { "column": 5, "value": "名詞" },
-  "kind": { "column": 6, "value": "普通名詞" },
   "costColumn": 3,
-  "formColumn": 4,
-  "readingColumn": 11,
-  "normalFormColumn": 12,
   "partOfSpeech": "n",
   "maxForms": 3,
   "vowels": {
-    "あ": "あかがさざただなはばぱまやらわ",
+    "あ": "あかがさざただなはばぱまやらわゃ",
     "い": "いきぎしじちぢにひびぴみり",
-    "う": "うくぐすずつづぬふぶぷむゆる",
+    "う": "うくぐすずつづぬふぶぷむゆるゅ",
     "え": "えけげせぜてでねへべぺめれ",
-    "お": "おこごそぞとどのほぼぽもよろ"
+    "お": "おこごそぞとどのほぼぽもよろょ"
   },
   "oldLetters": { "ゐ": "い", "ゑ": "え" },
   "marks": { "wordnet": "n", "wiktionary": "k", "wikipedia": "p" },

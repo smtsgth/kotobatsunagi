@@ -37,6 +37,8 @@ spec = describe "App.Storage" do
       map _.keep prefs.settings `shouldEqual` Just false
       -- 次に始めるプレイからは、新しい向きも読む
       map _.directions prefs.settings `shouldEqual` Just AllWays
+      -- 小さい「っゃゅょ」の駒も使う
+      map _.small prefs.settings `shouldEqual` Just true
       prefs.background `shouldEqual` Just "shippo"
       prefs.music `shouldEqual` Just "asagiri"
 
@@ -45,6 +47,7 @@ spec = describe "App.Storage" do
       settings.place `shouldEqual` { minWordLength: 3, hand: Drawn 5 }
       -- 途中のプレイは、始めたときの決まりのまま
       settings.directions `shouldEqual` Straight
+      settings.small `shouldEqual` false
       state.supply.nextId `shouldEqual` 30
       -- 単語になった駒を覚える前の保存
       state.joined `shouldEqual` Set.empty
@@ -60,7 +63,7 @@ spec = describe "App.Storage" do
   it "これまでの記録を読め、同じルールの記録として見つかる" do
     { rules } <- shipped
     kept Storage.records "records" \records ->
-      Records.best rules rules.defaults records `shouldEqual` Just 40
+      Records.best rules (rules.defaults { small = false }) records `shouldEqual` Just 40
 
 -- | test/saved/ の、公開した版が実際に保存した文字列を読み、値を check で確かめる。
 kept :: forall a. DecodeJson a => EncodeJson a => Slot a -> String -> (a -> Aff Unit) -> Aff Unit

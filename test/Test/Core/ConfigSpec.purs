@@ -2,7 +2,7 @@ module Test.Core.ConfigSpec (spec) where
 
 import Prelude
 
-import Core.Config (Amount(..), Control(..), Hand(..), boardShape, offers)
+import Core.Config (Amount(..), Control(..), Hand(..), boardShape, offers, tilesFor)
 import Core.Config.Parse (ConfigError(..), Problem(..), Sources, parseConfig, parseRules, parseTiles, parseUi)
 import Core.Dictionary as Dictionary
 import Data.Array as Array
@@ -137,12 +137,33 @@ spec = describe "Core.Config" do
     Array.length designs `shouldEqual` 5
     Array.filter (\{ color } -> contrast "#24150c" color < 7.0) designs `shouldEqual` []
 
+  it "小さい「っゃゅょ」を使わなければ、駒と文字を選ぶ一覧から除き、大きい「つやゆよ」は残す" do
+    { rules, tiles } <- shipped
+    let
+      used = tilesFor (rules.defaults { small = true }) tiles
+      plain = tilesFor (rules.defaults { small = false }) tiles
+      holds letter = Array.any (\tile -> tile.letter == letter)
+      keys page = Array.any (contains (Pattern "ょ")) page.rows
+    map (holds <@> used.tiles) [ "っ", "ゃ", "ゅ", "ょ", "つ", "よ" ] `shouldEqual` [ true, true, true, true, true, true ]
+    map (holds <@> plain.tiles) [ "っ", "ゃ", "ゅ", "ょ", "つ", "よ" ] `shouldEqual` [ false, false, false, false, true, true ]
+    (Array.length used.tiles - Array.length plain.tiles) `shouldEqual` 4
+    Array.any keys used.keyboard `shouldEqual` true
+    -- 空いた右端の列は残らない
+    map _.label plain.keyboard `shouldEqual` [ "あいう", "゛゜" ]
+    map _.rows (Array.last plain.keyboard) `shouldEqual` Just [ "がざだばぱ", "ぎじぢびぴ", "ぐずづぶぷ", "げぜでべぺ", "ごぞどぼぽ" ]
+
+  it "同梱の単語の一覧は、小さい「っゃゅょ」と大きい「つやゆよ」を区別する" do
+    config <- shipped
+    dictionary <- liftEffect (readDictionary config)
+    map (Dictionary.contains dictionary) [ "きゃく", "きやく", "びょういん", "びよういん", "がっこう" ] `shouldEqual` [ true, true, true, true, true ]
+    map (Dictionary.contains dictionary) [ "しやしん", "がつこう", "きやつぷ" ] `shouldEqual` [ false, false, false ]
+
   it "知らない操作の名前を拒む" $
     rejects parseRules _.rules "\"control\": \"trace\"" "\"control\": \"shake\"" "defaults.control" isOutOfRange
 
   it "文字を選ぶ一覧に、足りない文字や重なる文字があれば拒む" do
-    rejects parseTiles _.tiles "\"がざだばぱ\"" "\"がざだば・\"" "keyboard" isOutOfRange
-    rejects parseTiles _.tiles "\"がざだばぱ\"" "\"がざだばばぱ\"" "keyboard" isOutOfRange
+    rejects parseTiles _.tiles "\"がざだばぱっ\"" "\"がざだば・っ\"" "keyboard" isOutOfRange
+    rejects parseTiles _.tiles "\"がざだばぱっ\"" "\"がざだばばぱっ\"" "keyboard" isOutOfRange
 
   it "駒の文字が2文字なら拒む" $
     rejects parseTiles _.tiles "\"letter\": \"あ\"" "\"letter\": \"ああ\"" "tiles.1番目.letter" isOutOfRange

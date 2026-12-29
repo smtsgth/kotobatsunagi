@@ -32,7 +32,7 @@ type Records = Object (Array Entry)
 -- | 記録を分ける鍵。項目を足したり名前を変えたりすると、保存してある記録に届かなくなる。
 -- | 操作によって最短の長さが決まるときは、選んだ値の違いで記録を分けない。
 keyOf :: Rules -> Settings -> String
-keyOf rules settings = stringify (caseJsonObject jsonNull (fromObject <<< dropShape <<< markKeep <<< markDirections <<< markHand <<< Object.delete "place" <<< markFree) (encodeJson fixed))
+keyOf rules settings = stringify (caseJsonObject jsonNull (fromObject <<< dropShape <<< markSmall <<< markKeep <<< markDirections <<< markHand <<< Object.delete "place" <<< markFree) (encodeJson fixed))
   where
   fixed = settings { minWordLength = minWordLength rules settings }
   -- 配られた駒だけを置いていた頃の「補充なし」とは、条件が違うので分ける
@@ -47,6 +47,8 @@ keyOf rules settings = stringify (caseJsonObject jsonNull (fromObject <<< dropSh
   markDirections =
     if settings.control == Trace || directionsName settings.directions == constants.before.directions then Object.delete "directions"
     else identity
+  -- 小さい「っゃゅょ」の駒がなかった頃の記録も、「なし」の記録として続ける
+  markSmall = if settings.small == constants.before.small then Object.delete "small" else identity
   -- 形を選べるようにする前の記録も、長方形の記録として続ける
   dropShape = if settings.shape == Nothing then Object.delete "shape" else identity
 

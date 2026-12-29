@@ -512,7 +512,53 @@ test("補充なしの置く操作は、好きな文字を選び直して置け�
   await expect(page.locator("#result")).toHaveText("90点");
 });
 
-test("文字の一覧は、選んだマスを隠さず、スクロールなしで収まり、濁点の文字に切り替えられる", async ({ page }) => {
+// 小さい「ゃ」と大きい「や」で、別の単語になる盤面を開く
+const openWithGuests = (page) =>
+  open(page, { letters: ["き", "く", "や", "ゃ"], words: ["きゃく", "きやく"], small: { ゃ: "や" }, rules: withPlace({ filledRatio: 0 }) });
+
+// 好きな文字を選んで、上から row 段目に左から並べる
+const writeLine = async (page, row, letters) => {
+  for (const [column, letter] of [...letters].entries()) {
+    await ready(page);
+    const { x, y } = await cellPoint(page, column, 5 - row);
+    await page.mouse.click(x, y);
+    await page.locator(".key", { hasText: letter }).click();
+    await page.locator("#confirm").click();
+  }
+};
+
+test("小さい「ゃ」と大きい「や」は別の駒で、別の単語になる", async ({ page }) => {
+  await openWithGuests(page);
+  await setRules(page, free);
+  await expect(page.locator("#summary")).toContainText("小さい「っゃゅょ」 あり");
+  await begin(page);
+  await writeLine(page, 0, "きやく");
+  await expect(page.locator("#message")).toContainText("「きやく」 +90点");
+  await writeLine(page, 2, "きゃく");
+  await expect(page.locator("#message")).toContainText("「きゃく」 +90点");
+  await expect(page.locator("#score")).toHaveText("180点");
+});
+
+test("小さい「っゃゅょ」を「なし」にすると、その駒が出ず、大きい駒は大きい文字の単語だけになる", async ({ page }) => {
+  await openWithGuests(page);
+  await setRules(page, { ...free, "小さい「っゃゅょ」": "なし" });
+  await expect(page.locator("#summary")).toContainText("小さい「っゃゅょ」 なし");
+  await page.locator("#start").click();
+  await expect(page.getByRole("dialog")).toContainText("小さい「っゃゅょ」の駒は出ず");
+  await page.locator("#close").click();
+  await ready(page);
+  const { x, y } = await cellPoint(page, 0, 0);
+  await page.mouse.click(x, y);
+  await expect(page.locator(".key")).toHaveText(["き", "く", "や"]);
+  await page.locator("#stop-writing").click();
+  await writeLine(page, 0, "きやく");
+  await expect(page.locator("#message")).toContainText("「きやく」 +90点");
+  // 選んだものは、次に開いたときも残っている
+  await page.reload();
+  await expect(page.locator("#summary")).toContainText("小さい「っゃゅょ」 なし");
+});
+
+test("文字の一覧は、選んだマスを隠さず、スクロールなしで収まり、濁点の文字と小さい文字に切り替えられる", async ({ page }) => {
   await page.goto("./");
   await setRules(page, free);
   await begin(page);
@@ -536,7 +582,8 @@ test("文字の一覧は、選んだマスを隠さず、スクロールなし�
   await pick(column, row);
   await expect(page.locator(".key")).toHaveCount(45);
   await page.locator(".turn").click();
-  await expect(page.locator(".key")).toHaveCount(25);
+  await expect(page.locator(".key")).toHaveCount(29);
+  for (const letter of "っゃゅょ") await expect(page.locator(".key", { hasText: letter })).toHaveCount(1);
   await page.locator(".key", { hasText: "ぱ" }).click();
   await expect(page.locator(".draft")).toHaveText("ぱ");
   const overflow = await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
@@ -871,8 +918,8 @@ test("全文字を1個ずつ持つと、補充なしでも手持ちを置き、�
   await setRules(page, { 操作: "置く", 駒の補充: "なし", 手持ち: "全文字を1個ずつ" });
   await begin(page);
   const hand = page.locator(".hand-tile");
-  await expect(hand).toHaveCount(70);
-  expect(new Set(await hand.allTextContents()).size).toBe(70);
+  await expect(hand).toHaveCount(74);
+  expect(new Set(await hand.allTextContents()).size).toBe(74);
   expect(await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
   const taken = new Set((await readTiles(page)).map(({ column, row }) => `${column},${row}`));
   // 縦の短い画面では上下の端の段が隠れるので、真ん中の段に置く
@@ -880,7 +927,7 @@ test("全文字を1個ずつ持つと、補充なしでも手持ちを置き、�
   await hand.first().click();
   const { x, y } = await cellPoint(page, column, row);
   await page.mouse.click(x, y);
-  await expect(hand).toHaveCount(69);
+  await expect(hand).toHaveCount(73);
 });
 
 test("つながった駒を残す設定では、単語を作っても駒が減らず、補充も使わない", async ({ page }) => {

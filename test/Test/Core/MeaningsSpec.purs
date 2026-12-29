@@ -55,3 +55,6 @@ spec = describe "Core.Meanings" do
     isNothing (Array.head listed) `shouldEqual` false
     -- カタカナ語は、代表の書き方の「スポイル」ではなく、読みに合う書き方で載っている
     map _.form (lookup meanings "すぽいるず") `shouldEqual` [ "スポイルズ" ]
+    -- 小さい文字と大きい文字だけが違う読みでは、書き方も意味も別になる
+    map _.form (lookup meanings "びょういん") `shouldEqual` [ "病院" ]
+    map _.form (lookup meanings "びよういん") `shouldEqual` [ "美容院" ]

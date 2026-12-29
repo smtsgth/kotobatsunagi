@@ -47,6 +47,7 @@ module Core.Config
   , notOffered
   , offers
   , refills
+  , tilesFor
   , withId
   ) where
 
@@ -62,8 +63,10 @@ import Data.Argonaut.Encode (class EncodeJson, encodeJson)
 import Data.Array as Array
 import Data.Either (Either(..), note)
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.String (joinWith)
 import Data.Tuple (Tuple(..))
 import Foreign.Object (Object)
+import Foreign.Object as Object
 
 -- ------------------------------------------------------------------ 設定の型
 
@@ -207,6 +210,8 @@ type Settings =
   , keep :: Boolean
   -- | 一直線に並んだ文字を読む向き。なぞる操作では使わない
   , directions :: Directions
+  -- | 小さい「っゃゅょ」の駒を使うか。使わなくても、大きい「つやゆよ」では代えられない
+  , small :: Boolean
   , place :: PlaceSettings
   }
 
@@ -225,6 +230,7 @@ type Choices =
   , hints :: Array Amount
   , keep :: Array Boolean
   , directions :: Array Directions
+  , small :: Array Boolean
   , place :: { minWordLength :: Array Int, mostHand :: Int, hands :: Array Hand }
   }
 
@@ -275,9 +281,16 @@ type KeyPage = { label :: String, rows :: Array String }
 blank :: String
 blank = "・"
 
--- | tiles.json の中身。enlarge は、小さい文字から、代わりに使う大きい文字への対応表。
+-- | tiles.json の中身。
+-- |
+-- | - tiles: 駒の文字と、出やすさ
+-- | - plain: 小さい「っゃゅょ」を使わないときの、駒の文字と出やすさ
+-- | - small: 大きい文字とは別の駒にする小さい文字と、その大きい文字
+-- | - enlarge: 駒にない小さい文字と、代わりに使う大きい文字
 type Tiles =
   { tiles :: Array TileWeight
+  , plain :: Array TileWeight
+  , small :: Object String
   , enlarge :: Object String
   , keyboard :: Array KeyPage
   }
@@ -450,6 +463,10 @@ type Text =
   , directionsStraight :: String
   , directionsDiagonal :: String
   , directionsAll :: String
+  , small :: String
+  , smallOn :: String
+  , smallOff :: String
+  , smallNote :: String
   , hand :: String
   , handCount :: String
   , handOneEach :: String
@@ -528,6 +545,7 @@ type Text =
   , howToPanPlace :: String
   , howToZoom :: String
   , howToSmall :: String
+  , howToNoSmall :: String
   , howToEnd :: String
   , howToEndPlace :: String
   , howToEndWrite :: String
@@ -691,6 +709,20 @@ refills settings = settings.control == Place || not settings.keep
 freeLetters :: Settings -> Boolean
 freeLetters settings = settings.control == Place && settings.refill == Limited 0 && settings.place.hand /= OneEach
 
+-- | その設定で使う駒。小さい「っゃゅょ」を使わなければ、駒からも、文字を選ぶ一覧からも除く。
+tilesFor :: Settings -> Tiles -> Tiles
+tilesFor { small } tiles
+  | small = tiles
+  | otherwise = tiles { tiles = tiles.plain, keyboard = map without tiles.keyboard }
+      where
+      isSmall letter = Object.member letter tiles.small
+      without { label, rows } =
+        { label: joinWith "" (Array.filter (not <<< isSmall) (Decode.letters label))
+        , rows: map (joinWith "") (narrow (map (map (\letter -> if isSmall letter then blank else letter) <<< Decode.letters) rows))
+        }
+      -- 小さい文字だけが並んでいた右端の列は、詰める
+      narrow rows = if Array.all (\row -> Array.last row == Just blank) rows then map (Array.dropEnd 1) rows else rows
+
 -- | 保存してあった設定が、今の選択肢にすべてあるか。
 offers :: Rules -> Settings -> Boolean
 offers { choices } settings = Array.null (notOffered choices settings) && allowed settings settings.refill
@@ -707,6 +739,7 @@ notOffered choices settings = Array.mapMaybe (\(Tuple name offered) -> if offere
   , Tuple "hints" (Array.elem settings.hints choices.hints)
   , Tuple "keep" (Array.elem settings.keep choices.keep)
   , Tuple "directions" (Array.elem settings.directions choices.directions)
+  , Tuple "small" (Array.elem settings.small choices.small)
   , Tuple "place" (Array.elem settings.place.minWordLength choices.place.minWordLength && handOffered)
   ]
   where
