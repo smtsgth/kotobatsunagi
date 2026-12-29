@@ -2,7 +2,7 @@ module Test.Core.BoardSpec (spec) where
 
 import Prelude
 
-import Core.Board (Board, empty, placed, refill, remove, settle)
+import Core.Board (Board, cells, edge, empty, placed, refill, remove, settle)
 import Core.Config (Amount(..))
 import Core.Random (below, fromSeed)
 import Data.Array as Array
@@ -37,6 +37,13 @@ spec = describe "Core.Board" do
       result = refill (evenly [ "ん" ]) (settle (everyColumn board) board) supply
     drawn (settle (everyColumn board) board) `shouldEqual` [ "×.×", "い×.", "え..", "×.う", "おあ×" ]
     drawn result.board `shouldEqual` [ "×ん×", "い×ん", "えんん", "×んう", "おあ×" ]
+
+  it "上下左右のどれかが盤面の外か欠けになるマスを、端とみなす" do
+    let inner board = Array.filter (not <<< edge board) (cells board)
+    inner (boardOf [ "....", "....", "....", "...." ]) `shouldEqual` [ at 1 1, at 2 1, at 1 2, at 2 2 ]
+    -- 欠けに斜めで接するだけなら、端ではない。上下左右で接すると端になる
+    inner (boardOf [ "...×", "....", "....", "...." ]) `shouldEqual` [ at 1 1, at 2 1, at 1 2, at 2 2 ]
+    inner (boardOf [ "..×.", "....", "....", "...." ]) `shouldEqual` [ at 1 1, at 2 1, at 1 2 ]
 
   it "weight が 0 の文字は出ない" do
     let result = refill weights blank (supplyOf Unlimited 7)

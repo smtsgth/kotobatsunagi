@@ -558,7 +558,7 @@ test("小さい「っゃゅょ」を「なし」にすると、その駒が出�
   await expect(page.locator("#summary")).toContainText("小さい「っゃゅょ」 なし");
 });
 
-test("文字の一覧は、選んだマスを隠さず、スクロールなしで収まり、濁点の文字に切り替えられる", async ({ page }) => {
+test("文字の一覧は、選んだマスを隠さず、スクロールなしで収まり、濁点の文字と小さい文字に切り替えられる", async ({ page }) => {
   await page.goto("./");
   await setRules(page, free);
   await begin(page);
@@ -581,10 +581,9 @@ test("文字の一覧は、選んだマスを隠さず、スクロールなし�
   const [column, row] = [0, 1, 2, 3, 4].flatMap((c) => [0, 1, 2, 3, 4, 5].map((r) => [c, r])).find((p) => !taken.has(p.join()));
   await pick(column, row);
   await expect(page.locator(".key")).toHaveCount(45);
-  await page.locator(".turn", { hasText: "っゃゅょ" }).click();
-  await expect(page.locator(".key")).toHaveText(["っ", "ゃ", "ゅ", "ょ"]);
-  await page.locator(".turn", { hasText: "゛゜" }).click();
-  await expect(page.locator(".key")).toHaveCount(25);
+  await page.locator(".turn").click();
+  await expect(page.locator(".key")).toHaveCount(29);
+  for (const letter of "っゃゅょ") await expect(page.locator(".key", { hasText: letter })).toHaveCount(1);
   await page.locator(".key", { hasText: "ぱ" }).click();
   await expect(page.locator(".draft")).toHaveText("ぱ");
   const overflow = await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
@@ -624,6 +623,10 @@ test("盤面の柄を選ぶと変わり、開き直しても残る", async ({ pa
   await choose(page, "盤面の柄", "藍染");
   await expect(board).toHaveCSS("background-color", "rgb(44, 90, 138)");
   await expect(board).toHaveCSS("background-image", /\/surfaces\/aizome\.svg/);
+  // 端と角のマスだけ、柄の上に明るい色を重ねる
+  await expect(page.locator(".cell.edge")).toHaveCount(18);
+  await expect(board).toHaveCSS("background-image", /^linear-gradient\(rgba\(255, 255, 255, 0\.5\)/);
+  await expect(page.locator(".cell:not(.edge)").first()).toHaveCSS("background-image", /^url\(/);
   await expectKept(page, "盤面の柄", "藍染");
 });
 
@@ -915,8 +918,8 @@ test("全文字を1個ずつ持つと、補充なしでも手持ちを置き、�
   await setRules(page, { 操作: "置く", 駒の補充: "なし", 手持ち: "全文字を1個ずつ" });
   await begin(page);
   const hand = page.locator(".hand-tile");
-  await expect(hand).toHaveCount(70);
-  expect(new Set(await hand.allTextContents()).size).toBe(70);
+  await expect(hand).toHaveCount(74);
+  expect(new Set(await hand.allTextContents()).size).toBe(74);
   expect(await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
   const taken = new Set((await readTiles(page)).map(({ column, row }) => `${column},${row}`));
   // 縦の短い画面では上下の端の段が隠れるので、真ん中の段に置く
@@ -935,10 +938,25 @@ test("つながった駒を残す設定では、単語を作っても駒が減�
   await ready(page);
   const letters = async () => (await readTiles(page)).map((tile) => tile.letter).join("");
   const before = await letters();
-  await makeCat(page);
+  const joined = page.locator(".tile.joined");
+  await expect(joined).toHaveCount(0);
+  const cat = await findCat(page);
+  await drag(page, ...cat);
   await expect(page.locator("#score")).toHaveText("40点");
   await ready(page);
   expect(await letters()).toBe(before);
+  // 単語になった駒だけ見た目が変わり、選ぶと、選んだ駒の見た目になる
+  await expect(joined).toHaveCount(2);
+  await expect(joined.first().locator("span")).toHaveCSS("background-color", "rgb(168, 40, 30)");
+  await hold(page, ...cat);
+  await expect(page.locator(".tile.joined.selected span").first()).toHaveCSS("background-color", "rgb(23, 74, 124)");
+  await page.mouse.up();
+  await ready(page);
+  // 開き直して続けても、そのまま
+  await page.reload();
+  await page.locator("#resume").click();
+  await ready(page);
+  await expect(joined).toHaveCount(2);
   await expect(page.locator("#refill")).toHaveText("");
   await expect(page.locator("#left")).toContainText("作れます");
 });

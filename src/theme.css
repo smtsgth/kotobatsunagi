@@ -16,6 +16,8 @@
   --board-line: #8a5a1d;
   --board-rim: #1d1210;
   --board-picture: none;
+  /* 盤面の端と角のマスで、柄に重ねて明るくする色 */
+  --edge-light: rgb(255 255 255 / 0.5);
   --gold: #dcae4a;
   /* 駒の柄は config/designs.json で上書きする */
   --tile-face: var(--tile);
@@ -26,6 +28,11 @@
   --selected-edge: #ffffff;
   /* 選んだ駒の文字 */
   --selected-ink: #ffffff;
+  /* 単語になった駒。面、文字、縁の色と、角の丸み */
+  --joined: #a8281e;
+  --joined-ink: #fff3dc;
+  --joined-edge: #f0c860;
+  --joined-radius: 32%;
   --hint: #7df9ff;
   /* 重ねた画面の後ろを暗くする色 */
   --shade: rgb(0 0 0 / 0.55);

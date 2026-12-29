@@ -265,16 +265,26 @@ spec = do
       traced <- move (Trace neko) trace
       traced.state.board `shouldEqual` trace.state.board
       traced.state.score `shouldEqual` 40
+      -- 単語になった駒だけを覚え、次の単語の分を足していく
+      trace.state.joined `shouldEqual` Set.empty
+      traced.state.joined `shouldEqual` Set.fromFoldable [ 4, 5 ]
+      again <- move (Trace [ at 0 2, at 1 2, at 2 2 ]) traced
+      again.state.joined `shouldEqual` Set.fromFoldable [ 4, 5, 6, 7, 8 ]
       rejection (Trace neko) traced `shouldEqual` Just (AlreadyUsed "ねこ")
       swap <- keeping <$> example Config.Swap [ "さらく", "いぬま" ]
       swappedOnce <- move (Swap (at 1 1) (at 2 1)) swap
       drawn swappedOnce.state.board `shouldEqual` [ "さくら", "いぬま" ]
+      swappedOnce.state.joined `shouldEqual` Set.fromFoldable [ 3, 4, 5 ]
       swappedOnce.state.supply.remaining `shouldEqual` Limited 30
       place <- keeping <$> example Config.Place [ "さく.", "..く", "..だ" ]
       placedOnce <- move (Place 90 (at 2 2)) (place { state { hand = [ { id: 90, letter: "ら" } ] } })
       drawn placedOnce.state.board `shouldEqual` [ "さくら", "..く", "..だ" ]
       map _.word placedOnce.state.made `shouldEqual` [ "さくら", "らくだ" ]
       placedOnce.state.score `shouldEqual` 180
+      placedOnce.state.joined `shouldEqual` Set.fromFoldable [ 2, 5, 6, 7, 90 ]
+      -- 消す設定では、番号の駒が盤面からなくなるので、覚えない
+      vanished <- move (Trace neko) =<< example Config.Trace sample
+      vanished.state.joined `shouldEqual` Set.empty
 
     it "64×64でも、本物の単語の一覧で、単語の並ばない盤面から始まる" do
       config <- shipped

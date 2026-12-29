@@ -1,5 +1,5 @@
 {
-  "handwritten": ["dict/meanings.txt", "dict/loanwords.txt"],
+  "handwritten": ["dict/meanings.txt", "dict/loanwords.txt", "dict/japanese.txt"],
   "costColumn": 3,
   "partOfSpeech": "n",
   "maxForms": 3,

@@ -15,6 +15,7 @@ module Core.Board
   , crossings
   , draw
   , drawMany
+  , edge
   , empty
   , exists
   , gaps
@@ -136,6 +137,14 @@ present { size, missing } = if Array.null missing then const true else \pos -> n
   where
   lacking = Set.fromFoldable (map number missing)
   number { column, row } = row * size.columns + column
+
+-- | 盤面の端か角のマスか。上下左右のどれかが、盤面の外か欠けになる。present と同じく、盤面まで渡したものを使い回す。
+edge :: Board -> Pos -> Boolean
+edge board = \{ column, row } -> not (inside (column - 1) row && inside (column + 1) row && inside column (row - 1) && inside column (row + 1))
+  where
+  { columns, rows } = board.size
+  here = present board
+  inside column row = column >= 0 && column < columns && row >= 0 && row < rows && here { column, row }
 
 -- | 盤面にあるすべての駒。並びは cells と同じ。
 placed :: Board -> Array Placed

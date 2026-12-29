@@ -14,8 +14,10 @@ module UI.Play.Board
 import Prelude
 
 import App.Load (designFace, variables)
-import Core.Board (Area, Board, Placed, Pos, cellsIn, placedIn)
+import Core.Board (Area, Board, Placed, Pos, cellsIn, edge, placedIn)
 import Data.Array as Array
+import Data.Set (Set)
+import Data.Set as Set
 import Data.Tuple (Tuple(..))
 import Halogen as H
 import Halogen.HTML as HH
@@ -33,8 +35,10 @@ type Tiles =
   , chosen :: Array Pos
   -- | ヒントで光らせるマス
   , hinted :: Array Pos
-  -- | 単語になった駒の番号。keep なら光らせ、そうでなければ消していく
+  -- | 今、単語になった駒の番号。keep なら膨らませて見せ、そうでなければ消していく
   , cleared :: Array Int
+  -- | これまでに単語になって、残っている駒の番号
+  , joined :: Set Int
   , keep :: Boolean
   -- | これより小さい番号の駒は、上から落ちてこない
   , settledId :: Int
@@ -43,7 +47,7 @@ type Tiles =
   , designShift :: Int
   }
 
--- | 盤面のマス。欠けた所は描かない。
+-- | 盤面のマス。欠けた所は描かない。端と角のマスは、柄を明るくするので印を付ける。
 cellLayer :: forall action slots m. { board :: Board, near :: Area } -> H.ComponentHTML action slots m
 cellLayer = HH.memoized same draw
   where
@@ -52,24 +56,28 @@ cellLayer = HH.memoized same draw
 
   -- マスの場所を鍵にして、動かしたときに入ってきたマスだけを作る
   draw { board, near } = HK.div [ HP.id "cells" ] $ cellsIn near board <#> \pos ->
-    Tuple (show pos.column <> "," <> show pos.row) (HH.div [ classes [ "cell" ], HP.style (position pos) ] [])
+    Tuple (show pos.column <> "," <> show pos.row)
+      (HH.div [ classes ([ "cell" ] <> given (outer pos) "edge"), HP.style (position pos) ] [])
+    where
+    outer = edge board
 
 -- | 盤面の駒。
 tileLayer :: forall action slots m. Tiles -> H.ComponentHTML action slots m
 tileLayer = HH.memoized same draw
   where
-  same a b = unsafeRefEq a.board b.board && a { board = unit } == b { board = unit }
+  same a b = unsafeRefEq a.board b.board && unsafeRefEq a.joined b.joined && a { board = unit, joined = unit } == b { board = unit, joined = unit }
 
   -- 番号を鍵にして同じ駒の要素を使い回すと、場所が変わったときに CSS で滑らかに動く
   draw tiles@{ board, near } = HK.div [ HP.id "tiles" ] (map (tile tiles) (Array.sortWith _.tile.id (placedIn near board)))
 
   tile :: Tiles -> Placed -> Tuple String (H.ComponentHTML action slots m)
-  tile { chosen, hinted, cleared, keep, settledId, designs, designShift } { tile: { id, letter }, pos } = Tuple (show id) $
+  tile { chosen, hinted, cleared, joined, keep, settledId, designs, designShift } { tile: { id, letter }, pos } = Tuple (show id) $
     HH.div
       [ classes
           ( [ "tile" ]
               <> given (Array.elem pos chosen) "selected"
-              <> given (Array.elem id cleared) (if keep then "joined" else "vanishing")
+              <> given (Set.member id joined || justMade) "joined"
+              <> given justMade (if keep then "joining" else "vanishing")
               <> given (Array.elem pos hinted) "hinted"
               <> given (id < settledId) "settled"
           )
@@ -78,6 +86,8 @@ tileLayer = HH.memoized same draw
       , attr "data-row" (show pos.row)
       ]
       [ HH.span_ [ HH.text letter ] ]
+    where
+    justMade = Array.elem id cleared
 
 -- | マスの場所。画面上の位置への計算は style.css でする。
 position :: Pos -> String

@@ -461,6 +461,7 @@ board state =
         , chosen: path <> Array.fromFoldable state.gesture.pressed
         , hinted: maybe [] _.cells state.hint
         , cleared
+        , joined
         , keep
         , settledId: state.settledId
         , designs
@@ -471,7 +472,7 @@ board state =
     , HH.div_ draft
     ]
   where
-  { input: { designs, ui: { designShift }, setup: { settings: { control, keep } } }, game: { state: { board: tiles } }, near } = state
+  { input: { designs, ui: { designShift }, setup: { settings: { control, keep } } }, game: { state: { board: tiles, joined } }, near } = state
   { size } = tiles
   path = selected state
 

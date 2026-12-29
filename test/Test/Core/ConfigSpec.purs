@@ -148,7 +148,9 @@ spec = describe "Core.Config" do
     map (holds <@> plain.tiles) [ "っ", "ゃ", "ゅ", "ょ", "つ", "よ" ] `shouldEqual` [ false, false, false, false, true, true ]
     (Array.length used.tiles - Array.length plain.tiles) `shouldEqual` 4
     Array.any keys used.keyboard `shouldEqual` true
-    Array.any keys plain.keyboard `shouldEqual` false
+    -- 空いた右端の列は残らない
+    map _.label plain.keyboard `shouldEqual` [ "あいう", "゛゜" ]
+    map _.rows (Array.last plain.keyboard) `shouldEqual` Just [ "がざだばぱ", "ぎじぢびぴ", "ぐずづぶぷ", "げぜでべぺ", "ごぞどぼぽ" ]
 
   it "同梱の単語の一覧は、小さい「っゃゅょ」と大きい「つやゆよ」を区別する" do
     config <- shipped
@@ -160,8 +162,8 @@ spec = describe "Core.Config" do
     rejects parseRules _.rules "\"control\": \"trace\"" "\"control\": \"shake\"" "defaults.control" isOutOfRange
 
   it "文字を選ぶ一覧に、足りない文字や重なる文字があれば拒む" do
-    rejects parseTiles _.tiles "\"がざだばぱ\"" "\"がざだば・\"" "keyboard" isOutOfRange
-    rejects parseTiles _.tiles "\"がざだばぱ\"" "\"がざだばばぱ\"" "keyboard" isOutOfRange
+    rejects parseTiles _.tiles "\"がざだばぱっ\"" "\"がざだば・っ\"" "keyboard" isOutOfRange
+    rejects parseTiles _.tiles "\"がざだばぱっ\"" "\"がざだばばぱっ\"" "keyboard" isOutOfRange
 
   it "駒の文字が2文字なら拒む" $
     rejects parseTiles _.tiles "\"letter\": \"あ\"" "\"letter\": \"ああ\"" "tiles.1番目.letter" isOutOfRange

@@ -705,10 +705,15 @@ freeLetters settings = settings.control == Place && settings.refill == Limited 0
 tilesFor :: Settings -> Tiles -> Tiles
 tilesFor { small } tiles
   | small = tiles
-  | otherwise = tiles { tiles = tiles.plain, keyboard = Array.filter (not <<< Array.null <<< _.rows) (map without tiles.keyboard) }
+  | otherwise = tiles { tiles = tiles.plain, keyboard = map without tiles.keyboard }
       where
-      without page = page { rows = Array.filter (_ /= "") (map large page.rows) }
-      large = joinWith "" <<< Array.filter (\letter -> not (Object.member letter tiles.small)) <<< Decode.letters
+      isSmall letter = Object.member letter tiles.small
+      without { label, rows } =
+        { label: joinWith "" (Array.filter (not <<< isSmall) (Decode.letters label))
+        , rows: map (joinWith "") (narrow (map (map (\letter -> if isSmall letter then blank else letter) <<< Decode.letters) rows))
+        }
+      -- 小さい文字だけが並んでいた右端の列は、詰める
+      narrow rows = if Array.all (\row -> Array.last row == Just blank) rows then map (Array.dropEnd 1) rows else rows
 
 -- | 保存してあった設定が、今の選択肢にすべてあるか。
 offers :: Rules -> Settings -> Boolean

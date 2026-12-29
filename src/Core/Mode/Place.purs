@@ -103,7 +103,7 @@ write setup state letter pos = do
 joined :: Setup -> Pos -> State -> Array Event
 joined setup pos moved = case newWords setup moved (through setup.dictionary (reading setup) moved.board pos) of
   Nothing -> [ Moved moved ]
-  Just { cleared, cells } -> [ Moved moved, Cleared cleared, Settled (award cleared.made moved { board = without setup cells moved.board }) ]
+  Just { cleared, cells } -> [ Moved moved, Cleared cleared, Settled (award setup cleared moved { board = without setup cells moved.board }) ]
 
 -- | あと何個置けるか。0 になったら終わり。
 movesLeft :: Setup -> State -> Int
