@@ -2,7 +2,7 @@
 
 盤面のひらがなの駒で単語を作り、得点を競うブラウザゲームです。スマホでも PC でも遊べます。PureScript と Halogen で作っています。
 
-**遊ぶ:** https://smtsgth.github.io/letterclear/
+**遊ぶ:** https://smtsgth.github.io/kotobatsunagi/
 
 - [遊び方](#遊び方)
 - [動かし方](#動かし方)
@@ -413,13 +413,13 @@ npm run dict -- small_lex.csv core_lex.csv
 
 `public/dict/meanings.txt` は、1行に1語の「読み 書き方:意味/書き方:意味」です。引用した意味の後には、「@」と出典の印(`n`、`k`、`p`)が付きます。意味は、書き方ごとに次の順で決めます。
 
-1. `dict/meanings.txt` に手で書いた意味。やさしい語はすべてここにあります。
+1. `dict/meanings.txt` に手で書いた意味。やさしい語はすべてここにあります。なければ、`dict/loanwords.txt` に書いたカタカナ語の意味。原語(英語、フランス語、学名など)を調べて書いたものです。
 2. [日本語 WordNet](https://github.com/bond-lab/wnja) 2.1 の名詞の定義。約2万6千件。英語の辞書からの訳が元なので、不自然なものや、ふつうの意味と違うものもあります。
 3. [日本語版ウィクショナリー](https://ja.wiktionary.org/)の説明。約2万6千件。
 4. [日本語版ウィキペディア](https://ja.wikipedia.org/)の説明の1文。約1万件。その語の記事のほか、書き出しに別名として挙げてある記事、転送先の同じ読みの記事や、転送先でその語を説明している文も使います。
-5. どこにもなければ、SudachiDict にある書き方だけ。約5万1千語。
+5. どこにもなければ、SudachiDict にある書き方だけ。約4万1千語。SudachiDict は、表記の揺れや複数形を代表の書き方1つにまとめているので、カタカナ語では、代表の書き方が読みに合わなければ、読みに合う書き方に替えます(「すぽいるず」は「スポイル」ではなく「スポイルズ」)。
 
-3と4は、誰でも書ける辞典と事典です。読みと書き方の両方が合うときだけ引きます。長い説明を最初の1文にし、かっこの補足などを省くほかは、書き換えません。読みの書いていない記事は、読みが1つしかない書き方のときだけ使います。人、町、船など、同じ書き方の別のものの記事は `dict/meanings.json` の `fields` と `skippedPatterns` で除きます。どの出典にもない語の意味は作らず、空けてあります。
+3と4は、誰でも書ける辞典と事典です。読みと書き方の両方が合うときだけ引きます。長い説明を最初の1文にし、かっこの補足などを省くほかは、書き換えません。読みの書いていない記事は、読みが1つしかない書き方のときだけ使います。人、町、船など、同じ書き方の別のものの記事は `dict/meanings.json` の `fields` と `skippedPatterns` で除きます。どの出典にもない語の意味は作らず、空けてあります。カタカナ語だけは、原語とその意味がはっきりしたものに `dict/loanwords.txt` で意味を書き、はっきりしないものは空けてあります。
 
 意味がおかしい語は、`dict/meanings.txt` に1行足すと、そちらが優先されます。CSV の列、並べる語の数、使わない定義の言葉は `dict/meanings.json` にあります。日本語 WordNet の `wnja-2.1.xml` は、[配布元](https://github.com/bond-lab/wnja/releases)の `wnja-2.1.tar.xz` に入っています。ウィクショナリーとウィキペディアは、[ダンプ](https://dumps.wikimedia.org/)(`jawiktionary` と `jawiki` の `pages-articles-multistream.xml.bz2`)から `tools/quotes.mjs` で説明を取り出しておきます。残すひな型や、引かない言葉も `dict/meanings.json` にあります。
 

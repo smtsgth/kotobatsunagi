@@ -3,10 +3,10 @@
 // jsonl の2つは、tools/quotes.mjs が作る。
 //
 // 判定は読みだけでするので、1つの読みに複数の語がある。意味は次の順で決める。
-//   1. dict/meanings.txt に手で書いた意味
+//   1. dict/meanings.txt に手で書いた意味。なければ、dict/loanwords.txt に書いたカタカナ語の意味
 //   2. 日本語 WordNet で、読みと書き方の両方が合う語の意味
 //   3. 日本語版ウィクショナリー、4. 日本語版ウィキペディアから引いた文
-//   5. どこにもなければ、SudachiDict にある書き方だけ
+//   5. どこにもなければ、SudachiDict にある書き方だけ。カタカナ語は、読みに合う書き方にする
 // 出力は1行に1語で「読み 書き方:意味/書き方:意味」。意味がなければ「読み 書き方/書き方」。
 // 引いた意味の後には、出典を表す「@」と1文字を付ける(dict/meanings.json の marks)。
 // 手で書いた意味と同じ形にしてある。読む側は src/Core/Meanings.purs。
@@ -33,7 +33,8 @@ const reading = (text) => [...hiragana(text)].map((letter) => enlarge[letter] ??
 
 // ------------------------------------------------------------ SudachiDict
 
-// 読み → 見出しの代表の書き方 → { cost, forms }。cost が小さいほど、ふつうに使われる
+// 読み → 見出しの代表の書き方 → { cost, forms, spoken }。cost が小さいほど、ふつうに使われる
+// spoken は、辞書に載っているカタカナの読み。小さい文字を残してある
 const spellings = new Map();
 // 書き方 → その書き方の読みの全部。読みの書いていない記事を、読み違えずに使うため
 const readings = new Map();
@@ -46,11 +47,49 @@ for (const path of lexicons)
     if (!known.has(word)) continue;
     if (!spellings.has(word)) spellings.set(word, new Map());
     const normal = fields[source.normalFormColumn];
-    const group = spellings.get(word).get(normal) ?? { cost: Infinity, forms: new Set([normal]) };
+    const group = spellings.get(word).get(normal) ?? { cost: Infinity, forms: new Set([normal]), spoken: new Set() };
     group.cost = Math.min(group.cost, Number(fields[source.costColumn]));
     group.forms.add(fields[source.formColumn]);
+    group.spoken.add(fields[source.readingColumn]);
     spellings.get(word).set(normal, group);
   }
+
+// ---------------------------------------------- 読みに合うカタカナの書き方
+
+const isKatakana = (text) => /^[ァ-ヺー・]+$/.test(text);
+const vowels = new Map(Object.entries(source.vowels).flatMap(([vowel, letters]) => [...letters].map((letter) => [letter, vowel])));
+
+// カタカナの書き方を声に出したときの読み。「ー」は前の文字の母音にし、「ヰ」と「ヱ」は「い」と「え」にする
+const sound = (form) =>
+  [...reading(form.replaceAll("・", ""))].reduce(
+    (said, letter) => said + (letter === "ー" ? (vowels.get(said.at(-1)) ?? "") : (source.oldLetters[letter] ?? letter)),
+    "",
+  );
+
+// 2つの書き方の違いの大きさ。「ー」と母音の文字(「メープル」と「メイプル」)は、ほかの違いの半分とみなす
+function difference(one, other) {
+  let row = [...other, ""].map((_, column) => column);
+  for (const [index, letter] of [...one].entries()) {
+    const next = [index + 1];
+    for (const [column, against] of [...other].entries()) {
+      const swap = letter === against ? 0 : against === "ー" && /[アイウエオ]/.test(letter) ? 0.5 : 1;
+      next.push(Math.min(row[column + 1] + 1, next[column] + 1, row[column] + swap));
+    }
+    row = next;
+  }
+  return row.at(-1);
+}
+
+// 代表の書き方は、表記の揺れや複数形を1つにまとめたもので、読みと違うことがある(「すぽいるず」の「スポイル」)。
+// カタカナ語なら、同じ見出しの中から、読みに合う書き方のうち代表に最も近いものを選ぶ。なければ、辞書の読みをそのまま使う
+function spelling(word, normal, { forms, spoken }) {
+  if (!isKatakana(normal) || sound(normal) === word) return normal;
+  const closest = (texts) =>
+    texts
+      .filter((text) => isKatakana(text) && sound(text) === word)
+      .sort((a, b) => difference(a, normal) - difference(b, normal) || (a < b ? -1 : 1))[0];
+  return closest([...forms]) ?? closest([...spoken]) ?? normal;
+}
 
 // -------------------------------------------------------- 日本語 WordNet
 
@@ -206,9 +245,14 @@ function explain(word, forms) {
 
 // ------------------------------------------------------------------ 出力
 
-const handwritten = new Map((await rows(source.handwritten)).map((line) => [line.slice(0, line.indexOf(" ")), line]));
-const unknown = [...handwritten.keys()].filter((word) => !known.has(word));
-if (unknown.length > 0) throw new Error(`${source.handwritten} に、単語の一覧にない語があります: ${unknown.join("、")}`);
+// 読み → 書いた行。同じ読みがあれば、先に挙げたファイルのものを使う
+const handwritten = new Map();
+for (const path of source.handwritten) {
+  const written = (await rows(path)).map((line) => [line.slice(0, line.indexOf(" ")), line]);
+  const unknown = written.map(([word]) => word).filter((word) => !known.has(word));
+  if (unknown.length > 0) throw new Error(`${path} に、単語の一覧にない語があります: ${unknown.join("、")}`);
+  for (const [word, line] of written) if (!handwritten.has(word)) handwritten.set(word, line);
+}
 
 const tally = { 手書き: 0, 引用: 0, 書き方だけ: 0, なし: 0 };
 // 出典ごとの、意味の数
@@ -216,7 +260,7 @@ const cited = {};
 function describe(word) {
   if (handwritten.has(word)) return tally.手書き++, handwritten.get(word);
   const groups = [...(spellings.get(word) ?? [])]
-    .map(([form, { cost, forms }]) => ({ form, cost, found: explain(word, forms) }))
+    .map(([form, group]) => ({ form, group, cost: group.cost, found: explain(word, group.forms) }))
     .sort((a, b) => (b.found?.count ?? -1) - (a.found?.count ?? -1) || a.cost - b.cost);
   // 同じ意味になる書き方(犬と戌など)は、先のものだけを残す
   const explained = new Map();
@@ -231,8 +275,8 @@ function describe(word) {
     return tally.引用++, line(shown);
   }
   // ひらがなのままの書き方は、読みと同じで役に立たない
-  const forms = groups.map(({ form }) => form).filter((form) => reading(form) !== word || form !== hiragana(form));
-  if (forms.length > 0) return tally.書き方だけ++, line(forms.map(safe));
+  const forms = groups.map(({ form, group }) => spelling(word, form, group)).filter((form) => reading(form) !== word || form !== hiragana(form));
+  if (forms.length > 0) return tally.書き方だけ++, line([...new Set(forms)].map(safe));
   tally.なし++;
 }
 

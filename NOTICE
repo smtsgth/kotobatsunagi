@@ -8,8 +8,10 @@
 SudachiDict は Apache License 2.0 で配布されている。ライセンスの全文は
 public/dict/LICENSE-2.0.txt、含まれる UniDic と NEologd の表示は public/dict/LEGAL にある。
 
-作った単語の意味 public/dict/meanings.txt は、次の5つを合わせたものです。
+作った単語の意味 public/dict/meanings.txt は、次の6つを合わせたものです。
 - dict/meanings.txt: やさしい語の意味。このゲームのために書いた。
+- dict/loanwords.txt: カタカナ語の意味。原語を調べ、このゲームのために書いた。原語の手がかりに UniDic、
+  JMdict、SudachiDict の同義語辞書を使ったが、文は写していない。
 - 日本語 WordNet 2.1 (https://github.com/bond-lab/wnja): 名詞の定義。読みと書き方が合う語に付け、
   補足の部分を省いて短くした。著作権の表示とライセンスの全文は public/dict/LICENSE-wnja.txt にある。
 - 日本語版ウィクショナリー (https://ja.wiktionary.org/) と日本語版ウィキペディア

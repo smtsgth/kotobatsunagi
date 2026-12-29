@@ -53,3 +53,5 @@ spec = describe "Core.Meanings" do
     Array.filter (\word -> explained word && Array.any (isNothing <<< _.meaning) (lookup meanings word)) listed `shouldEqual` []
     Array.filter (not <<< explained) (Dictionary.lines easy) `shouldEqual` []
     isNothing (Array.head listed) `shouldEqual` false
+    -- カタカナ語は、代表の書き方の「スポイル」ではなく、読みに合う書き方で載っている
+    map _.form (lookup meanings "すぽいるず") `shouldEqual` [ "スポイルズ" ]
