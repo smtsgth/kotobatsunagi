@@ -3,11 +3,12 @@
 import { expect } from "@playwright/test";
 
 // 使う文字と単語を絞って、狙った単語を必ず作れるようにする
-export async function open(page, { letters, words, rules = (value) => value }) {
+export async function open(page, { letters, words, small = {}, rules = (value) => value }) {
   await page.route("**/config/tiles.json", (route) =>
     route.fulfill({
       json: {
-        tiles: letters.map((letter) => ({ letter, weight: 1 })),
+        tiles: letters.map((letter) => ({ letter, weight: 1, plain: 1 })),
+        small,
         enlarge: {},
         keyboard: [{ label: "すべて", rows: [letters.join("")] }],
       },

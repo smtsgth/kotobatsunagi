@@ -2,7 +2,8 @@
 -- |
 -- | 約10万語あるので、読み込むときは並べ替え済みの配列のまま持つ。探すための木(Tree)は、初めて探すときに作る。
 -- | 探す計算は1手ごとに何万回も使うので、Dictionary.js に書いて速くしてある。
--- | 小さい文字は、一覧を作る時点(Tools.Dict)で大きい文字に直してある。
+-- | 小さい「っゃゅょ」は、大きい「つやゆよ」と区別する。駒にないほかの小さい文字(ぁぃぅぇぉゎ)は、
+-- | 一覧を作る時点(Tools.Dict)で大きい文字に直してある。
 module Core.Dictionary
   ( Dictionary
   , DictionaryError(..)
@@ -10,14 +11,15 @@ module Core.Dictionary
   , contains
   , describeError
   , hasPrefix
+  , hasSmall
   , letterCount
   , lines
   , lowerBound
-  , normalize
   , only
   , parse
   , places
   , tree
+  , withoutSmall
   , words
   ) where
 
@@ -29,8 +31,9 @@ import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Function.Uncurried (Fn2, mkFn2, runFn2)
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
-import Data.String (Pattern(..), joinWith, split)
+import Data.Maybe (Maybe(..), maybe)
+import Data.String as String
+import Data.String (Pattern(..), split)
 import Data.Tuple (Tuple(..))
 import Foreign.Object as Object
 
@@ -108,11 +111,17 @@ places (Dictionary list _) = Array.mapMaybe \word ->
   in
     if list !! index == Just word then Just index else Nothing
 
--- | 小さい文字を、対応表に従って大きい文字に直す。
-normalize :: Tiles -> String -> String
-normalize { enlarge } word = joinWith "" (map large (letters word))
+-- | 小さい「っゃゅょ」を使う語か。
+hasSmall :: Tiles -> String -> Boolean
+hasSmall { small } = \word -> Array.any (\letter -> String.contains letter word) patterns
   where
-  large letter = fromMaybe letter (Object.lookup letter enlarge)
+  patterns = map Pattern (Object.keys small)
+
+-- | 小さい「っゃゅょ」を使わない語だけの一覧。その駒を出さない設定で使う。
+withoutSmall :: Tiles -> Dictionary -> Dictionary
+withoutSmall tiles = only \_ word -> not (smallIn word)
+  where
+  smallIn = hasSmall tiles
 
 -- | 1行に1つずつ書いたファイルを、空行を除いて分ける。
 lines :: String -> Array String

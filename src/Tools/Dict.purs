@@ -1,26 +1,21 @@
 -- | SudachiDict の CSV から、判定用の単語の一覧を作る。
 -- | 使い方: npm run dict -- <small_lex.csv> <core_lex.csv>
 -- |
--- | 普通名詞の読みをひらがなに直し、小さい文字を大きい文字に替え、長さが合い、駒の文字だけで
--- | 書けるものを残す。CSV のどの列を見るかと、除外する語の場所は dict/source.json にある。
+-- | 普通名詞の読み(Tools.Readings)のうち、長さが合い、駒の文字だけで書けるものを残す。
+-- | CSV のどの列を見るかと、除外する語の場所は dict/source.json にある。
 module Tools.Dict (main) where
 
 import Prelude
 
 import Core.Config (Config, letters)
-import Core.Dictionary (lines, normalize)
-import Data.Argonaut.Decode (decodeJson, parseJson, printJsonDecodeError)
-import Data.Array ((!!))
+import Core.Dictionary (hasSmall, lines)
 import Data.Array as Array
-import Data.Char (fromCharCode, toCharCode)
-import Data.Either (either)
 import Data.Foldable (for_)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (fromMaybe)
 import Data.Set as Set
-import Data.String (Pattern(..), joinWith, split)
+import Data.String (joinWith)
 import Data.String.CodePoints as String
-import Data.String.CodeUnits as CodeUnits
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -30,14 +25,7 @@ import Node.Encoding (Encoding(..))
 import Node.FS.Sync (readTextFile, writeTextFile)
 import Node.Process (argv)
 import Tools.Files (readConfig)
-
--- | dict/source.json の中身。column は CSV の列で、左端を 0 と数える。
-type Source =
-  { exclude :: String
-  , category :: { column :: Int, value :: String }
-  , kind :: { column :: Int, value :: String }
-  , readingColumn :: Int
-  }
+import Tools.Readings (nounReadings, readSource)
 
 -- | 一覧を書き出し、語の数と、駒の出やすさの元になる文字の数を示す。
 main :: Effect Unit
@@ -47,55 +35,30 @@ main = do
   config <- readConfig
   source <- readSource
   excluded <- Set.fromFoldable <<< entries <$> readTextFile UTF8 source.exclude
-  readings <- traverse (\path -> nounReadings source <$> readTextFile UTF8 path) paths
+  readings <- nounReadings source config.tiles <$> traverse (readTextFile UTF8) paths
   let
-    found = Set.fromFoldable (Array.mapMaybe (playable config) (join readings))
+    found = Set.fromFoldable (Array.filter (playable config) readings)
     words = Set.toUnfoldable (Set.difference found excluded) :: Array String
   writeTextFile UTF8 ("public/" <> config.dictionary.wordList) (joinWith "\n" words <> "\n")
   log (show (Array.length words) <> "語")
-  log "tiles.json の weight に使う、文字ごとの出てくる回数:"
-  let counts = Map.fromFoldableWith (+) (words >>= letters >>> map (Tuple <@> 1))
+  log "tiles.json の weight と plain に使う、文字ごとの出てくる回数:"
+  let
+    countIn list = Map.fromFoldableWith (+) (list >>= letters >>> map (Tuple <@> 1))
+    counts = countIn words
+    -- 小さい「っゃゅょ」を使わないときに作れる語だけの回数
+    plain = countIn (Array.filter (not <<< hasSmall config.tiles) words)
+    count letter = show <<< fromMaybe 0 <<< Map.lookup letter
   for_ config.tiles.tiles \{ letter } ->
-    log ("    { \"letter\": \"" <> letter <> "\", \"weight\": " <> show (fromMaybe 0 (Map.lookup letter counts)) <> " },")
-
--- | dict/source.json を読む。
-readSource :: Effect Source
-readSource = do
-  text <- readTextFile UTF8 path
-  either (\problem -> throw (path <> ": " <> printJsonDecodeError problem)) pure (parseJson text >>= decodeJson)
-  where
-  path = "dict/source.json"
+    log ("    { \"letter\": \"" <> letter <> "\", \"weight\": " <> count letter counts <> ", \"plain\": " <> count letter plain <> " },")
 
 -- | # で始まる行と空行を除く。
 entries :: String -> Array String
 entries = Array.filter (\line -> String.take 1 line /= "#") <<< lines
 
--- | 普通名詞の行から、読み(カタカナ)を取り出す。
-nounReadings :: Source -> String -> Array String
-nounReadings source = Array.nub <<< Array.mapMaybe reading <<< lines
+-- | 駒の文字だけで書け、長さが合う読みか。
+playable :: Config -> String -> Boolean
+playable config = \word -> fits (String.length word) && Array.all (Set.member <@> available) (letters word)
   where
-  reading line =
-    let
-      fields = split (Pattern ",") line
-    in
-      if matches fields source.category && matches fields source.kind then fields !! source.readingColumn else Nothing
-  matches fields { column, value } = fields !! column == Just value
-
--- | 駒の文字だけで書け、長さが合う読みを、駒の並びに直す。
-playable :: Config -> String -> Maybe String
-playable config reading = if fits && known then Just word else Nothing
-  where
-  word = normalize config.tiles (hiragana reading)
-  length = String.length word
   shortest = Array.foldl min config.rules.maxWordLength config.rules.choices.minWordLength
-  fits = length >= shortest && length <= config.rules.maxWordLength
+  fits length = length >= shortest && length <= config.rules.maxWordLength
   available = Set.fromFoldable (map _.letter config.tiles.tiles)
-  known = Array.all (Set.member <@> available) (letters word)
-
--- | カタカナをひらがなに直す。文字コードでは、カタカナはひらがなの 0x60 後ろに同じ順で並ぶ。
-hiragana :: String -> String
-hiragana = CodeUnits.fromCharArray <<< map convert <<< CodeUnits.toCharArray
-  where
-  convert char
-    | char >= 'ァ' && char <= 'ヶ' = fromMaybe char (fromCharCode (toCharCode char - 0x60))
-    | otherwise = char

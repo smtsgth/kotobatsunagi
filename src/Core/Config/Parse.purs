@@ -116,8 +116,9 @@ parseRules = parseFile files.rules \at json -> do
     hints <- key "hints" amount at json
     keep <- key "keep" boolean at json
     directions <- key "directions" directionsOf at json
+    small <- key "small" boolean at json
     place <- key "place" (placeSettings maxWordLength) at json
-    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, directions, place }
+    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, directions, small, place }
 
   placeSettings maxWordLength at json = do
     shortest <- key "minWordLength" (within 1 maxWordLength) at json
@@ -134,8 +135,9 @@ parseRules = parseFile files.rules \at json -> do
     hints <- key "hints" (array amount) at json
     keep <- key "keep" (array boolean) at json
     directions <- key "directions" (array directionsOf) at json
+    small <- key "small" (array boolean) at json
     place <- key "place" (placeChoices maxWordLength) at json
-    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, directions, place }
+    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, directions, small, place }
 
   boardChoices at json = do
     least <- key "least" (within 1 limits.boardSide) at json
@@ -216,19 +218,22 @@ parseRules = parseFile files.rules \at json -> do
 -- | 駒の文字を読む。文字を選ぶ一覧に抜けや重なりがないことも確かめる。
 parseTiles :: String -> Either ConfigError Tiles
 parseTiles = parseFile files.tiles \at json -> do
-  tiles <- key "tiles" (array tile) at json
+  weights <- key "tiles" (array tile) at json
+  small <- key "small" letterMap at json
   enlarge <- key "enlarge" letterMap at json
   keyboard <- key "keyboard" (array keyPage) at json
   let
+    tiles = map (\{ letter, weight } -> { letter, weight }) weights
+    plain = Array.mapMaybe (\one -> if Object.member one.letter small then Nothing else Just { letter: one.letter, weight: one.plain }) weights
     listed = map _.letter tiles
     keys = Array.filter (_ /= blank) (keyboard >>= _.rows >>= letters)
   check (Array.length (Array.nub listed) == Array.length listed) (child at "tiles")
     messages.repeatedLetter
-  check (sum (map _.weight tiles) > 0) (child at "tiles")
+  check (sum (map _.weight tiles) > 0 && sum (map _.weight plain) > 0) (child at "tiles")
     messages.noWeight
   check (Array.sort keys == Array.sort listed) (child at "keyboard")
     messages.wrongKeyboard
-  pure { tiles, enlarge, keyboard }
+  pure { tiles, plain, small, enlarge, keyboard }
   where
   keyPage at json = do
     label <- key "label" string at json
@@ -238,7 +243,8 @@ parseTiles = parseFile files.tiles \at json -> do
   tile at json = do
     letter <- key "letter" oneLetter at json
     weight <- key "weight" (within 0 limits.tileWeight) at json
-    pure { letter, weight }
+    plain <- key "plain" (within 0 limits.tileWeight) at json
+    pure { letter, weight, plain }
 
   letterMap at json = do
     entries <- object at json

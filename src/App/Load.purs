@@ -49,8 +49,8 @@ type Loaded =
   , designs :: Array Design
   }
 
--- | 遊び始めるのに必要な単語。easy はヒントで先に選ぶやさしい語。
-type Words = { dictionary :: Dictionary, easy :: Set String }
+-- | 遊び始めるのに必要な単語。plain は小さい「っゃゅょ」を使わない語だけの一覧、easy はヒントで先に選ぶやさしい語。
+type Words = { dictionary :: Dictionary, plain :: Dictionary, easy :: Set String }
 
 -- | 背景か盤面の柄。css は、色と絵柄を入れた CSS の変数。
 type Paint = { id :: String, name :: String, css :: String }
@@ -93,7 +93,7 @@ loadWords :: Config -> Aff (Either (Array String) Words)
 loadWords { dictionary: { wordList, easyWordList }, tiles } = runExceptT do
   { source, easy } <- sequential ({ source: _, easy: _ } <$> parallel (fetch wordList) <*> parallel (fetch easyWordList))
   dictionary <- except (lmap (\e -> [ fill messages.inDictionary [ Tuple "path" wordList, Tuple "problem" (Dictionary.describeError e) ] ]) (Dictionary.parse tiles source))
-  pure { dictionary, easy: Set.fromFoldable (Dictionary.lines easy) }
+  pure { dictionary, plain: Dictionary.withoutSmall tiles dictionary, easy: Set.fromFoldable (Dictionary.lines easy) }
 
 -- | 選んだときに待たせず、通信が切れても使えるよう、すべての絵柄を先に読んでおく。
 -- | 読めなかった絵柄は、地の色だけになる。

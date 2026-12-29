@@ -1,14 +1,16 @@
 -- | 自動で何度も遊び、必ず終わるか、何手かかるか、何点になるかを測る。
 -- | 規則や確率を変えたときに、終わらなくなっていないか、点が偏っていないかを確かめるのに使う。
 -- |
--- | 使い方: npm run simulate -- <trace|swap|place> <回数> [最初の種] [形] [大きさ] [補充の数]
--- | 形は rules.json の shapes の id か rectangle、大きさは choices.board.presets の番号(0から)
+-- | 使い方: npm run simulate -- <trace|swap|place> <回数> [最初の種] [形] [大きさ] [補充の数] [plain]
+-- | 形は rules.json の shapes の id か rectangle、大きさは choices.board.presets の番号(0から)。
+-- | 最後に plain と書くと、小さい「っゃゅょ」の駒を使わない
 module Tools.Simulate (main) where
 
 import Prelude
 
 import Core.Board (gaps)
-import Core.Config (Amount(..), Control(..), freeLetters)
+import Core.Config (Amount(..), Control(..), freeLetters, tilesFor)
+import Core.Dictionary (withoutSmall)
 import Core.Game (Game, Move)
 import Core.Game as Game
 import Core.Mode.Swap as Swap
@@ -46,16 +48,19 @@ main = do
   config <- readConfig
   dictionary <- readDictionary config
   let
+    small = args !! 6 /= Just "plain"
+    settings = config.rules.defaults
+      { control = control
+      , small = small
+      , shape = if shape == Just "rectangle" then Nothing else shape
+      , board = fromMaybe config.rules.defaults.board (size >>= (config.rules.choices.board.presets !! _))
+      , refill = maybe config.rules.defaults.refill Limited refill
+      }
     setup =
       { rules: config.rules
-      , settings: config.rules.defaults
-          { control = control
-          , shape = if shape == Just "rectangle" then Nothing else shape
-          , board = fromMaybe config.rules.defaults.board (size >>= (config.rules.choices.board.presets !! _))
-          , refill = maybe config.rules.defaults.refill Limited refill
-          }
-      , tiles: config.tiles
-      , dictionary
+      , settings
+      , tiles: tilesFor settings config.tiles
+      , dictionary: if small then dictionary else withoutSmall config.tiles dictionary
       , easy: Set.empty
       }
     results = map (\seed -> run simulate.moveLimit (Game.start setup seed) (fromSeed (seed + 1))) (Array.range first (first + count - 1))

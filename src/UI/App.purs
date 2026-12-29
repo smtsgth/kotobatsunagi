@@ -12,7 +12,7 @@ import App.Prefs (Prefs)
 import App.Prefs as Prefs
 import App.Storage (Kept, Saved)
 import App.Storage as Storage
-import Core.Config (Settings, freeLetters, letters, offers)
+import Core.Config (Settings, freeLetters, letters, offers, tilesFor)
 import Core.Meanings (Glossary(..))
 import Core.Records (Records)
 import Core.Records as Records
@@ -360,7 +360,10 @@ handleAction = case _ of
   enter settings start = do
     { words, loaded: { config: { rules, tiles } } } <- H.get
     H.modify_ case words of
-      Just { dictionary, easy } -> _ { screen = Playing { rules, settings, tiles, dictionary, easy } start, overlay = Nothing }
+      Just { dictionary, plain, easy } -> _
+        { screen = Playing { rules, settings, tiles: tilesFor settings tiles, dictionary: if settings.small then dictionary else plain, easy } start
+        , overlay = Nothing
+        }
       Nothing -> _ { overlay = Just (AwaitWords settings start) }
 
   -- その操作で初めて遊ぶときは、先に遊び方を見せる

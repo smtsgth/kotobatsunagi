@@ -2,14 +2,12 @@ module Test.Core.DictionarySpec (spec) where
 
 import Prelude
 
-import Core.Dictionary (DictionaryError(..), contains, hasPrefix, letterCount, normalize, only, parse, places, words)
+import Core.Dictionary (DictionaryError(..), contains, hasPrefix, letterCount, only, parse, places, withoutSmall, words)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Maybe (isJust)
 import Data.String (Pattern(..), joinWith, stripPrefix)
-import Data.Tuple (Tuple(..))
 import Effect.Class (liftEffect)
-import Foreign.Object as Object
 import Test.Fixture (failLeft, shipped, tilesOf)
 import Test.QuickCheck ((<?>), quickCheck)
 import Test.Spec (Spec, describe, it)
@@ -17,15 +15,15 @@ import Test.Spec.Assertions (shouldEqual)
 
 spec :: Spec Unit
 spec = describe "Core.Dictionary" do
-  it "小さい文字を大きい文字に直し、濁点は残す" do
-    config <- shipped
-    normalize config.tiles "きゃべつ" `shouldEqual` "きやべつ"
-    normalize config.tiles "がっこう" `shouldEqual` "がつこう"
+  it "小さい「っゃゅょ」と大きい「つやゆよ」を区別し、小さい文字を使う語だけを除ける" do
+    { tiles } <- shipped
+    dictionary <- failLeft (parse tiles "きって\nきゃく\nきやく\nきょう\nきよう")
+    map (contains dictionary) [ "きゃく", "きやく", "きって", "きつて" ] `shouldEqual` [ true, true, true, false ]
+    words (withoutSmall tiles dictionary) `shouldEqual` [ "きやく", "きよう" ]
 
   it "2つに割れやすい漢字も1文字として扱う" do
     let tiles = tilesOf [ "𠮷", "野" ]
     map words (parse tiles "𠮷野\n") `shouldEqual` Right [ "𠮷野" ]
-    normalize (tiles { enlarge = Object.fromFoldable [ Tuple "𠮷" "吉" ] }) "𠮷野" `shouldEqual` "吉野"
 
   it "文字数を、2つに割れやすい漢字も1文字と数える" do
     map letterCount [ "", "あい", "𠮷野", "野𠮷𠮷" ] `shouldEqual` [ 0, 2, 2, 3 ]

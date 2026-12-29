@@ -37,7 +37,8 @@ spec = describe "Core.Records" do
     { rules } <- shipped
     let
       old = """{"timeLimitSeconds":null,"refill":30,"minWordLength":2,"hints":3,"control":"trace","board":{"rows":6,"columns":5}}"""
-    for rules rules.defaults (Object.singleton old [ entry 40 "a" ]) `shouldEqual` [ entry 40 "a" ]
+    -- 小さい「っゃゅょ」の駒がなかった頃の記録は、「なし」の記録になる
+    for rules (rules.defaults { small = false }) (Object.singleton old [ entry 40 "a" ]) `shouldEqual` [ entry 40 "a" ]
     best rules (rules.defaults { shape = Just "convex" }) (insert rules rules.defaults (entry 40 "a") Object.empty) `shouldEqual` Nothing
 
   it "好きな文字を置く記録は、配られた駒を置いていた頃の記録と混ぜない" do
@@ -54,7 +55,7 @@ spec = describe "Core.Records" do
     let
       old = """{"timeLimitSeconds":null,"refill":30,"minWordLength":3,"hints":3,"control":"place","board":{"rows":6,"columns":5}}"""
       records = Object.singleton old [ entry 40 "a" ]
-      place = rules.defaults { control = Place, directions = Straight }
+      place = rules.defaults { control = Place, directions = Straight, small = false }
     best rules place records `shouldEqual` Just 40
     best rules (place { place { hand = Drawn 64 } }) records `shouldEqual` Nothing
     best rules (place { place { hand = OneEach } }) records `shouldEqual` Nothing
@@ -63,6 +64,12 @@ spec = describe "Core.Records" do
     best rules (place { place { minWordLength = 2 } }) records `shouldEqual` Nothing
     -- 「置く」だけの設定は、ほかの操作の記録を分けない
     best rules (rules.defaults { place { hand = OneEach } }) (insert rules rules.defaults (entry 90 "b") Object.empty) `shouldEqual` Just 90
+
+  it "小さい「っゃゅょ」の有り無しで、記録を分ける" do
+    { rules } <- shipped
+    let records = insert rules rules.defaults (entry 90 "b") Object.empty
+    best rules rules.defaults records `shouldEqual` Just 90
+    best rules (rules.defaults { small = false }) records `shouldEqual` Nothing
 
   it "単語の向きは、なぞる操作の記録を分けない" do
     { rules } <- shipped

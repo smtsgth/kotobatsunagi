@@ -512,6 +512,52 @@ test("補充なしの置く操作は、好きな文字を選び直して置け�
   await expect(page.locator("#result")).toHaveText("90点");
 });
 
+// 小さい「ゃ」と大きい「や」で、別の単語になる盤面を開く
+const openWithGuests = (page) =>
+  open(page, { letters: ["き", "く", "や", "ゃ"], words: ["きゃく", "きやく"], small: { ゃ: "や" }, rules: withPlace({ filledRatio: 0 }) });
+
+// 好きな文字を選んで、上から row 段目に左から並べる
+const writeLine = async (page, row, letters) => {
+  for (const [column, letter] of [...letters].entries()) {
+    await ready(page);
+    const { x, y } = await cellPoint(page, column, 5 - row);
+    await page.mouse.click(x, y);
+    await page.locator(".key", { hasText: letter }).click();
+    await page.locator("#confirm").click();
+  }
+};
+
+test("小さい「ゃ」と大きい「や」は別の駒で、別の単語になる", async ({ page }) => {
+  await openWithGuests(page);
+  await setRules(page, free);
+  await expect(page.locator("#summary")).toContainText("小さい「っゃゅょ」 あり");
+  await begin(page);
+  await writeLine(page, 0, "きやく");
+  await expect(page.locator("#message")).toContainText("「きやく」 +90点");
+  await writeLine(page, 2, "きゃく");
+  await expect(page.locator("#message")).toContainText("「きゃく」 +90点");
+  await expect(page.locator("#score")).toHaveText("180点");
+});
+
+test("小さい「っゃゅょ」を「なし」にすると、その駒が出ず、大きい駒は大きい文字の単語だけになる", async ({ page }) => {
+  await openWithGuests(page);
+  await setRules(page, { ...free, "小さい「っゃゅょ」": "なし" });
+  await expect(page.locator("#summary")).toContainText("小さい「っゃゅょ」 なし");
+  await page.locator("#start").click();
+  await expect(page.getByRole("dialog")).toContainText("小さい「っゃゅょ」の駒は出ず");
+  await page.locator("#close").click();
+  await ready(page);
+  const { x, y } = await cellPoint(page, 0, 0);
+  await page.mouse.click(x, y);
+  await expect(page.locator(".key")).toHaveText(["き", "く", "や"]);
+  await page.locator("#stop-writing").click();
+  await writeLine(page, 0, "きやく");
+  await expect(page.locator("#message")).toContainText("「きやく」 +90点");
+  // 選んだものは、次に開いたときも残っている
+  await page.reload();
+  await expect(page.locator("#summary")).toContainText("小さい「っゃゅょ」 なし");
+});
+
 test("文字の一覧は、選んだマスを隠さず、スクロールなしで収まり、濁点の文字に切り替えられる", async ({ page }) => {
   await page.goto("./");
   await setRules(page, free);
@@ -535,7 +581,9 @@ test("文字の一覧は、選んだマスを隠さず、スクロールなし�
   const [column, row] = [0, 1, 2, 3, 4].flatMap((c) => [0, 1, 2, 3, 4, 5].map((r) => [c, r])).find((p) => !taken.has(p.join()));
   await pick(column, row);
   await expect(page.locator(".key")).toHaveCount(45);
-  await page.locator(".turn").click();
+  await page.locator(".turn", { hasText: "っゃゅょ" }).click();
+  await expect(page.locator(".key")).toHaveText(["っ", "ゃ", "ゅ", "ょ"]);
+  await page.locator(".turn", { hasText: "゛゜" }).click();
   await expect(page.locator(".key")).toHaveCount(25);
   await page.locator(".key", { hasText: "ぱ" }).click();
   await expect(page.locator(".draft")).toHaveText("ぱ");

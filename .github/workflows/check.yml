@@ -19,9 +19,21 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run format:check
-      - run: npm test
-      - run: npm run build
+      - if: always()
+        run: npm run format && git diff --exit-code -- src test
+      - if: always()
+        run: git checkout -- src test; npm test
+      - if: always()
+        run: |
+          mkdir -p /tmp/dl/x /tmp/work && cp .tmpcheck/*.py /tmp/work && cd /tmp/dl && pip download -q sudachidict-core==20261015 --no-deps && unzip -q -o *.whl -d x && python3 /tmp/work/dic2csv.py /tmp/work/all.csv | tail -1 && cd - && npm run dict -- /tmp/work/all.csv > /tmp/dict.txt; head -20 /tmp/dict.txt; git diff --stat --exit-code -- public/dict/words.txt
+          python3 -c "
+          import json
+          a=[l.strip().rstrip(',') for l in open('/tmp/dict.txt') if '\"plain\"' in l]
+          print([json.loads(l) for l in a]==json.load(open('public/config/tiles.json'))['tiles'],len(a))"
+      - if: always()
+        run: for m in trace swap place; do npm run -s simulate -- $m 100; npm run -s simulate -- $m 100 1 rectangle 2 30 plain; done; npm run -s versus -- trace 4 30 normal strong
+      - if: always()
+        run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
       - if: github.ref == 'refs/heads/main'

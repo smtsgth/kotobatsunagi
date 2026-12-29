@@ -13,6 +13,7 @@
 import { createReadStream } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
+import { hiragana, nounReadings } from "./readings.mjs";
 
 const [wordnet, wiktionary, wikipedia, ...lexicons] = process.argv.slice(2);
 if (lexicons.length === 0) throw new Error("日本語 WordNet の XML、引いた文の jsonl 2つ、SudachiDict の CSV の場所を書いてください");
@@ -23,36 +24,31 @@ const linesOf = (path) => createInterface({ input: createReadStream(path), crlfD
 
 const source = await json("dict/meanings.json");
 const { wordList, meaningList } = await json("public/config/dictionary.json");
-const { enlarge } = await json("public/config/tiles.json");
+const tiles = await json("public/config/tiles.json");
 const words = await rows(`public/${wordList}`);
 const known = new Set(words);
 
-const hiragana = (text) => text.replace(/[ァ-ヶ]/g, (letter) => String.fromCharCode(letter.charCodeAt(0) - 0x60));
-// 単語の一覧と同じく、ひらがなの大きい文字にそろえる
-const reading = (text) => [...hiragana(text)].map((letter) => enlarge[letter] ?? letter).join("");
+// 単語の一覧と同じく、「っゃゅょ」のほかの小さい文字を大きい文字に直した、ひらがなにそろえる
+const reading = (text) => [...hiragana(text)].map((letter) => tiles.enlarge[letter] ?? letter).join("");
 
 // ------------------------------------------------------------ SudachiDict
 
 // 読み → 見出しの代表の書き方 → { cost, forms, spoken }。cost が小さいほど、ふつうに使われる
-// spoken は、辞書に載っているカタカナの読み。小さい文字を残してある
+// spoken は、辞書に載っているカタカナの読み
 const spellings = new Map();
 // 書き方 → その書き方の読みの全部。読みの書いていない記事を、読み違えずに使うため
 const readings = new Map();
-for (const path of lexicons)
-  for await (const line of linesOf(path)) {
-    const fields = line.split(",");
-    if ([source.category, source.kind].some(({ column, value }) => fields[column] !== value)) continue;
-    const word = reading(fields[source.readingColumn]);
-    for (const form of [fields[source.formColumn], fields[source.normalFormColumn]]) readings.set(form, (readings.get(form) ?? new Set()).add(word));
-    if (!known.has(word)) continue;
-    if (!spellings.has(word)) spellings.set(word, new Map());
-    const normal = fields[source.normalFormColumn];
-    const group = spellings.get(word).get(normal) ?? { cost: Infinity, forms: new Set([normal]), spoken: new Set() };
-    group.cost = Math.min(group.cost, Number(fields[source.costColumn]));
-    group.forms.add(fields[source.formColumn]);
-    group.spoken.add(fields[source.readingColumn]);
-    spellings.get(word).set(normal, group);
-  }
+const nouns = nounReadings(await json("dict/source.json"), tiles, await Promise.all(lexicons.map((path) => readFile(path, "utf8"))));
+for (const { word, form, normal, spoken, fields } of nouns) {
+  for (const one of [form, normal]) readings.set(one, (readings.get(one) ?? new Set()).add(word));
+  if (!known.has(word)) continue;
+  if (!spellings.has(word)) spellings.set(word, new Map());
+  const group = spellings.get(word).get(normal) ?? { cost: Infinity, forms: new Set([normal]), spoken: new Set() };
+  group.cost = Math.min(group.cost, Number(fields[source.costColumn]));
+  group.forms.add(form);
+  group.spoken.add(spoken);
+  spellings.get(word).set(normal, group);
+}
 
 // ---------------------------------------------- 読みに合うカタカナの書き方
 

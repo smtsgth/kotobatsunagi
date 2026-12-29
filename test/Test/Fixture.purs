@@ -59,7 +59,7 @@ evenly = map { letter: _, weight: 1 }
 
 -- | 小さい文字の対応と、文字を選ぶ一覧のない駒の設定。
 tilesOf :: Array String -> Tiles
-tilesOf letters = { tiles: evenly letters, enlarge: Object.empty, keyboard: [] }
+tilesOf letters = { tiles: evenly letters, plain: evenly letters, small: Object.empty, enlarge: Object.empty, keyboard: [] }
 
 -- | 上の段から順に書いた文字で盤面を作る。空きは「.」、欠けは「×」で書く。
 boardOf :: Array String -> Board

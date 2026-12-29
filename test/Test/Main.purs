@@ -18,6 +18,7 @@ import Test.Core.VersusSpec as VersusSpec
 import Test.Core.WordsSpec as WordsSpec
 import Test.Spec.Reporter.Console (consoleReporter)
 import Test.Spec.Runner.Node (runSpecAndExitProcess)
+import Test.Tools.ReadingsSpec as ReadingsSpec
 import Test.UI.GestureSpec as GestureSpec
 
 -- | すべてのテストを順に走らせ、1つでも失敗すれば誤りとして終わる。
@@ -28,6 +29,7 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   SoundSpec.spec
   BoardSpec.spec
   DictionarySpec.spec
+  ReadingsSpec.spec
   MeaningsSpec.spec
   WordsSpec.spec
   GameSpec.spec
