@@ -4,7 +4,7 @@ name: check
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, board-edge]
 
 permissions:
   contents: read
