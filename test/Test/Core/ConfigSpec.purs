@@ -128,9 +128,10 @@ spec = describe "Core.Config" do
     Array.length drawn `shouldEqual` 10
     map _.id (Array.filter (not <<< hasLight) drawn) `shouldEqual` []
 
-  it "盤面の柄は、木目のほかに10種類ある" do
+  it "盤面の柄は、木目のほかに10種類あり、どれも縁の色が明るい" do
     { surfaces } <- shipped
     Array.length surfaces `shouldEqual` 11
+    map _.id (Array.filter (\{ rim } -> luminance rim < 0.4) surfaces) `shouldEqual` []
 
   it "駒の柄は5種類あり、どの色でも文字が読める" do
     { designs } <- shipped

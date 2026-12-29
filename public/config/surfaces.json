@@ -1,13 +1,13 @@
 [
-  {"id": "mokume", "name": "木目", "color": "#c98d3d", "line": "#8a5a1d", "rim": "#1d1210", "image": "surfaces/mokume.svg"},
-  {"id": "tatami", "name": "畳", "color": "#b7bb78", "line": "#8a9050", "rim": "#1f5a41", "image": "surfaces/tatami.svg"},
-  {"id": "kinpaku", "name": "金箔", "color": "#dcb24a", "line": "#a87c26", "rim": "#7d1a22", "image": "surfaces/kinpaku.svg"},
-  {"id": "aizome", "name": "藍染", "color": "#2c5a8a", "line": "#c3dcee", "rim": "#10243c", "image": "surfaces/aizome.svg"},
-  {"id": "makie", "name": "蒔絵", "color": "#241816", "line": "#8a6a2a", "rim": "#7d1a22", "image": "surfaces/makie.svg"},
-  {"id": "ichimatsu", "name": "紅白市松", "color": "#f1dfc8", "line": "#b98a6a", "rim": "#33414a", "image": "surfaces/ichimatsu.svg"},
-  {"id": "shiraki", "name": "白木", "color": "#f0dcb4", "line": "#c39a5c", "rim": "#63431f", "image": "surfaces/shiraki.svg"},
-  {"id": "sakura", "name": "桜", "color": "#fbd9e2", "line": "#d08aa0", "rim": "#7a2d4f", "image": "surfaces/sakura.svg"},
-  {"id": "seigaiha", "name": "水色青海波", "color": "#d3e9f6", "line": "#7fb0d0", "rim": "#17406b", "image": "surfaces/seigaiha.svg"},
-  {"id": "asanoha", "name": "若草麻の葉", "color": "#dcedc4", "line": "#8db56c", "rim": "#1f5a41", "image": "surfaces/asanoha.svg"},
-  {"id": "shippo", "name": "藤七宝", "color": "#e9dcf5", "line": "#a98bc7", "rim": "#53306b", "image": "surfaces/shippo.svg"}
+  {"id": "mokume", "name": "木目", "color": "#c98d3d", "line": "#8a5a1d", "rim": "#ffe9bd", "image": "surfaces/mokume.svg"},
+  {"id": "tatami", "name": "畳", "color": "#b7bb78", "line": "#8a9050", "rim": "#9ad9b0", "image": "surfaces/tatami.svg"},
+  {"id": "kinpaku", "name": "金箔", "color": "#dcb24a", "line": "#a87c26", "rim": "#f7a39c", "image": "surfaces/kinpaku.svg"},
+  {"id": "aizome", "name": "藍染", "color": "#2c5a8a", "line": "#c3dcee", "rim": "#c4e3ff", "image": "surfaces/aizome.svg"},
+  {"id": "makie", "name": "蒔絵", "color": "#241816", "line": "#8a6a2a", "rim": "#f7a39c", "image": "surfaces/makie.svg"},
+  {"id": "ichimatsu", "name": "紅白市松", "color": "#f1dfc8", "line": "#b98a6a", "rim": "#b4d3e0", "image": "surfaces/ichimatsu.svg"},
+  {"id": "shiraki", "name": "白木", "color": "#f0dcb4", "line": "#c39a5c", "rim": "#e2ba80", "image": "surfaces/shiraki.svg"},
+  {"id": "sakura", "name": "桜", "color": "#fbd9e2", "line": "#d08aa0", "rim": "#f59cbd", "image": "surfaces/sakura.svg"},
+  {"id": "seigaiha", "name": "水色青海波", "color": "#d3e9f6", "line": "#7fb0d0", "rim": "#86c2f0", "image": "surfaces/seigaiha.svg"},
+  {"id": "asanoha", "name": "若草麻の葉", "color": "#dcedc4", "line": "#8db56c", "rim": "#9ad9b0", "image": "surfaces/asanoha.svg"},
+  {"id": "shippo", "name": "藤七宝", "color": "#e9dcf5", "line": "#a98bc7", "rim": "#c3a2e6", "image": "surfaces/shippo.svg"}
 ]
