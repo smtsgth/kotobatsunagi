@@ -109,6 +109,7 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 /* 得点の段から出した、語数と補充 */
 #counts { width: 100%; max-width: var(--content-width); min-height: 24px; display: flex; justify-content: center; gap: 16px; }
 #word {
+  position: relative;
   width: 100%;
   max-width: var(--content-width);
   height: var(--meaning-height);
@@ -118,8 +119,10 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 }
 #word p { margin: 0; }
 #word .spelled { height: 100%; display: grid; place-items: center; font: 700 min(30px, var(--meaning-height) - 4px)/1 var(--text-font); }
-/* 作った単語の意味。欄に収まらない分は、中でスクロールする */
+/* 作った単語の意味。欄に収まらない分は、UI/Play.purs が画面に分けて順に見せる */
 #word .meaning { height: 100%; padding: 0 8px; display: flex; flex-direction: column; overflow-y: auto; font: 14px/var(--meaning-line) var(--text-font); }
+/* 収まるかを測るための、見えない写し */
+#word .probe { position: absolute; inset: 0; visibility: hidden; }
 #word .meaning:focus-visible { outline: var(--focus-line) var(--ink); }
 /* 短いときは中央に置く。長いときに上が切れないよう、余白で寄せる */
 #word .meaning p:first-child { margin-top: auto; }
@@ -470,6 +473,10 @@ fieldset .face.various { display: grid; grid-template-columns: 1fr 1fr; gap: 2px
 .level { display: grid; grid-template-columns: 1fr auto; text-align: left; font-weight: 700; }
 .level input { grid-column: 1 / -1; width: 100%; height: var(--touch-height); margin: 0; accent-color: var(--gold); cursor: pointer; }
 .level small { grid-column: 1 / -1; font-size: 13px; font-weight: 400; }
+/* つまみを1つずつ動かすボタン */
+.nudge { display: flex; justify-content: end; gap: 8px; }
+.nudge button { touch-action: manipulation; }
+.nudge button:disabled { opacity: 0.5; cursor: default; }
 .level input:focus-visible { outline: var(--focus-line) var(--ink); }
 .group { display: grid; gap: 12px; }
 fieldset input:disabled { cursor: not-allowed; }

@@ -20,6 +20,7 @@ import Test.Spec.Reporter.Console (consoleReporter)
 import Test.Spec.Runner.Node (runSpecAndExitProcess)
 import Test.Tools.ReadingsSpec as ReadingsSpec
 import Test.UI.GestureSpec as GestureSpec
+import Test.UI.PagesSpec as PagesSpec
 
 -- | すべてのテストを順に走らせ、1つでも失敗すれば誤りとして終わる。
 main :: Effect Unit
@@ -39,3 +40,4 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   DisplaySpec.spec
   StorageSpec.spec
   GestureSpec.spec
+  PagesSpec.spec

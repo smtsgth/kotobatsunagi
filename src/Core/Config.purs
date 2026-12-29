@@ -305,6 +305,8 @@ type Ui =
   , fallMs :: Int
   -- | 作れなかったときに震える時間
   , shakeMs :: Int
+  -- | 欄に収まらない意味を、続きに切り替えるまでの時間。表示時間を選んでいないときに使う
+  , turnMs :: Int
   -- | 時計を進める間隔
   , tickMs :: Int
   -- | 1回に進める時間の上限。端末が眠っていた間や、時計が直された分を数えない
@@ -511,7 +513,13 @@ type Text =
   , rowsAuto :: String
   , rowsCount :: String
   , secondsAlways :: String
+  , secondsChosen :: String
+  , secondsLength :: String
   , secondsCount :: String
+  , secondsLess :: String
+  , secondsMore :: String
+  , turnAlways :: String
+  , turnChosen :: String
   , meaningSources :: String
   , meaningSourcesNote :: String
   , clearRecords :: String

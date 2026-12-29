@@ -9,22 +9,22 @@
     "counts": {
       "place": ["header", "top", "above", "below", "bottom"],
       "rows": [null],
-      "seconds": [null]
+      "seconds": null
     },
     "hand": {
       "place": ["top", "above", "below", "bottom"],
       "rows": [null, 1, 2, 3, 4, 5, 6],
-      "seconds": [null]
+      "seconds": null
     },
     "score": {
       "place": ["top", "above", "below", "bottom"],
       "rows": [1, 2, 3, 4, 5],
-      "seconds": [null, 1, 2, 3, 5, 10, 20]
+      "seconds": { "least": 0.1, "most": 20, "usual": 3 }
     },
     "meaning": {
       "place": ["auto", "top", "above", "below", "bottom"],
       "rows": [null, 1, 2, 3, 4, 5, 6, 8],
-      "seconds": [null, 3, 5, 10, 20, 30]
+      "seconds": { "least": 0.1, "most": 30, "usual": 5 }
     }
   }
 }

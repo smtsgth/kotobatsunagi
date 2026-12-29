@@ -16,8 +16,11 @@ module UI.Play.View
   , State
   , Writing
   , boardRef
+  , meaningLines
   , render
+  , selected
   , viewRef
+  , wordRef
   ) where
 
 import Prelude
@@ -151,6 +154,9 @@ type State =
   , unfolded :: Boolean
   -- 意味を出している単語。最後に単語ができた手の分
   , explained :: Array String
+  -- その意味を欄に収まるように分けたものと、今見せている番号
+  , pages :: Array (Array String)
+  , page :: Int
   -- 選んだ表示時間が過ぎて、消したもの
   , faded :: { score :: Boolean, meaning :: Boolean }
   -- これまでに単語を見せた回数。前の単語のための待ちが、後の単語を消さないようにする
@@ -196,8 +202,10 @@ data Action
   | Move Web.Event
   | Release Web.Event
   | Cancel
-  -- 見えている範囲が変わったか、画面の大きさが変わった
+  -- 見えている範囲が変わった
   | Look
+  -- 画面の大きさが変わったか、書体を読み終えた
+  | Refit
   -- 矢印のボタンで盤面を動かす。右と下が正
   | Pan Int Int
   -- 盤面を拡大する。false なら縮小
@@ -218,6 +226,10 @@ boardRef = H.RefLabel "board"
 -- | 盤面をのせ、大きな盤面ではスクロールする枠。
 viewRef :: H.RefLabel
 viewRef = H.RefLabel "view"
+
+-- | 意味の欄。
+wordRef :: H.RefLabel
+wordRef = H.RefLabel "word"
 
 -- | 手持ちの、横に並べる数と段の数。横に収まらない分はスクロールする。
 -- | 段の数は、選んであればそれに、なければ駒の数に合わせる。small は、駒を盤面より小さくして並べるか。
@@ -421,22 +433,26 @@ messageView { input: { text, display }, message, unfolded, faded } =
   wordMade one = HH.span_ [ HH.text (wordText text one) ]
 
 -- | つないでいる途中の文字か、作った単語の意味。同じ欄を使い分けて、盤面の場所を減らさない。
--- | 意味の表示時間が過ぎても、欄は残す。盤面が動かないようにするため。
+-- | 収まらない意味は、page の分だけを見せる。意味の表示時間が過ぎても、欄は残す。盤面が動かないようにするため。
 wordView :: forall slots m. Part -> State -> H.ComponentHTML Action slots m
 wordView part state =
   -- 鍵を変えて要素を作り直し、新しい意味をいつも先頭から見せる
-  HK.div [ HP.id "word", classes [ placeClass part ] ]
+  HK.div [ HP.id "word", HP.ref wordRef, classes [ placeClass part ] ]
     [ if spelled /= "" then Tuple "spelled" (HH.p [ classes [ "spelled" ] ] [ HH.text spelled ])
-      else Tuple (joinWith " " state.explained)
+      else Tuple (joinWith " " (state.explained <> [ show state.page ]))
         (HH.div [ classes [ "meaning" ], HP.tabIndex 0 ] (map (\line -> HH.p_ [ HH.text line ]) meaning))
     ]
   where
-  { text, glossary } = state.input
+  { text } = state.input
   spelled = joinWith "" (Array.mapMaybe (map _.letter <<< tileAt state.game.state.board) (selected state))
   meaning
     | state.faded.meaning = []
     | Array.null state.explained = [ text.meaningOpening ]
-    | otherwise = Array.nub (state.explained >>= explanation text glossary)
+    | otherwise = fromMaybe [] (state.pages !! state.page)
+
+-- | 単語の意味のすべての行。
+meaningLines :: Input -> Array String -> Array String
+meaningLines { text, glossary } words = Array.nub (words >>= explanation text glossary)
 
 -- | 盤面と、それをのせる枠。盤面が画面より大きいときは、枠の中で動かして見る。
 boardView :: forall slots m. State -> H.ComponentHTML Action slots m

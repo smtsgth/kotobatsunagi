@@ -9,20 +9,26 @@ module Core.Display
   , PartChoices
   , Parts
   , Place(..)
+  , Span
+  , fromTenths
+  , inMs
   , parseDisplay
   , placeName
+  , tenths
   , usable
   ) where
 
 import Prelude
 
-import Core.Bundled (messages)
-import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, check, child, key, nullable, oneOf, parseFile, string)
+import Core.Bundled (fill, messages)
+import Core.Config.Decode (ConfigError(..), Decoder, Problem(..), array, atLeast, check, child, key, nullable, number, oneOf, parseFile, satisfying, string)
 import Data.Argonaut.Decode (class DecodeJson, JsonDecodeError(..), decodeJson)
 import Data.Argonaut.Encode (class EncodeJson, encodeJson)
 import Data.Array as Array
 import Data.Either (Either, note)
-import Data.Maybe (Maybe)
+import Data.Int as Int
+import Data.Maybe (Maybe(..))
+import Data.Tuple (Tuple(..))
 
 -- | 表示を置く所。上から Top、得点の段、Above、盤面、Below、ボタン、Bottom の順に並ぶ。
 -- |
@@ -68,12 +74,15 @@ type Part =
   { place :: Place
   -- | 行の数。Nothing は、操作や駒の数に合わせて決める
   , rows :: Maybe Int
-  -- | 出しておく時間(秒)。Nothing は、次のものに替わるまで
-  , seconds :: Maybe Int
+  -- | 出しておく時間(秒)。Nothing は、次のものに替わるまで。意味が欄に収まらないときは、1画面ずつの時間
+  , seconds :: Maybe Number
   }
 
--- | 1つの表示で選べるもの。1つしかない項目は、「設定」に出さない。
-type PartChoices = { place :: Array Place, rows :: Array (Maybe Int), seconds :: Array (Maybe Int) }
+-- | 1つの表示で選べるもの。1つしかない項目や、seconds が Nothing の表示時間は、「設定」に出さない。
+type PartChoices = { place :: Array Place, rows :: Array (Maybe Int), seconds :: Maybe Span }
+
+-- | 選べる時間の範囲(秒)。この間を0.1秒ずつ選ぶ。usual は、時間を決めるほうを選んだときの、始めの値。
+type Span = { least :: Number, most :: Number, usual :: Number }
 
 -- | 出し方を選べる、4つの表示のそれぞれに a を持つ。
 type Parts a =
@@ -108,7 +117,24 @@ usable { defaults, choices } display =
 -- | どの項目も、選択肢にあるか。
 offers :: PartChoices -> Part -> Boolean
 offers choices { place, rows, seconds } =
-  Array.elem place choices.place && Array.elem rows choices.rows && Array.elem seconds choices.seconds
+  Array.elem place choices.place && Array.elem rows choices.rows && lasting
+  where
+  lasting = case seconds, choices.seconds of
+    Nothing, _ -> true
+    Just _, Nothing -> false
+    Just time, Just { least, most } -> between least most time
+
+-- | 秒を、0.1秒を1とする整数に直す。つまみは整数で動かす。
+tenths :: Number -> Int
+tenths seconds = Int.round (seconds * 10.0)
+
+-- | 0.1秒を1とする整数を、秒に直す。
+fromTenths :: Int -> Number
+fromTenths count = Int.toNumber count / 10.0
+
+-- | 秒をミリ秒に直す。
+inMs :: Number -> Int
+inMs seconds = Int.round (seconds * 1000.0)
 
 -- | display.json を読む。初期値が選択肢にあることも確かめる。
 parseDisplay :: String -> String -> Either ConfigError DisplayInfo
@@ -138,14 +164,24 @@ parseDisplay file = parseFile file \at json -> do
   choicesOf known at json = do
     place <- key "place" (array (placeOf known)) at json
     rows <- key "rows" (array (nullable (atLeast 1))) at json
-    seconds <- key "seconds" (array (nullable (atLeast 1))) at json
+    seconds <- key "seconds" (nullable span) at json
     pure { place, rows, seconds }
+
+  span :: Decoder Span
+  span at json = do
+    least <- key "least" time at json
+    most <- key "most" (satisfying (_ >= least) (fill messages.atLeast [ Tuple "low" (show least) ]) number) at json
+    usual <- key "usual" (satisfying (between least most) (fill messages.within [ Tuple "low" (show least), Tuple "high" (show most) ]) number) at json
+    pure { least, most, usual }
+
+  time :: Decoder Number
+  time = satisfying (_ > 0.0) messages.positive number
 
   partOf :: Array Place -> Decoder Part
   partOf known at json = do
     place <- key "place" (placeOf known) at json
     rows <- key "rows" (nullable (atLeast 1)) at json
-    seconds <- key "seconds" (nullable (atLeast 1)) at json
+    seconds <- key "seconds" (nullable time) at json
     pure { place, rows, seconds }
 
   placeOf :: Array Place -> Decoder Place

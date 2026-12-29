@@ -969,6 +969,11 @@ async function setDisplay(page, choices) {
     await page.locator(`#${name}`).getByLabel(label, { exact: true }).check();
   }
 }
+// 表示時間を「時間を決める」にして、つまみで選ぶ。tenths は、0.1秒を1とする数
+async function setSeconds(page, name, tenths) {
+  await setDisplay(page, { [`${name}-seconds`]: "時間を決める" });
+  await page.locator(`#${name}-tenths`).fill(String(tenths));
+}
 const boxes = async (page, ...ids) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await page.locator(`#${id}`).boundingBox()])));
 const pageOverflow = (page) =>
   page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
@@ -1089,7 +1094,8 @@ test("得点と意味は、選んだ時間が過ぎると消え、次の単語�
   await page.route("**/dict/meanings.txt", (route) => route.fulfill({ body: "こねこね 粉:こねる\nねこ 猫:動物\n" }));
   await openWithCats(page);
   await press(page, "pause", "prefs");
-  await setDisplay(page, { "score-seconds": "1秒", "meaning-seconds": "3秒" });
+  await setSeconds(page, "score", 10);
+  await setSeconds(page, "meaning", 30);
   await press(page, "close", "back");
   const board = await page.locator("#board").boundingBox();
   await makeCat(page);
@@ -1111,6 +1117,101 @@ test("得点と意味は、選んだ時間が過ぎると消え、次の単語�
   await page.mouse.up();
   await expect(page.locator("#message")).toHaveText("「こねこね」 +160点");
   await expect(page.locator("#word")).toHaveText("粉: こねる");
+});
+
+test("得点と意味の時間を0.1秒ずつ選べ、開き直しても残る。前に秒数で選んだ保存も使える", async ({ page }) => {
+  await page.goto("./");
+  await press(page, "open-prefs");
+  await setSeconds(page, "score", 13);
+  await setSeconds(page, "meaning", 299);
+  const shown = (name) => page.locator(`#${name}-tenths`).getAttribute("aria-valuetext");
+  await press(page, "score-more", "score-more", "score-less", "meaning-more");
+  expect([await shown("score"), await shown("meaning")]).toEqual(["1.4秒", "30.0秒"]);
+  // 範囲の端では、その先へは動かない
+  await expect(page.locator("#meaning-more")).toBeDisabled();
+  await page.reload();
+  await press(page, "open-prefs");
+  expect([await shown("score"), await shown("meaning")]).toEqual(["1.4秒", "30.0秒"]);
+
+  await page.evaluate(() => {
+    const name = Object.keys(localStorage).find((key) => key.endsWith("prefs"));
+    const prefs = JSON.parse(localStorage[name]);
+    prefs.display.score.seconds = 5;
+    prefs.display.meaning.seconds = null;
+    localStorage[name] = JSON.stringify(prefs);
+  });
+  await page.reload();
+  await press(page, "open-prefs");
+  expect(await shown("score")).toBe("5.0秒");
+  await expect(page.locator("#meaning-seconds").getByLabel("次の単語まで", { exact: true })).toBeChecked();
+  expect(await pageOverflow(page)).toEqual([0, 0]);
+});
+
+// 意味の欄に出たものを、替わった時刻と一緒に window.shown に残す
+const watchMeaning = (page) =>
+  page.evaluate(() => {
+    window.shown = [];
+    const word = document.querySelector("#word");
+    const note = () => {
+      const meaning = word.querySelector(".meaning");
+      const words = meaning ? meaning.textContent : "(つないでいる途中)";
+      if (words !== window.shown.at(-1)?.words) window.shown.push({ words, at: performance.now(), hidden: meaning ? meaning.scrollHeight - meaning.clientHeight : 0 });
+    };
+    new MutationObserver(note).observe(word, { childList: true, subtree: true, characterData: true });
+  });
+const sentences = (counts) => Array.from(counts, (count) => `これは猫の説明の${count}番目の文で、読み終わる前に続きへ替わる。`).join("");
+const catMeans = (page, words) => page.route("**/dict/meanings.txt", (route) => route.fulfill({ body: `ねこ 猫:${words}\n` }));
+
+test("収まらない意味は、選んだ時間ごとに続きに切り替わり、最後まで出すと消える", async ({ page }) => {
+  const long = sentences("一二三四五六七八九十");
+  await catMeans(page, long);
+  await openWithCats(page);
+  await press(page, "pause", "prefs");
+  await setSeconds(page, "meaning", 7);
+  await press(page, "close", "back");
+  await watchMeaning(page);
+  await makeCat(page);
+  await page.waitForFunction(() => window.shown.at(-1)?.words === "" && window.shown.length > 2, null, { timeout: 20000 });
+  const shown = (await page.evaluate(() => window.shown)).filter(({ words }) => words !== "(つないでいる途中)" && !words.startsWith("作った単語"));
+  expect(shown.map(({ words }) => words).join("")).toBe(`猫: ${long}`);
+  // どの画面も欄に収まり、文の終わりか読点で切れている
+  for (const { words, hidden } of shown.slice(0, -1)) {
+    expect(hidden).toBeLessThanOrEqual(0);
+    expect(words).toMatch(/[。、]$/);
+  }
+  const lasting = shown.slice(1).map(({ at }, index) => at - shown[index].at);
+  for (const ms of lasting) expect(ms).toBeGreaterThan(600);
+  expect(lasting.toSorted((a, b) => a - b)[Math.floor(lasting.length / 2)]).toBeLessThan(1000);
+});
+
+test("次の単語まで出すときは、長い意味を先頭からくり返し、つなぐ間は止まり、次の単語で先頭に戻る", async ({ page }) => {
+  await catMeans(page, sentences("一二三四五"));
+  await page.route("**/config/ui.json", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...(await response.json()), turnMs: 2000 } });
+  });
+  await openWithCats(page, (rules) => ({ ...rules, allowRepeatedWords: true }));
+  const meaning = page.locator("#word .meaning");
+  const first = /^猫: /;
+  await makeCat(page);
+  await expect(meaning).toHaveText(first);
+  await ready(page);
+  await expect(meaning).not.toHaveText(first);
+  // つないでいる間は、時間が進まない
+  const cat = await findCat(page);
+  const before = await meaning.textContent();
+  await hold(page, ...cat);
+  await page.waitForTimeout(2200);
+  await page.locator("#view").dispatchEvent("pointercancel");
+  expect(await meaning.textContent()).toBe(before);
+  await page.mouse.up();
+  await expect(meaning).not.toHaveText(before);
+  // 次の単語では、続きの途中からでも先頭に戻る
+  await makeCat(page);
+  await expect(meaning).toHaveText(first);
+  await ready(page);
+  await expect(meaning).not.toHaveText(first);
+  await expect(meaning).toHaveText(first, { timeout: 20000 });
 });
 
 test("盤面の下に出した得点は、上へ広がり、画面からはみ出さない", async ({ page }) => {
