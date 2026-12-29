@@ -9,15 +9,17 @@ import Prelude
 
 import App.Load (Loaded, Paint, variables)
 import App.Prefs (Prefs, chosen, designMixed, effectStep, musicOff, musicStep)
+import App.Prefs as Prefs
 import Core.Config (Control(..), Hand(..), Rules, Settings, Text, allowed, freeLetters, minWordLength, refills, withId)
+import Core.Display (Display, Part, PartChoices)
 import Data.Array as Array
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.String (joinWith)
 import Data.Tuple (Tuple(..))
 import Halogen.HTML as HH
 import Halogen.HTML.Properties as HP
-import UI.Panel (attr, button, choice, choiceWith, classes, level, picker)
-import UI.Text (boardText, controlText, counted, directionsText, handText, hintsText, keepText, minWordLengthText, refillText, shapeText, timeLimitText)
+import UI.Panel (attr, button, choice, choiceWith, classes, level, only, picker)
+import UI.Text (boardText, controlText, counted, directionsText, handText, hintsText, keepText, minWordLengthText, placeText, refillText, rowsText, secondsText, shapeText, timeLimitText)
 
 -- -------------------------------------------------------------- ルールの設定
 
@@ -164,6 +166,7 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
   , designs
   , swatches "surface" text.surface loaded.surfaces prefs.surface \id -> change _ { surface = Just id }
   , swatches "background" text.background loaded.backgrounds prefs.background \id -> change _ { background = Just id }
+  , display
   , credits
   , button "clear-records" clear text.clearRecords
   , HH.p [ attr "role" "status" ] [ HH.text (if cleared then text.cleared else "") ]
@@ -206,6 +209,39 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
           , HH.b_ [ HH.text text.designMixed ]
           ]
     }
+
+  -- プレイ画面の表示の出し方。表示ごとに畳んでおき、選べる値が1つしかない項目は出さない
+  display = HH.div [ HP.id "display", classes [ "group" ] ]
+    [ HH.h3_ [ HH.text text.display ]
+    , HH.p [ classes [ "small" ] ] [ HH.text text.displayNote ]
+    , part "counts" text.partCounts "" choices.counts shown.counts shown { counts = _ }
+    , part "hand" text.partHand text.partHandNote choices.hand shown.hand shown { hand = _ }
+    , part "score" text.partScore text.partScoreNote choices.score shown.score shown { score = _ }
+    , part "meaning" text.partMeaning text.partMeaningNote choices.meaning shown.meaning shown { meaning = _ }
+    , button "reset-display" (change _ { display = Nothing }) text.displayReset
+    ]
+    where
+    { choices } = config.display
+    shown = Prefs.display config.display prefs
+
+  part :: String -> String -> String -> PartChoices -> Part -> (Part -> Display) -> HH.HTML slots action
+  part id label note options current set = HH.details [ HP.id ("display-" <> id) ]
+    [ HH.summary_ [ HH.text label ]
+    , only (note /= "") (HH.p [ classes [ "small" ] ] [ HH.text note ])
+    , item "place" text.displayPlace options.place (placeText text) current.place current { place = _ }
+    , item "rows" text.displayRows options.rows (rowsText text) current.rows current { rows = _ }
+    , item "seconds" text.displaySeconds options.seconds (secondsText text) current.seconds current { seconds = _ }
+    ]
+    where
+    item :: forall a. Eq a => String -> String -> Array a -> (a -> String) -> a -> (a -> Part) -> HH.HTML slots action
+    item name title values describe value put = only (Array.length values > 1) $ choice
+      { name: id <> "-" <> name
+      , label: title
+      , options: values
+      , describe
+      , current: value
+      , choose: \picked -> change _ { display = Just (set (put picked)) }
+      }
 
   -- 意味を引用した出典と、そのライセンス。引用の条件なので、いつも見られるようにする
   credits = HH.fieldset [ HP.id "meaning-sources" ]

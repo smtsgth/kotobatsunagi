@@ -148,3 +148,18 @@ for (const control of ["trace", "swap", "place"])
     const { height } = page.viewportSize();
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(height);
   });
+
+test("語数と補充を得点の段から出し、得点を2行にしても、対戦の画面に収まる", async ({ page }) => {
+  await open(page, cats);
+  await press(page, "open-prefs");
+  for (const [part, name, label] of [["counts", "place", "盤面の下"], ["score", "rows", "2行"]]) {
+    await page.locator(`#display-${part} summary`).click();
+    await page.locator(`#${part}-${name}`).getByLabel(label, { exact: true }).check();
+  }
+  await press(page, "close");
+  await startVersus(page, { "2席": "人" });
+  await expect(page.locator("#message")).toHaveText("1番の番です");
+  expect(await page.locator("#message").evaluate((message) => message.offsetHeight)).toBe(66);
+  await expect(page.locator("#counts")).toContainText("補充 残り30個");
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(page.viewportSize().height);
+});

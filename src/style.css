@@ -22,10 +22,18 @@ body {
   --hand-height: 0px;
   --hand-tile: var(--many-tile);
   --pan-room: 0px;
+  /* 選んだ行の数や位置のために、いつもより余分に使う高さ。いつもの高さは --chrome-height に入っている */
+  --counts-room: 0px;
+  --score-line: 24px;
+  --score-rest: 0px;
+  --meaning-height: var(--word-height);
+  --used-height: calc(
+    var(--chrome-height) + var(--counts-room) + var(--score-line) * (var(--score-rows) - 1) + var(--meaning-height) - var(--word-height)
+  );
   --zoom: 1;
   --fit-size: clamp(
     var(--min-tile),
-    min((100vw - var(--page-margin) * 2) / var(--columns), (100dvh - var(--chrome-height) - var(--hand-room)) / var(--stack)),
+    min((100vw - var(--page-margin) * 2) / var(--columns), (100dvh - var(--used-height) - var(--hand-room)) / var(--stack)),
     var(--max-tile)
   );
   --tile-size: var(--fit-size);
@@ -39,10 +47,27 @@ body {
 .play.place { --chrome-height: var(--chrome-height-place); --word-height: var(--word-height-place); }
 .play.dealt { --hand-height: var(--tile-size); }
 .play.many { --most-rows: var(--hand-rows); --hand-room: calc(var(--hand-tile) * min(var(--hand-rows), var(--most-rows))); --hand-height: calc(var(--hand-room) + 16px); }
-/* 縦の短い画面では、盤面が隠れないように段を減らす */
+/* 縦の短い画面では、盤面が隠れないように段を減らす。段の数を選んであれば、そのまま使う */
 @media (max-height: 739px) {
-  .play.many { --most-rows: 2; }
+  .play.many:not(.hand-rows) { --most-rows: 2; }
 }
+.play.meaning-rows { --meaning-height: calc(var(--meaning-line) * var(--meaning-rows) + 2px); }
+/* 語数と補充を得点の段から出すと、その段は低くなり、1行と間の分が増える */
+.play.counted { --counts-room: 20px; }
+/* 部品の順番。「設定」で選んだ位置(at-…)に、盤面に近づけたい順(--rank)で並べる。盤面の上と下で、順は逆になる */
+.at-top { --slot: 10; --side: 1; }
+.play > header { order: 20; }
+.at-above { --slot: 30; --side: 1; }
+#view { order: 40; }
+#left { order: 50; }
+.at-below { --slot: 60; --side: -1; }
+.play > footer { order: 70; }
+.at-bottom { --slot: 90; --side: -1; }
+#counts { --rank: 1; }
+#word { --rank: 2; }
+#message { --rank: 3; }
+#hand { --rank: 4; }
+#counts, #word, #message, #hand { order: calc(var(--slot) + var(--rank) * var(--side)); }
 /* 矢印のボタンの分だけ、枠を低くする */
 .play.wide:not(.place) { --pan-room: var(--pan-height); }
 .play > header {
@@ -81,36 +106,43 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #score { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.2; }
 #best { margin: 0; min-height: 21px; font-size: 14px; }
 #time { font-size: 20px; font-weight: 700; line-height: 1.2; }
+/* 得点の段から出した、語数と補充 */
+#counts { width: 100%; max-width: var(--content-width); min-height: 24px; display: flex; justify-content: center; gap: 16px; }
 #word {
   width: 100%;
   max-width: var(--content-width);
-  height: var(--word-height);
+  height: var(--meaning-height);
   background: var(--panel);
   border: solid var(--gold);
   border-width: 1px 0;
 }
 #word p { margin: 0; }
-#word .spelled { height: 100%; display: grid; place-items: center; font: 700 30px/1 var(--text-font); }
+#word .spelled { height: 100%; display: grid; place-items: center; font: 700 min(30px, var(--meaning-height) - 4px)/1 var(--text-font); }
 /* 作った単語の意味。欄に収まらない分は、中でスクロールする */
 #word .meaning { height: 100%; padding: 0 8px; display: flex; flex-direction: column; overflow-y: auto; font: 14px/var(--meaning-line) var(--text-font); }
 #word .meaning:focus-visible { outline: var(--focus-line) var(--ink); }
 /* 短いときは中央に置く。長いときに上が切れないよう、余白で寄せる */
 #word .meaning p:first-child { margin-top: auto; }
 #word .meaning p:last-child { margin-bottom: auto; }
-#message { width: 100%; max-width: var(--content-width); min-height: 24px; text-align: center; }
+#message { --score-height: calc(var(--score-line) * var(--score-rows)); width: 100%; max-width: var(--content-width); min-height: calc(var(--score-height) + var(--score-rest)); text-align: center; }
 #message p { margin: 0; white-space: pre-line; }
-/* 2語以上できたとき。場所は1行分のままにして、収まらない単語は盤面に重ねて広げる。画面に触れると1行に畳む */
-#message.many { position: relative; z-index: 1; height: 24px; }
+/* 2語以上できたとき。場所は選んだ行の分のままにして、収まらない単語は盤面に重ねて広げる。画面に触れると元の行に畳む */
+#message.many { position: relative; z-index: 1; height: var(--score-height); }
 #message.many > div { position: absolute; inset: 0 0 auto; }
 #message.many .made { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+/* 2行以上を選んだとき。畳むと、その行の数で切る。単語と得点は、行の終わりで分けない */
+#message.lined.many:not(.unfolded) .made { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--score-rows); white-space: normal; }
+#message.lined.many:not(.unfolded) .made span { white-space: nowrap; }
 #message.unfolded > div { padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--gold); }
+/* 盤面より下に置いたときは、上へ広げる */
+#message.unfolded:is(.at-below, .at-bottom) > div { inset: auto 0 0; border-bottom: 0; border-top: 1px solid var(--gold); }
 #message.unfolded .made span { display: inline-block; }
 #message.unfolded .made { max-height: 60dvh; overflow-y: auto; white-space: normal; }
 #left { min-height: 24px; display: flex; align-items: center; gap: 8px; }
 #left p { margin: 0; }
 .pan { width: 48px; padding: 0; }
 /* 背景の絵の上にじかに出る文字は、地の色でにじませて絵から浮かせる */
-.play > header, #message, #left, main > :not(h1, button, footer, .cover) {
+.play > header, #counts, #message, #left, main > :not(h1, button, footer, .cover) {
   text-shadow: 0 0 2px var(--background), 0 0 4px var(--background), 0 0 6px var(--background), 0 0 8px var(--background);
 }
 /* ---------------------------------------------------------------- 盤面 */
@@ -119,7 +151,7 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   --rim: var(--board-room);
   flex: none;
   max-width: calc(100% + var(--rim) * 2);
-  max-height: calc(max(var(--tile-size) * 3, 100dvh - var(--chrome-height) - var(--hand-height) - var(--pan-room)) + var(--rim) * 2);
+  max-height: calc(max(var(--tile-size) * 3, 100dvh - var(--used-height) - var(--hand-height) - var(--pan-room)) + var(--rim) * 2);
   margin: calc(var(--rim) * -1);
   padding: var(--rim);
   overflow: auto;
@@ -273,11 +305,13 @@ button:focus-visible { outline: var(--focus-line) var(--ink); outline-offset: 2p
 /* 得点表の分だけ高さが要るので、間を詰め、意味の欄も低くして、盤面の大きさを保つ */
 .play.versus { --chrome-height: var(--chrome-height-versus); --word-height: var(--word-height-place); padding-block: 8px; gap: 8px; }
 .play.versus.place { --chrome-height: var(--chrome-height-versus-place); }
+.play.versus.counted { --counts-room: 32px; }
 .versus > header { flex-direction: column; align-items: stretch; gap: 2px; }
 .versus dl { display: flex; justify-content: space-between; gap: 12px; }
 .versus #time { font-size: 16px; line-height: 1.5; }
-/* できた単語と、次の人の番を2行で出す。行の数が変わっても盤面が動かないようにする */
-.versus #message { min-height: 44px; line-height: 22px; display: grid; align-content: center; }
+/* できた単語の行のほかに、次の人の番を1行で出す。行の数が変わっても盤面が動かないようにする */
+.play.versus { --score-line: 22px; --score-rest: 22px; }
+.versus #message { line-height: 22px; display: grid; align-content: center; }
 #players { margin: 0; padding: 0; display: flex; gap: 4px; list-style: none; }
 #players li {
   flex: 1 1 0;

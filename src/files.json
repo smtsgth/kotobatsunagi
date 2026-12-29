@@ -8,5 +8,6 @@
   "designs": "config/designs.json",
   "surfaces": "config/surfaces.json",
   "sound": "config/sound.json",
-  "versus": "config/versus.json"
+  "versus": "config/versus.json",
+  "display": "config/display.json"
 }

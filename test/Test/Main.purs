@@ -9,6 +9,7 @@ import Test.Core.BoardSpec as BoardSpec
 import Test.Core.BundledSpec as BundledSpec
 import Test.Core.ConfigSpec as ConfigSpec
 import Test.Core.DictionarySpec as DictionarySpec
+import Test.Core.DisplaySpec as DisplaySpec
 import Test.Core.GameSpec as GameSpec
 import Test.Core.MeaningsSpec as MeaningsSpec
 import Test.Core.RecordsSpec as RecordsSpec
@@ -33,5 +34,6 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   VersusSpec.spec
   RecordsSpec.spec
   PrefsSpec.spec
+  DisplaySpec.spec
   StorageSpec.spec
   GestureSpec.spec

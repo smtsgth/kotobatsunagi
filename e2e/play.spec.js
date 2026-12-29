@@ -894,3 +894,160 @@ test("つながった駒を残す設定では、単語を作っても駒が減�
   await expect(page.locator("#refill")).toHaveText("");
   await expect(page.locator("#left")).toContainText("作れます");
 });
+
+// 「設定」の、表示の出し方を選ぶ。choices は { "hand-place": "盤面の上" } のように書く
+async function setDisplay(page, choices) {
+  for (const [name, label] of Object.entries(choices)) {
+    const part = page.locator(`#display-${name.split("-")[0]}`);
+    if (!(await part.evaluate((element) => element.open))) await part.locator("summary").click();
+    await page.locator(`#${name}`).getByLabel(label, { exact: true }).check();
+  }
+}
+const boxes = async (page, ...ids) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await page.locator(`#${id}`).boundingBox()])));
+const pageOverflow = (page) =>
+  page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
+
+test("語数と補充、得点、意味の位置を、プレイの途中でも変えられ、開き直しても残る", async ({ page }) => {
+  await openWithCats(page);
+  const usual = await boxes(page, "refill", "word", "message", "view");
+  expect(usual.refill.y).toBeLessThan(usual.word.y);
+  expect(usual.word.y).toBeLessThan(usual.message.y);
+  expect(usual.message.y).toBeLessThan(usual.view.y);
+
+  await press(page, "pause", "prefs");
+  await setDisplay(page, { "counts-place": "盤面の下", "score-place": "いちばん上", "meaning-place": "いちばん下" });
+  await press(page, "close", "back");
+  const check = async () => {
+    const now = await boxes(page, "message", "score", "view", "refill", "pause", "word");
+    const order = ["message", "score", "view", "refill", "pause", "word"].map((id) => now[id].y);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(await pageOverflow(page)).toEqual([0, 0]);
+  };
+  await check();
+  // 盤面の要素は同じままなので、位置を変えた後もなぞれる
+  await makeCat(page);
+  await expect(page.locator("#score")).toHaveText("40点");
+  await expect(page.locator("#refill")).toHaveText("補充 残り28個");
+  await expect(page.locator("#word-count")).toHaveText("1語");
+  await ready(page);
+
+  await page.reload();
+  await press(page, "resume");
+  await ready(page);
+  await check();
+  await press(page, "pause", "prefs");
+  await expect(page.locator("#counts-place").getByLabel("盤面の下", { exact: true })).toBeChecked();
+  await press(page, "reset-display", "close", "back");
+  expect(await boxes(page, "refill", "word", "message", "view")).toEqual(usual);
+});
+
+test("持ち駒の位置と行の数を選べ、選んだ行に並べて置ける", async ({ page }) => {
+  await open(page, { letters: ["ね"], words: ["ねねね"], rules: withPlace({ filledRatio: 0 }) });
+  await press(page, "open-prefs");
+  await setDisplay(page, { "hand-place": "盤面の上", "hand-rows": "2行" });
+  await press(page, "close");
+  await setRules(page, { 操作: "置く" });
+  await begin(page);
+  const lines = () => page.locator(".hand-tile").evaluateAll((all) => new Set(all.map((one) => one.getBoundingClientRect().top)).size);
+  expect(await lines()).toBe(2);
+  const { hand, view } = await boxes(page, "hand", "view");
+  expect(hand.y + hand.height).toBeLessThanOrEqual(view.y + 12);
+  await page.locator(".hand-tile").first().click();
+  const { x, y } = await cellPoint(page, 0, 5);
+  await page.mouse.click(x, y);
+  await expect(page.locator(".tile")).toHaveCount(1);
+  await ready(page);
+
+  // 64個を1行にすると、横になぞって見る
+  await press(page, "pause", "prefs");
+  await setDisplay(page, { "hand-rows": "1行" });
+  await press(page, "close", "back", "pause", "to-title");
+  await setRules(page, { 手持ち: "64個" });
+  await press(page, "start", "yes");
+  await expect(page.locator(".hand-tile")).toHaveCount(64);
+  expect(await lines()).toBe(1);
+  expect(await pageOverflow(page)).toEqual([0, 0]);
+  await page.locator(".hand-tile").last().scrollIntoViewIfNeeded();
+  await page.locator(".hand-tile").last().click();
+  await expect(page.locator(".hand-tile").last()).toHaveClass(/selected/);
+});
+
+test("得点と意味の行の数を選ぶと、欄の高さが変わり、画面に収まる", async ({ page }) => {
+  await openWithCats(page);
+  const before = await boxes(page, "word", "message");
+  await press(page, "pause", "prefs");
+  await setDisplay(page, { "score-rows": "3行", "meaning-rows": "5行" });
+  await press(page, "close", "back");
+  const after = await boxes(page, "word", "message");
+  expect(before.message.height).toBe(24);
+  expect(after.message.height).toBe(72);
+  expect(after.word.height).toBe(107);
+  expect(await pageOverflow(page)).toEqual([0, 0]);
+  await press(page, "pause", "prefs");
+  await setDisplay(page, { "meaning-rows": "1行" });
+  await press(page, "close", "back");
+  expect((await boxes(page, "word")).word.height).toBe(23);
+  // つないでいる途中の文字も、1行の欄に収まる
+  await hold(page, ...(await findCat(page)));
+  const cut = await page.locator("#word").evaluate((word) => word.scrollHeight > word.clientHeight);
+  expect(cut).toBe(false);
+  await page.mouse.up();
+});
+
+test("得点と意味は、選んだ時間が過ぎると消え、次の単語でまた出る", async ({ page }) => {
+  await page.route("**/dict/meanings.txt", (route) => route.fulfill({ body: "こねこね 粉:こねる\nねこ 猫:動物\n" }));
+  await openWithCats(page);
+  await press(page, "pause", "prefs");
+  await setDisplay(page, { "score-seconds": "1秒", "meaning-seconds": "3秒" });
+  await press(page, "close", "back");
+  const board = await page.locator("#board").boundingBox();
+  await makeCat(page);
+  await expect(page.locator("#message")).toHaveText("「ねこ」 +40点");
+  await expect(page.locator("#word")).toHaveText("猫: 動物");
+  await expect(page.locator("#message")).toHaveText("", { timeout: 2500 });
+  await expect(page.locator("#word")).toHaveText("猫: 動物");
+  await expect(page.locator("#word")).toHaveText("", { timeout: 4000 });
+  expect(await page.locator("#board").boundingBox()).toEqual(board);
+
+  // 消えた後も、次の単語ではまた出る
+  await settled(page);
+  const tiles = await readTiles(page);
+  const next = (path) => (path.length === 4 ? path : tiles.filter((tile) => tile.letter === (path.length % 2 ? "ね" : "こ") && !path.includes(tile) && (!path.length || isNext(tile, path.at(-1)))).map((tile) => next([...path, tile])).find(Boolean));
+  const path = next([]);
+  await page.mouse.move(path[0].x, path[0].y);
+  await page.mouse.down();
+  for (const tile of path.slice(1)) await page.mouse.move(tile.x, tile.y, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator("#message")).toHaveText("「こねこね」 +160点");
+  await expect(page.locator("#word")).toHaveText("粉: こねる");
+});
+
+test("盤面の下に出した得点は、上へ広がり、画面からはみ出さない", async ({ page }) => {
+  const ring = { あ: [1, 3], い: [3, 3], う: [2, 4], え: [2, 2], お: [1, 4], か: [3, 2], き: [1, 2], く: [3, 4] };
+  const words = ["あんい", "いんあ", "うんえ", "えんう", "おんか", "かんお", "きんく", "くんき"];
+  await open(page, { letters: [...Object.keys(ring), "ん"], words, rules: withPlace({ filledRatio: 0 }) });
+  await press(page, "open-prefs");
+  await setDisplay(page, { "score-place": "盤面の下", "score-rows": "2行" });
+  await press(page, "close");
+  await setRules(page, free);
+  await begin(page);
+  const write = async (letter, [column, row]) => {
+    await ready(page);
+    const { x, y } = await cellPoint(page, column, row);
+    await page.mouse.click(x, y);
+    await page.locator(".key", { hasText: letter }).click();
+    await page.locator("#confirm").click();
+  };
+  for (const [letter, at] of Object.entries(ring)) await write(letter, at);
+  await write("ん", [2, 3]);
+  const made = page.locator("#message .made");
+  await expect(page.locator("#message")).toHaveClass(/unfolded/);
+  await ready(page);
+  for (const word of words) await expect(made).toContainText(`「${word}」 +90点`);
+  const [opened, room] = [await made.boundingBox(), await page.locator("#message").boundingBox()];
+  expect(opened.y + opened.height).toBeLessThanOrEqual(room.y + room.height + 1);
+  await page.locator("#word").click();
+  // 畳むと、選んだ2行になる
+  expect((await made.boundingBox()).height).toBe(48);
+  expect(await pageOverflow(page)).toEqual([0, 0]);
+});

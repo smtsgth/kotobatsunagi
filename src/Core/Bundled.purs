@@ -120,6 +120,7 @@ type Sources =
   , surfaces :: String
   , sound :: String
   , versus :: String
+  , display :: String
   }
 
 -- | 中身の意味は Constants の説明にある。

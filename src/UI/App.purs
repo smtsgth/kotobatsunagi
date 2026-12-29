@@ -173,6 +173,7 @@ render { loaded, problems, glossary, prefs, settings, versus, records, saved, sc
         , glossary
         , ui: loaded.config.ui
         , versus: loaded.config.versus
+        , display: Prefs.display loaded.config.display prefs
         , start
         , sound: loaded.config.sound
         , volume: Prefs.effectVolume loaded.config.sound prefs

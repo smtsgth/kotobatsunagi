@@ -28,6 +28,7 @@ import Core.Bundled (fill)
 import Core.Config (Amount(..), Hand(..), Text, Ui)
 import Core.Config as Config
 import Core.Cpu (Mind)
+import Core.Display (Display, Part, Place(..), placeName)
 import Core.Game (Game)
 import Core.Match (Finish(..), Match, current, rank, winners)
 import Core.Meanings (Glossary)
@@ -55,13 +56,14 @@ import Web.Event.Event (Event, EventType(..)) as Web
 -- --------------------------------------------------------------------- 型
 
 -- | 親(UI.App)から受け取るもの。volume は効果音の大きさで 0 なら鳴らさない。
--- | designs は駒の柄の数、best はこの設定での最高点。
+-- | display は表示の位置、行の数、時間。designs は駒の柄の数、best はこの設定での最高点。
 type Input =
   { setup :: Setup
   , text :: Text
   , glossary :: Glossary
   , ui :: Ui
   , versus :: VersusInfo
+  , display :: Display
   , start :: Start
   , sound :: Sound
   , volume :: Number
@@ -149,6 +151,10 @@ type State =
   , unfolded :: Boolean
   -- 意味を出している単語。最後に単語ができた手の分
   , explained :: Array String
+  -- 選んだ表示時間が過ぎて、消したもの
+  , faded :: { score :: Boolean, meaning :: Boolean }
+  -- これまでに単語を見せた回数。前の単語のための待ちが、後の単語を消さないようにする
+  , showings :: Int
   , hint :: Maybe Hint
   -- 前に時計を進めた時刻(ミリ秒)
   , tickedAt :: Maybe Number
@@ -214,22 +220,26 @@ viewRef :: H.RefLabel
 viewRef = H.RefLabel "view"
 
 -- | 手持ちの、横に並べる数と段の数。横に収まらない分はスクロールする。
-handLayout :: Setup -> Ui -> { columns :: Int, rows :: Int }
-handLayout { settings, tiles } ui = { columns: ceiling count rows, rows }
+-- | 段の数は、選んであればそれに、なければ駒の数に合わせる。small は、駒を盤面より小さくして並べるか。
+handLayout :: Maybe Int -> Setup -> Ui -> { columns :: Int, rows :: Int, small :: Boolean }
+handLayout chosen { settings, tiles } ui = { columns, rows, small: rows > 1 || columns > ui.handColumns }
   where
   count = case settings.place.hand of
     Drawn n -> n
     OneEach -> Array.length tiles.tiles
-  rows = min ui.handRows (ceiling count ui.handColumns)
+  rows = min count (fromMaybe (min ui.handRows (ceiling count ui.handColumns)) chosen)
+  columns = ceiling count rows
   ceiling n size = (n + size - 1) / size
 
 -- ------------------------------------------------------------------- 描画
 
--- | プレイ画面の全体。上から順に、得点と残り、できた単語、盤面、手持ちか残りの手、ボタンを並べる。
+-- | プレイ画面の全体。得点と残り、できた単語、盤面、手持ちか残りの手、ボタンを並べる。
+-- | 画面での順番は、選んだ位置から style.css が order で決める。要素の順を変えると、盤面の要素が作り直され、
+-- | 指の動きを受け取れなくなるため。
 render :: forall slots m. State -> H.ComponentHTML Action slots m
 render state =
   HH.div
-    [ classes ([ "play", Config.controlName control ] <> given dealt "dealt" <> given (dealt && hand.rows > 1) "many" <> given state.wide "wide" <> given (isJust state.match) "versus")
+    [ classes ([ "play", Config.controlName control ] <> given dealt "dealt" <> given (dealt && hand.small) "many" <> given state.wide "wide" <> given (isJust state.match) "versus" <> chosen)
     , HP.style (variables measures)
     , HE.handler (Web.EventType "pointerdown") Press
     , HE.handler (Web.EventType "pointermove") Move
@@ -237,23 +247,28 @@ render state =
     , HE.handler (Web.EventType "pointercancel") (const Cancel)
     ]
     [ status state
-    , only (not free) (wordView state)
+    , only (display.counts.place /= Header) (HH.dl [ HP.id "counts", at display.counts ] (counts state))
+    -- 好きな文字を置くときは、文字の一覧が選んだマスに重ならないよう、盤面を上に寄せる
+    , wordView (if display.meaning.place == Auto then display.meaning { place = if free then Below else Above } else display.meaning) state
     , messageView state
     , boardView state
-    -- 好きな文字を置くときは、文字の一覧が選んだマスに重ならないよう、盤面を上に寄せる
-    , only free (wordView state)
     , case control of
         Config.Place | free -> maybe (HH.text "") (keyboard state) (if state.phase == Idle then state.writing else Nothing)
-        Config.Place -> HH.div [ HP.id "hand" ] (map (handTile state) state.game.state.hand)
+        Config.Place -> HH.div [ HP.id "hand", at display.hand ] (map (handTile state) state.game.state.hand)
         _ -> movesView state
     , controls state
     , overlay state
     ]
   where
-  { ui, setup } = state.input
+  { ui, setup, display } = state.input
   { control } = setup.settings
   { size } = state.game.state.board
-  hand = handLayout setup ui
+  hand = handLayout display.hand.rows setup ui
+
+  at :: forall r i. Part -> HP.IProp (class :: String | r) i
+  at part = classes [ placeClass part ]
+  -- 選んだ行の数は、選んだときだけ CSS に伝える。選んでいなければ、style.css が操作ごとに決める
+  chosen = given (display.counts.place /= Header) "counted" <> given (isJust display.hand.rows) "hand-rows" <> given (isJust display.meaning.rows) "meaning-rows"
   free = Config.freeLetters setup.settings
   dealt = control == Config.Place && not free
 
@@ -262,9 +277,11 @@ render state =
     [ Tuple "columns" (show size.columns)
     , Tuple "rows" (show size.rows)
     -- 縦に収める段の数。置く操作では、手持ちの段が加わる
-    , Tuple "stack" (show (if dealt && hand.rows == 1 then size.rows + 1 else size.rows))
+    , Tuple "stack" (show (if dealt && not hand.small then size.rows + 1 else size.rows))
     , Tuple "hand" (show hand.columns)
     , Tuple "hand-rows" (show hand.rows)
+    , Tuple "score-rows" (show (fromMaybe 1 display.score.rows))
+    , Tuple "meaning-rows" (show (fromMaybe 1 display.meaning.rows))
     , Tuple "min-tile" (show ui.minTilePx <> "px")
     , Tuple "max-tile" (show ui.maxTilePx <> "px")
     , Tuple "vanish" (show ui.vanishMs <> "ms")
@@ -274,7 +291,7 @@ render state =
 
 -- | 画面の上の段。得点、残り時間、作った単語の数、残りの補充。対戦では、得点の代わりに全員の得点表を出す。
 status :: forall slots m. State -> H.ComponentHTML Action slots m
-status { input: { text, setup: { settings }, best }, game: { state: game }, match, movesLeft } =
+status state@{ input: { text, best, display }, game: { state: game }, match } =
   HH.header_
     [ case match of
         Just one -> scoreboard text one
@@ -282,17 +299,22 @@ status { input: { text, setup: { settings }, best }, game: { state: game }, matc
           [ HH.p [ HP.id "score" ] [ HH.text (scoreText text game.score) ]
           , HH.p [ HP.id "best" ] [ HH.text (maybe "" (\points -> fill text.best [ Tuple "points" (show points) ]) best) ]
           ]
-    , HH.dl_
+    , HH.dl_ $
         [ case match >>= _.turnLeftMs of
             Just left -> HH.dd [ HP.id "turn-time" ] [ HH.text (turnLeftText text left) ]
             Nothing -> HH.text ""
         , case game.timeLeftMs of
             Just left -> HH.dd [ HP.id "time" ] [ HH.text (clockText text left) ]
             Nothing -> HH.text ""
-        , HH.dd_ [ HH.text (counted text.wordCount (Array.length game.made)) ]
-        , HH.dd [ HP.id "refill" ] [ HH.text supplyText ]
-        ]
+        ] <> if display.counts.place == Header then counts state else []
     ]
+
+-- | 作った単語の数と、残りの補充。得点の段か、選んだ位置に出す。
+counts :: forall slots m. State -> Array (H.ComponentHTML Action slots m)
+counts { input: { text, setup: { settings } }, game: { state: game }, movesLeft } =
+  [ HH.dd [ HP.id "word-count" ] [ HH.text (counted text.wordCount (Array.length game.made)) ]
+  , HH.dd [ HP.id "refill" ] [ HH.text supplyText ]
+  ]
   where
   -- 好きな文字を置くときは、補充の数ではなく、あと何個置けるかを出す
   supplyText
@@ -370,6 +392,10 @@ overlay state = case state.phase of
   where
   { text } = state.input
 
+-- | 選んだ位置を style.css に伝えるクラス。
+placeClass :: Part -> String
+placeClass { place } = "at-" <> placeName place
+
 -- | 参加者の名前と得点。番の人を目立たせる。
 scoreboard :: forall slots m. Text -> Match -> H.ComponentHTML Action slots m
 scoreboard text match = HH.ol [ HP.id "players" ] $ match.players # Array.mapWithIndex \index { name, score } ->
@@ -378,25 +404,28 @@ scoreboard text match = HH.ol [ HP.id "players" ] $ match.players # Array.mapWit
 
 -- | 盤面の上のひとこと。1手で作った単語は、いくつあっても略さずにすべて並べる。
 -- | 2語以上できたときは、1行に収まらない分を盤面に重ねて広げる。
--- | 場所は1行分のままなので、広げても盤面は動かない。
+-- | 場所は選んだ行の分のままなので、広げても盤面は動かない。表示時間が過ぎたら、単語だけを消す。
 messageView :: forall slots m. State -> H.ComponentHTML Action slots m
-messageView { input: { text }, message: { made, note }, unfolded } =
-  HH.div [ HP.id "message", attr "role" "status", classes (given many "many" <> given (many && unfolded) "unfolded") ]
+messageView { input: { text, display }, message, unfolded, faded } =
+  HH.div [ HP.id "message", attr "role" "status", classes ([ placeClass display.score ] <> given many "many" <> given (many && unfolded) "unfolded" <> given (display.score.rows > Just 1) "lined") ]
     [ HH.div_
         [ only (not (Array.null made)) (HH.p ([ classes [ "made" ] ] <> if many then [ HE.onClick (const ToggleWords) ] else []) (Array.intersperse (HH.text " ") (map wordMade made)))
         , only (note /= "") (HH.p_ [ HH.text note ])
         ]
     ]
   where
+  { note } = message
+  made = if faded.score then [] else message.made
   many = Array.length made > 1
   -- 単語と得点が行の終わりで分かれないよう、1語ずつ囲む
   wordMade one = HH.span_ [ HH.text (wordText text one) ]
 
 -- | つないでいる途中の文字か、作った単語の意味。同じ欄を使い分けて、盤面の場所を減らさない。
-wordView :: forall slots m. State -> H.ComponentHTML Action slots m
-wordView state =
+-- | 意味の表示時間が過ぎても、欄は残す。盤面が動かないようにするため。
+wordView :: forall slots m. Part -> State -> H.ComponentHTML Action slots m
+wordView part state =
   -- 鍵を変えて要素を作り直し、新しい意味をいつも先頭から見せる
-  HK.div [ HP.id "word" ]
+  HK.div [ HP.id "word", classes [ placeClass part ] ]
     [ if spelled /= "" then Tuple "spelled" (HH.p [ classes [ "spelled" ] ] [ HH.text spelled ])
       else Tuple (joinWith " " state.explained)
         (HH.div [ classes [ "meaning" ], HP.tabIndex 0 ] (map (\line -> HH.p_ [ HH.text line ]) meaning))
@@ -405,6 +434,7 @@ wordView state =
   { text, glossary } = state.input
   spelled = joinWith "" (Array.mapMaybe (map _.letter <<< tileAt state.game.state.board) (selected state))
   meaning
+    | state.faded.meaning = []
     | Array.null state.explained = [ text.meaningOpening ]
     | otherwise = Array.nub (state.explained >>= explanation text glossary)
 
