@@ -4,7 +4,7 @@ name: check
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, meaning-pages]
 
 permissions:
   contents: read
@@ -19,6 +19,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run format && git diff
       - run: npm run format:check
       - run: npm test
       - run: npm run build
