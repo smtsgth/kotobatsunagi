@@ -14,7 +14,7 @@ module UI.Play.Board
 import Prelude
 
 import App.Load (designFace, variables)
-import Core.Board (Area, Board, Placed, Pos, cellsIn, edge, placedIn)
+import Core.Board (Area, Board, Placed, Pos, cellsIn, placedIn)
 import Data.Array as Array
 import Data.Set (Set)
 import Data.Set as Set
@@ -47,7 +47,7 @@ type Tiles =
   , designShift :: Int
   }
 
--- | 盤面のマス。欠けた所は描かない。端と角のマスは、柄を明るくするので印を付ける。
+-- | 盤面のマス。欠けた所は描かない。
 cellLayer :: forall action slots m. { board :: Board, near :: Area } -> H.ComponentHTML action slots m
 cellLayer = HH.memoized same draw
   where
@@ -56,10 +56,7 @@ cellLayer = HH.memoized same draw
 
   -- マスの場所を鍵にして、動かしたときに入ってきたマスだけを作る
   draw { board, near } = HK.div [ HP.id "cells" ] $ cellsIn near board <#> \pos ->
-    Tuple (show pos.column <> "," <> show pos.row)
-      (HH.div [ classes ([ "cell" ] <> given (outer pos) "edge"), HP.style (position pos) ] [])
-    where
-    outer = edge board
+    Tuple (show pos.column <> "," <> show pos.row) (HH.div [ classes [ "cell" ], HP.style (position pos) ] [])
 
 -- | 盤面の駒。
 tileLayer :: forall action slots m. Tiles -> H.ComponentHTML action slots m
