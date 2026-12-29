@@ -8,7 +8,31 @@ import { render } from "../../src/UI/Synth.js";
 
 export const isHidden = () => document.visibilityState === "hidden";
 
-// ------------------------------------------------------------- 絵柄の読み込み
+// ------------------------------------------------------------- ファイルの読み込み
+
+// 中身の印。vite.config.js が入れる。ビルドせずに動かすテストにはない
+const marks = typeof FILE_MARKS === "undefined" ? {} : FILE_MARKS;
+
+export const marked = (path) => (marks[path] ? `${path}?v=${marks[path]}` : path);
+
+const renewing = "kotobatsunagi.renewing";
+
+export const renew = () => {
+  try {
+    if (!navigator.onLine || sessionStorage.getItem(renewing)) return false;
+    sessionStorage.setItem(renewing, "1");
+  } catch {
+    return false;
+  }
+  location.reload();
+  return true;
+};
+
+export const renewed = () => {
+  try {
+    sessionStorage.removeItem(renewing);
+  } catch {}
+};
 
 export const addressOf = (path) => new URL(path, document.baseURI).href;
 

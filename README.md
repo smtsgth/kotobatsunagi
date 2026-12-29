@@ -405,6 +405,8 @@ index.html ─ Main ────────────────────
 
 main に入ると、GitHub Actions がテストとビルドをして、`dist/` を GitHub Pages に出します。リポジトリの Settings → Pages → Build and deployment の Source は「GitHub Actions」にしておきます。「Deploy from a branch」では、ビルド前のファイルが出てしまい、ゲームは動きません。
 
+ブラウザは、前に読んだファイルを10分ほど使い回します。更新の直後に、前の設定と新しいプログラムが混ざらないよう、ビルドのときに、設定ファイルと単語と意味の一覧の URL に、中身から作った印(`?v=…`)を付けます(`vite.config.js`)。前のページのほうが残っていて、読んだものがプログラムと合わなければ、1度だけページを開き直します。それでも使えなければ、理由を出します。
+
 ファイルの場所はページからの相対で書くので(`vite.config.js` の `base`)、リポジトリ名や置き場所を変えても、そのまま動きます。保存の名前(`src/constants.json` の `storage`)は前のリポジトリ名の letterclear のままです。変えると、それまでの記録が読めなくなります。
 
 ## 単語の一覧

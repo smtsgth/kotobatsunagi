@@ -39,7 +39,7 @@ import Data.String (joinWith)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Aff (Aff)
-import UI.Browser (addressOf, keepPictures)
+import UI.Browser (addressOf, keepPictures, marked)
 
 -- | 題名画面を出すのに必要なデータ。単語の一覧と絵柄は大きいので、画面を出してから読む。
 type Loaded =
@@ -111,7 +111,7 @@ except = ExceptT <<< pure
 
 -- | public/ から見た場所のファイルを読む。
 fetch :: String -> ExceptT (Array String) Aff String
-fetch path = withExceptT Array.singleton $ ExceptT $ Affjax.get ResponseFormat.string path <#> case _ of
+fetch path = withExceptT Array.singleton $ ExceptT $ Affjax.get ResponseFormat.string (marked path) <#> case _ of
   Left _ -> Left (fill messages.unreadable [ Tuple "path" path ])
   Right { status: StatusCode status, body }
     | status == 200 -> Right body

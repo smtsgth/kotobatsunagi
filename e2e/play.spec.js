@@ -35,7 +35,7 @@ test("マウスでなぞって単語を消すと、得点が入り、駒が補�
 });
 
 test("単語を作ると意味が出て、つなぐ間は文字に替わり、結果でも読める", async ({ page }) => {
-  await page.route("**/dict/meanings.txt", (route) => route.fulfill({ body: "ねこ 猫:身軽な動物/根粉:根の粉\n" }));
+  await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: "ねこ 猫:身軽な動物/根粉:根の粉\n" }));
   await openWithCats(page);
   await expect(page.locator("#word")).toHaveText("作った単語の意味がここに出ます");
   await makeCat(page);
@@ -50,7 +50,7 @@ test("単語を作ると意味が出て、つなぐ間は文字に替わり、�
 });
 
 test("引用した意味には出典の名前が付き、設定で出典とライセンスを読める", async ({ page }) => {
-  await page.route("**/dict/meanings.txt", (route) => route.fulfill({ body: "ねこ 猫:身軽な動物@k/根粉:根の粉\n" }));
+  await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: "ねこ 猫:身軽な動物@k/根粉:根の粉\n" }));
   await openWithCats(page);
   await makeCat(page);
   await expect(page.locator("#word p")).toHaveText(["猫: 身軽な動物(ウィクショナリー)", "根粉: 根の粉"]);
@@ -63,7 +63,7 @@ test("引用した意味には出典の名前が付き、設定で出典とラ�
 
 test("単語の説明は、くわしいものと簡素なものを、プレイの途中でも切り替えられ、開き直しても残る", async ({ page }) => {
   const body = "こねこね 粉:こねる\nねこ 猫:身軽な動物。人に飼われる。@k/根粉:（主に）根の粉である\n";
-  await page.route("**/dict/meanings.txt", (route) => route.fulfill({ body }));
+  await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body }));
   await openWithCats(page);
   await makeCat(page);
   const shown = page.locator("#word p");
@@ -86,7 +86,7 @@ test("単語の説明は、くわしいものと簡素なものを、プレイ�
 });
 
 test("意味を読み込めなくても遊べる", async ({ page }) => {
-  await page.route("**/dict/meanings.txt", (route) => route.abort());
+  await page.route("**/dict/meanings.txt*", (route) => route.abort());
   await openWithCats(page);
   await makeCat(page);
   await expect(page.locator("#score")).toHaveText("40点");
@@ -258,16 +258,45 @@ test("自分で終わると結果が出て、タイトルへ戻れる", async ({
 });
 
 test("設定に誤りがあれば、始めずにファイル名と項目名を出す", async ({ page }) => {
-  await page.route("**/config/ui.json", (route) => route.fulfill({ json: { moveMs: "速い" } }));
+  await page.route("**/config/ui.json*", (route) => route.fulfill({ json: { moveMs: "速い" } }));
   await page.goto("./");
   await expect(page.locator("#failure")).toContainText("config/ui.json の moveMs");
   await expect(page.locator("#board")).toHaveCount(0);
 });
 
+test("設定と一覧は、中身の印が付いた URL から、1度ずつ読む", async ({ page }) => {
+  const asked = [];
+  page.on("request", (request) => {
+    const { pathname, search } = new URL(request.url());
+    if (/\/(config|dict)\//.test(pathname)) asked.push(pathname + search);
+  });
+  await page.goto("./");
+  await expect.poll(() => asked.some((url) => url.includes("meanings.txt"))).toBe(true);
+  expect(asked.filter((url) => url.includes("/config/"))).toHaveLength(11);
+  for (const url of asked) expect(url).toMatch(/\?v=[0-9a-f]{8}$/);
+  expect(new Set(asked).size).toBe(asked.length);
+});
+
+for (const [name, path, old] of [
+  ["設定", "config/display.json", "{}"],
+  ["単語の一覧", "dict/words.txt", "a1"],
+])
+  test(`${name}がプログラムと合わなければ、1度だけ開き直して始まる`, async ({ page }) => {
+    let visits = 0;
+    page.on("request", (request) => void (visits += request.isNavigationRequest() ? 1 : 0));
+    await page.route(`**/${path}*`, (route) => (visits > 1 ? route.continue() : route.fulfill({ body: old })));
+    await page.goto("./");
+    await expect.poll(() => visits).toBe(2);
+    await begin(page);
+    await ready(page);
+    await expect(page.locator("#failure")).toHaveCount(0);
+    expect(visits).toBe(2);
+  });
+
 test("題名画面は単語の一覧を待たずに出て、先に押した「始める」は、届くと始まる", async ({ page }) => {
   let arrive;
   const arrived = new Promise((resolve) => (arrive = resolve));
-  await page.route("**/dict/words.txt", async (route) => {
+  await page.route("**/dict/words.txt*", async (route) => {
     await arrived;
     await route.continue();
   });
@@ -284,13 +313,13 @@ test("題名画面は単語の一覧を待たずに出て、先に押した「�
 });
 
 test("単語の一覧を読めなければ、理由を出す", async ({ page }) => {
-  await page.route("**/dict/words.txt", (route) => route.abort());
+  await page.route("**/dict/words.txt*", (route) => route.abort());
   await page.goto("./");
   await expect(page.locator("#failure")).toContainText("dict/words.txt を読み込めません");
 });
 
 test("文言のファイルを読めなくても、理由を出す", async ({ page }) => {
-  await page.route("**/config/text.json", (route) => route.abort());
+  await page.route("**/config/text.json*", (route) => route.abort());
   await page.goto("./");
   await expect(page.getByRole("heading")).toHaveText("設定を読み込めませんでした");
   await expect(page.locator("#failure")).toContainText("config/text.json を読み込めません");
@@ -720,7 +749,7 @@ test("駒は明朝体、それ以外は丸ゴシックで出る", async ({ page 
 });
 
 test("単語の意味も、設定にない漢字まで丸ゴシックで出る", async ({ page }) => {
-  await page.route("**/dict/meanings.txt", (route) => route.fulfill({ body: "ねこ 猫:齧歯類を捕る哺乳類の獣\n" }));
+  await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: "ねこ 猫:齧歯類を捕る哺乳類の獣\n" }));
   await openWithCats(page);
   await makeCat(page);
   await expect(page.locator("#word p")).toHaveCount(1);
@@ -1116,7 +1145,7 @@ test("得点と意味の行の数を選ぶと、欄の高さが変わり、画�
 });
 
 test("得点と意味は、選んだ時間が過ぎると消え、次の単語でまた出る", async ({ page }) => {
-  await page.route("**/dict/meanings.txt", (route) => route.fulfill({ body: "こねこね 粉:こねる\nねこ 猫:動物\n" }));
+  await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: "こねこね 粉:こねる\nねこ 猫:動物\n" }));
   await openWithCats(page);
   await press(page, "pause", "prefs");
   await setSeconds(page, "score", 10);
@@ -1185,7 +1214,7 @@ const watchMeaning = (page) =>
     new MutationObserver(note).observe(word, { childList: true, subtree: true, characterData: true });
   });
 const sentences = (counts) => Array.from(counts, (count) => `これは猫の説明の${count}番目の文で、読み終わる前に続きへ替わる。`).join("");
-const catMeans = (page, words) => page.route("**/dict/meanings.txt", (route) => route.fulfill({ body: `ねこ 猫:${words}\n` }));
+const catMeans = (page, words) => page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: `ねこ 猫:${words}\n` }));
 
 test("収まらない意味は、選んだ時間ごとに続きに切り替わり、最後まで出すと消える", async ({ page }) => {
   const long = sentences("一二三四五六七八九十");
@@ -1211,7 +1240,7 @@ test("収まらない意味は、選んだ時間ごとに続きに切り替わ�
 
 test("次の単語まで出すときは、長い意味を先頭からくり返し、つなぐ間は止まり、次の単語で先頭に戻る", async ({ page }) => {
   await catMeans(page, sentences("一二三四五"));
-  await page.route("**/config/ui.json", async (route) => {
+  await page.route("**/config/ui.json*", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ json: { ...(await response.json()), turnMs: 2000 } });
   });

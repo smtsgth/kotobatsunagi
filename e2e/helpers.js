@@ -2,9 +2,11 @@
 // どの駒でも単語になるようにしている。
 import { expect } from "@playwright/test";
 
+// 設定と一覧の URL には「?v=」と中身の印が付くので、差し替えるときは、名前の後ろに * を書く。
+
 // 使う文字と単語を絞って、狙った単語を必ず作れるようにする
 export async function open(page, { letters, words, small = {}, rules = (value) => value }) {
-  await page.route("**/config/tiles.json", (route) =>
+  await page.route("**/config/tiles.json*", (route) =>
     route.fulfill({
       json: {
         tiles: letters.map((letter) => ({ letter, weight: 1, plain: 1 })),
@@ -14,8 +16,8 @@ export async function open(page, { letters, words, small = {}, rules = (value) =
       },
     }),
   );
-  await page.route("**/dict/words.txt", (route) => route.fulfill({ body: words.join("\n") }));
-  await page.route("**/config/rules.json", async (route) => {
+  await page.route("**/dict/words.txt*", (route) => route.fulfill({ body: words.join("\n") }));
+  await page.route("**/config/rules.json*", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ json: rules(await response.json()) });
   });
