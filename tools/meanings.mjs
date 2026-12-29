@@ -105,7 +105,7 @@ function shorten(definition) {
 
 // ファイルの区切りに使う記号を全角にする
 function safe(text) {
-  return text.replaceAll("/", "/").replaceAll(":", ":").replaceAll("@", "@");
+  return text.replaceAll("/", "／").replaceAll(":", "：").replaceAll("@", "＠");
 }
 
 // その書き方で最もよく使われる語義
