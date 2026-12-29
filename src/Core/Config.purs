@@ -358,6 +358,8 @@ type Text =
   -- | 始めるボタンを押したのに、単語の一覧がまだ届いていないとき
   , loadingWords :: String
   -- プレイ中の数値とボタン
+  -- | 1人のプレイで、得点表に出す名前
+  , you :: String
   , score :: String
   , best :: String
   , timeLeft :: String

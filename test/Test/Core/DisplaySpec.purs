@@ -50,7 +50,7 @@ spec = describe "Core.Display" do
     broken "\"place\": \"below\"" "\"place\": \"left\"" "defaults.hand.place"
     broken "\"least\": 0.1, \"most\": 20" "\"least\": 0, \"most\": 20" "choices.score.seconds.least"
     broken "\"most\": 20, \"usual\": 3" "\"most\": 20, \"usual\": 21" "choices.score.seconds.usual"
-    -- 得点の横は、語数と補充だけで選べる
+    -- 得点の下は、語数と補充だけで選べる
     broken "\"place\": \"below\"" "\"place\": \"header\"" "defaults.hand.place"
   where
   field source expected = case parseDisplay "display.json" source of

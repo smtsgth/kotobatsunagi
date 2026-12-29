@@ -301,18 +301,18 @@ render state =
     , Tuple "shake" (show ui.shakeMs <> "ms")
     ]
 
--- | 画面の上の段。得点、残り時間、作った単語の数、残りの補充。対戦では、得点の代わりに全員の得点表を出す。
+-- | 画面の上の段。得点表の下に、最高点、残り時間、作った単語の数、残りの補充を1行で並べる。
+-- | 1人のプレイも、参加者が「あなた」だけの対戦と見なして、同じ得点表で見せる。
 status :: forall slots m. State -> H.ComponentHTML Action slots m
 status state@{ input: { text, best, display }, game: { state: game }, match } =
   HH.header_
-    [ case match of
-        Just one -> scoreboard text one
-        Nothing -> HH.div_
-          [ HH.p [ HP.id "score" ] [ HH.text (scoreText text game.score) ]
-          , HH.p [ HP.id "best" ] [ HH.text (maybe "" (\points -> fill text.best [ Tuple "points" (show points) ]) best) ]
-          ]
+    [ scoreboard text (maybe [ { name: text.you, score: game.score, now: true } ] standings match)
     , HH.dl_ $
-        [ case match >>= _.turnLeftMs of
+        -- 最高点は1人の記録なので、対戦では出さない
+        [ case match, best of
+            Nothing, Just points -> HH.dd [ HP.id "best" ] [ HH.text (fill text.best [ Tuple "points" (show points) ]) ]
+            _, _ -> HH.text ""
+        , case match >>= _.turnLeftMs of
             Just left -> HH.dd [ HP.id "turn-time" ] [ HH.text (turnLeftText text left) ]
             Nothing -> HH.text ""
         , case game.timeLeftMs of
@@ -408,11 +408,19 @@ overlay state = case state.phase of
 placeClass :: Part -> String
 placeClass { place } = "at-" <> placeName place
 
--- | 参加者の名前と得点。番の人を目立たせる。
-scoreboard :: forall slots m. Text -> Match -> H.ComponentHTML Action slots m
-scoreboard text match = HH.ol [ HP.id "players" ] $ match.players # Array.mapWithIndex \index { name, score } ->
-  HH.li (if index == match.turn then [ classes [ "now" ], attr "aria-current" "true" ] else [])
-    [ HH.span_ [ HH.text name ], HH.b_ [ HH.text (scoreText text score) ] ]
+-- | 得点表の1人分。now は、今が番の人か。
+type Standing = { name :: String, score :: Int, now :: Boolean }
+
+-- | 対戦の参加者を、得点表に出す形に直す。
+standings :: Match -> Array Standing
+standings { players, turn } = players # Array.mapWithIndex \index { name, score } -> { name, score, now: index == turn }
+
+-- | 参加者の名前と得点を横に並べた得点表。1人のプレイと対戦の両方で使い、番の人を目立たせる。
+-- | id の score は番の人の得点に付け、画面のテストで使う。
+scoreboard :: forall slots m. Text -> Array Standing -> H.ComponentHTML Action slots m
+scoreboard text = HH.ol [ HP.id "players" ] <<< map \{ name, score, now } ->
+  HH.li (if now then [ classes [ "now" ], attr "aria-current" "true" ] else [])
+    [ HH.span_ [ HH.text name ], HH.b (if now then [ HP.id "score" ] else []) [ HH.text (scoreText text score) ] ]
 
 -- | 盤面の上のひとこと。1手で作った単語は、いくつあっても略さずにすべて並べる。
 -- | 2語以上できたときは、1行に収まらない分を盤面に重ねて広げる。
