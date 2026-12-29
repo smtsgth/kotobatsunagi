@@ -14,6 +14,7 @@ import Data.Argonaut.Decode (class DecodeJson)
 import Data.Argonaut.Encode (class EncodeJson)
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
+import Data.Set as Set
 import Data.String (trim)
 import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
@@ -45,6 +46,8 @@ spec = describe "App.Storage" do
       -- 途中のプレイは、始めたときの決まりのまま
       settings.directions `shouldEqual` Straight
       state.supply.nextId `shouldEqual` 30
+      -- 単語になった駒を覚える前の保存
+      state.joined `shouldEqual` Set.empty
 
   it "パスを選べるようになる前の対戦を読め、パスありになる" do
     kept Storage.prefs "versus-prefs" \prefs -> do

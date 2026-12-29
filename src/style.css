@@ -220,6 +220,8 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   border-radius: 5px;
   font: calc(var(--tile-size) * var(--letter-ratio)) / 1 var(--letter-font);
 }
+/* 単語になった駒。色だけに頼らず見分けられるよう、角も丸くする。消える設定では、消えていく間だけ見える */
+.tile.joined > span { background: var(--joined); color: var(--joined-ink); border: min(2px, var(--tile-size) * 0.05) solid var(--joined-edge); border-radius: var(--joined-radius); }
 .tile.selected > span, .hand-tile.selected > span, .figure i.marked { background: var(--selected); color: var(--selected-ink); }
 .tile.selected > span, .hand-tile.selected > span { border: min(4px, var(--tile-size) * 0.085) solid var(--selected-edge); }
 /* 押したまま動かしている手持ちの駒。指に付いてくる */
@@ -227,8 +229,8 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 /* 取り混ぜでは、駒ごとに違う柄にする */
 .mixed .tile, .mixed .hand-tile { --tile-face: var(--own-face); }
 .tile.vanishing > span { animation: vanish var(--vanish) forwards; }
-/* 残す設定で、単語になった駒 */
-.tile.joined > span { animation: join var(--vanish); background: var(--selected); color: var(--selected-ink); }
+/* 残す設定で、今、単語になった駒 */
+.tile.joining > span { animation: join var(--vanish); }
 #board.shaking .tile.selected > span { animation: shake var(--shake); }
 /* ヒントで光る駒 */
 .tile.hinted > span, .hand-tile.hinted > span { box-shadow: 0 0 0 4px var(--hint), 0 0 0 5px var(--selected), 0 0 12px 5px var(--hint); }
@@ -481,5 +483,5 @@ fieldset input:focus-visible + span { outline: var(--focus-line) var(--ink); out
 /* 動きを減らす設定の端末では、落下や消える動きを出さない */
 @media (prefers-reduced-motion: reduce) {
   .tile { transition: none; animation: none; }
-  .tile.vanishing > span, .tile.joined > span, #board.shaking .tile.selected > span { animation: none; }
+  .tile.vanishing > span, .tile.joining > span, #board.shaking .tile.selected > span { animation: none; }
 }

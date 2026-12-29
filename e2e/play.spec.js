@@ -891,10 +891,25 @@ test("つながった駒を残す設定では、単語を作っても駒が減�
   await ready(page);
   const letters = async () => (await readTiles(page)).map((tile) => tile.letter).join("");
   const before = await letters();
-  await makeCat(page);
+  const joined = page.locator(".tile.joined");
+  await expect(joined).toHaveCount(0);
+  const cat = await findCat(page);
+  await drag(page, ...cat);
   await expect(page.locator("#score")).toHaveText("40点");
   await ready(page);
   expect(await letters()).toBe(before);
+  // 単語になった駒だけ見た目が変わり、選ぶと、選んだ駒の見た目になる
+  await expect(joined).toHaveCount(2);
+  await expect(joined.first().locator("span")).toHaveCSS("background-color", "rgb(168, 40, 30)");
+  await hold(page, ...cat);
+  await expect(page.locator(".tile.joined.selected span").first()).toHaveCSS("background-color", "rgb(23, 74, 124)");
+  await page.mouse.up();
+  await ready(page);
+  // 開き直して続けても、そのまま
+  await page.reload();
+  await page.locator("#resume").click();
+  await ready(page);
+  await expect(joined).toHaveCount(2);
   await expect(page.locator("#refill")).toHaveText("");
   await expect(page.locator("#left")).toContainText("作れます");
 });

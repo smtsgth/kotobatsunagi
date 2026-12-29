@@ -77,6 +77,8 @@ type State =
   , score :: Int
   -- | 作った順に並べた単語
   , made :: Array WordMade
+  -- | 残す設定で、これまでに単語になった駒の番号。画面で見分けられるようにする。消す設定では空
+  , joined :: Set Int
   }
 
 -- | 手を受け付けない理由。画面に出す文は UI.Text が決める。
@@ -124,6 +126,7 @@ fresh { settings } board supply =
   , hintsLeft: settings.hints
   , score: 0
   , made: []
+  , joined: Set.empty
   }
 
 -- | 欠けていないマスをすべて駒で埋めた、始まりの状態。
@@ -211,19 +214,23 @@ newWords setup state lines = case together (if setup.rules.allowRepeatedWords th
   used = Object.fromFoldable (map (\made -> Tuple made.word unit) state.made)
   fresh' line = not (Object.member line.word used)
 
--- | 単語を記録に加え、得点を足す。盤面は変えない。
-award :: Array WordMade -> State -> State
-award made state = state { score = foldl (\sum one -> sum + one.points) state.score made, made = state.made <> made }
+-- | 単語を記録に加え、得点を足す。盤面は変えない。駒を残す設定では、単語になった駒を覚えておく。
+award :: Setup -> Cleared -> State -> State
+award { settings } { made, ids } state = state
+  { score = foldl (\sum one -> sum + one.points) state.score made
+  , made = state.made <> made
+  , joined = if settings.keep then foldl (flip Set.insert) state.joined ids else state.joined
+  }
 
 -- | 単語になった駒を消した盤面。駒を残す設定では、そのまま返す。
 without :: Setup -> Array Pos -> Board -> Board
 without { settings } cells board = if settings.keep then board else remove cells board
 
 -- | 単語の駒を消し、上の駒を落とし、空いた所を fill で補充する。なぞる操作と「隣と入替え」で使う。
--- | 駒を残す設定では、得点を足すだけで盤面は変えない。
-collapse :: Filling -> Setup -> Array WordMade -> Array Pos -> State -> State
-collapse fill setup made cells state
-  | setup.settings.keep = award made state
-  | otherwise = award made state { board = filled.board, supply = filled.supply }
+-- | 駒を残す設定では、盤面は変えない。
+collapse :: Filling -> Setup -> Cleared -> Array Pos -> State -> State
+collapse fill setup cleared cells state
+  | setup.settings.keep = award setup cleared state
+  | otherwise = award setup cleared state { board = filled.board, supply = filled.supply }
       where
       filled = fill (settle (Array.nub (map _.column cells)) (remove cells state.board)) state.supply
