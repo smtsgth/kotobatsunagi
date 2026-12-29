@@ -146,7 +146,7 @@ spec = describe "Core.Config" do
       keys page = Array.any (contains (Pattern "ょ")) page.rows
     map (holds <@> used.tiles) [ "っ", "ゃ", "ゅ", "ょ", "つ", "よ" ] `shouldEqual` [ true, true, true, true, true, true ]
     map (holds <@> plain.tiles) [ "っ", "ゃ", "ゅ", "ょ", "つ", "よ" ] `shouldEqual` [ false, false, false, false, true, true ]
-    Array.length used.tiles - Array.length plain.tiles `shouldEqual` 4
+    (Array.length used.tiles - Array.length plain.tiles) `shouldEqual` 4
     Array.any keys used.keyboard `shouldEqual` true
     Array.any keys plain.keyboard `shouldEqual` false
 
