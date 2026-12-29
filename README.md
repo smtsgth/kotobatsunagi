@@ -2,7 +2,7 @@
 
 盤面のひらがなの駒で単語を作り、得点を競うブラウザゲームです。スマホでも PC でも遊べます。PureScript と Halogen で作っています。
 
-**遊ぶ:** https://smtsgth.github.io/letterclear/
+**遊ぶ:** https://smtsgth.github.io/kotobatsunagi/
 
 - [遊び方](#遊び方)
 - [動かし方](#動かし方)
