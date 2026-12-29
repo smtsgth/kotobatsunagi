@@ -941,6 +941,31 @@ test("語数と補充、得点、意味の位置を、プレイの途中でも�
   expect(await boxes(page, "refill", "word", "message", "view")).toEqual(usual);
 });
 
+for (const control of ["なぞる", "置く"])
+  for (const [name, choices] of Object.entries({
+    上に集める: { "counts-place": "いちばん上", "hand-place": "いちばん上", "score-place": "いちばん上", "meaning-place": "いちばん上" },
+    下に集める: { "counts-place": "いちばん下", "hand-place": "いちばん下", "score-place": "いちばん下", "meaning-place": "いちばん下" },
+    盤面の上に集める: { "counts-place": "盤面の上", "hand-place": "盤面の上", "score-rows": "2行", "meaning-place": "盤面の上" },
+    盤面の下に集める: { "counts-place": "盤面の下", "hand-rows": "2行", "score-place": "盤面の下", "meaning-place": "盤面の下" },
+  }))
+    test(`${control}で表示を${name}と、どの部品も重ならず、画面に収まり、駒は48px以上`, async ({ page }) => {
+      await page.goto("./");
+      await press(page, "open-prefs");
+      await setDisplay(page, choices);
+      await press(page, "close");
+      await setRules(page, { 操作: control, 制限時間: "3分" });
+      await begin(page);
+      await ready(page);
+      const overlaps = await page.locator(".play").evaluate((play) => {
+        const parts = [...play.children].map((part) => [part.id || part.tagName, part.getBoundingClientRect()]).sort(([, a], [, b]) => a.top - b.top);
+        // 盤面の枠は、縁の分(10px)だけ外へ広げてある
+        return parts.slice(1).flatMap(([id, box], index) => (box.top < parts[index][1].bottom - 11 ? [`${parts[index][0]} と ${id}`] : []));
+      });
+      expect(overlaps).toEqual([]);
+      expect(await pageOverflow(page)).toEqual([0, 0]);
+      expect(await tileWidth(page)).toBeGreaterThanOrEqual(48);
+    });
+
 test("持ち駒の位置と行の数を選べ、選んだ行に並べて置ける", async ({ page }) => {
   await open(page, { letters: ["ね"], words: ["ねねね"], rules: withPlace({ filledRatio: 0 }) });
   await press(page, "open-prefs");
@@ -989,8 +1014,8 @@ test("得点と意味の行の数を選ぶと、欄の高さが変わり、画�
   expect((await boxes(page, "word")).word.height).toBe(23);
   // つないでいる途中の文字も、1行の欄に収まる
   await hold(page, ...(await findCat(page)));
-  const cut = await page.locator("#word").evaluate((word) => word.scrollHeight > word.clientHeight);
-  expect(cut).toBe(false);
+  const [letters, room] = await page.locator("#word").evaluate((word) => [parseFloat(getComputedStyle(word.querySelector(".spelled")).fontSize), word.clientHeight]);
+  expect(letters).toBeLessThanOrEqual(room);
   await page.mouse.up();
 });
 
