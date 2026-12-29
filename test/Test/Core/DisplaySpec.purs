@@ -8,10 +8,8 @@ import App.Storage as Storage
 import Core.Config.Parse (ConfigError(..))
 import Core.Display (Place(..), parseDisplay, usable)
 import Data.Either (Either(..))
-import Data.Foldable (for_)
 import Data.Maybe (Maybe(..))
 import Data.String (Pattern(..), Replacement(..), replace)
-import Data.Tuple (Tuple(..))
 import Test.Fixture (shipped, sources)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (fail, shouldEqual)
@@ -39,12 +37,11 @@ spec = describe "Core.Display" do
 
   it "選択肢にない初期値や、知らない位置を拒む" do
     { display: source } <- sources
-    for_
-      [ Tuple "\"place\": \"below\", \"rows\": null" "\"place\": \"below\", \"rows\": 9"
-      , Tuple "\"place\": \"below\", \"rows\": null" "\"place\": \"header\", \"rows\": null"
-      ]
-      \(Tuple from to) -> field (replace (Pattern from) (Replacement to) source) "defaults.hand"
-    field (replace (Pattern "\"place\": \"below\"") (Replacement "\"place\": \"left\"") source) "defaults.hand.place"
+    let broken from to = field (replace (Pattern from) (Replacement to) source)
+    broken "\"place\": \"below\", \"rows\": null" "\"place\": \"below\", \"rows\": 9" "defaults.hand"
+    broken "\"place\": \"below\"" "\"place\": \"left\"" "defaults.hand.place"
+    -- 得点の横は、語数と補充だけで選べる
+    broken "\"place\": \"below\"" "\"place\": \"header\"" "defaults.hand.place"
   where
   field source expected = case parseDisplay "display.json" source of
     Right _ -> fail "誤りを見つけられなかった"

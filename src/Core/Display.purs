@@ -124,27 +124,30 @@ parseDisplay file = parseFile file \at json -> do
   listed "meaning" choices.meaning defaults.meaning
   pure { defaults, choices }
   where
-  parts :: forall a. Decoder a -> Decoder (Parts a)
+  -- Header と Auto は、それで意味の通る表示だけに書ける
+  parts :: forall a. (Array Place -> Decoder a) -> Decoder (Parts a)
   parts one at json = do
-    counts <- key "counts" one at json
-    hand <- key "hand" one at json
-    score <- key "score" one at json
-    meaning <- key "meaning" one at json
+    counts <- key "counts" (one ([ Header ] <> anywhere)) at json
+    hand <- key "hand" (one anywhere) at json
+    score <- key "score" (one anywhere) at json
+    meaning <- key "meaning" (one ([ Auto ] <> anywhere)) at json
     pure { counts, hand, score, meaning }
+  anywhere = [ Top, Above, Below, Bottom ]
 
-  choicesOf :: Decoder PartChoices
-  choicesOf at json = do
-    place <- key "place" (array placeOf) at json
+  choicesOf :: Array Place -> Decoder PartChoices
+  choicesOf known at json = do
+    place <- key "place" (array (placeOf known)) at json
     rows <- key "rows" (array (nullable (atLeast 1))) at json
     seconds <- key "seconds" (array (nullable (atLeast 1))) at json
     pure { place, rows, seconds }
 
-  partOf :: Decoder Part
-  partOf at json = do
-    place <- key "place" placeOf at json
+  partOf :: Array Place -> Decoder Part
+  partOf known at json = do
+    place <- key "place" (placeOf known) at json
     rows <- key "rows" (nullable (atLeast 1)) at json
     seconds <- key "seconds" (nullable (atLeast 1)) at json
     pure { place, rows, seconds }
 
-  placeOf :: Decoder Place
-  placeOf at json = string at json >>= placeNamed >>> note (ConfigError at (OutOfRange (oneOf (map placeName places))))
+  placeOf :: Array Place -> Decoder Place
+  placeOf known at json = string at json >>= (\name -> Array.find (\place -> placeName place == name) known) >>>
+    note (ConfigError at (OutOfRange (oneOf (map placeName known))))
