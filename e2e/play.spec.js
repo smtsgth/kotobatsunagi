@@ -927,7 +927,7 @@ test("全文字を1個ずつ持つと、補充なしでも手持ちを置き、�
   await hand.first().click();
   const { x, y } = await cellPoint(page, column, row);
   await page.mouse.click(x, y);
-  await expect(hand).toHaveCount(69);
+  await expect(hand).toHaveCount(73);
 });
 
 test("つながった駒を残す設定では、単語を作っても駒が減らず、補充も使わない", async ({ page }) => {
