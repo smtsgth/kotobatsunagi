@@ -1,5 +1,5 @@
 {
-  "handwritten": ["dict/meanings.txt", "dict/loanwords.txt"],
+  "handwritten": ["dict/meanings.txt", "dict/loanwords.txt", "dict/japanese.txt"],
   "category": { "column": 5, "value": "名詞" },
   "kind": { "column": 6, "value": "普通名詞" },
   "costColumn": 3,

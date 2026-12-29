@@ -3,7 +3,8 @@
 // jsonl の2つは、tools/quotes.mjs が作る。
 //
 // 判定は読みだけでするので、1つの読みに複数の語がある。意味は次の順で決める。
-//   1. dict/meanings.txt に手で書いた意味。なければ、dict/loanwords.txt に書いたカタカナ語の意味
+//   1. dict/meanings.txt に手で書いた意味。なければ、dict/loanwords.txt に書いたカタカナ語の意味か、
+//      dict/japanese.txt に書いた漢字やひらがなの語の意味
 //   2. 日本語 WordNet で、読みと書き方の両方が合う語の意味
 //   3. 日本語版ウィクショナリー、4. 日本語版ウィキペディアから引いた文
 //   5. どこにもなければ、SudachiDict にある書き方だけ。カタカナ語は、読みに合う書き方にする
