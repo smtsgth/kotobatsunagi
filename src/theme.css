@@ -26,6 +26,11 @@
   --selected-edge: #ffffff;
   /* 選んだ駒の文字 */
   --selected-ink: #ffffff;
+  /* 単語になった駒。面、文字、縁の色と、角の丸み */
+  --joined: #a8281e;
+  --joined-ink: #fff3dc;
+  --joined-edge: #f0c860;
+  --joined-radius: 32%;
   --hint: #7df9ff;
   /* 重ねた画面の後ろを暗くする色 */
   --shade: rgb(0 0 0 / 0.55);

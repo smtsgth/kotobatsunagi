@@ -97,7 +97,7 @@ chain setup before moved = go 0 [] moved (changed setup.dictionary before (readi
   go count used state lines = case newWords setup state (if setup.rules.allowRepeatedWords then Array.filter (\line -> not (Array.elem line.word used)) lines else lines) of
     Just { cleared, cells } | count < setup.rules.modes.swap.maxChain ->
       let
-        next = collapse (fillQuietly setup) setup cleared.made cells state
+        next = collapse (fillQuietly setup) setup cleared cells state
       in
         [ Cleared cleared, Settled next ]
           <> go (count + 1) (used <> map _.word cleared.made) next (renewed setup.dictionary before (reading setup) state.board next.board lines)
