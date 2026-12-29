@@ -225,8 +225,8 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 }
 /* 単語になった駒。色だけに頼らず見分けられるよう、角も丸くする。消える設定では、消えていく間だけ見える */
 .tile.joined > span {
-  /* 柄の線を残したまま色味だけを変える */
-  background: linear-gradient(var(--joined-tint), var(--joined-tint)), var(--tile-face);
+  /* 文字の後ろだけを染め、白を掛けても色は変わらないので、縁や隅にある柄は元の色のまま残る */
+  background: radial-gradient(closest-side, var(--joined-tint) 45%, #fff), var(--tile-face);
   background-blend-mode: multiply, normal;
   border: min(4px, var(--tile-size) * 0.07) solid var(--joined);
   border-radius: var(--joined-radius);
