@@ -2,6 +2,7 @@
 -- |
 -- | - Web Audio で曲と効果音を鳴らす(波形の計算は Synth.js)
 -- | - 盤面を、枠の中で動かし、拡大や縮小をする
+-- | - 前の版のファイルが残っていても、合うものを読む
 -- | - 絵柄を先に読んでおく
 -- | - 意味が欄に収まるかを測る
 -- | - 画面が隠れているかを調べる。web-html 4.1.1 の visibilityState は、誤って readyState を返すので使えない
@@ -17,9 +18,12 @@ module UI.Browser
   , isPrimary
   , keepPictures
   , letterFonts
+  , marked
   , panBy
   , playEffect
   , playMusic
+  , renew
+  , renewed
   , reveal
   , setMusicVolume
   , showMiddle
@@ -43,6 +47,16 @@ foreign import playTunes :: Playback -> Number -> Array Score -> Effect Unit
 
 -- | public/ から見た場所を、完全な URL に直す。
 foreign import addressOf :: String -> String
+
+-- | public/ から見た場所に、中身の印を付ける。ブラウザに残った前の版を読まないようにするため。
+foreign import marked :: String -> String
+
+-- | 設定か単語の一覧が使えないとき、ページを1度だけ開き直す。ブラウザに残った前の版のページが、新しいファイルを
+-- | 読んだのなら、これで直る。開き直すなら true、もう試したか通信が切れていれば false。
+foreign import renew :: Effect Boolean
+
+-- | すべて読めたので、次に使えないことがあれば、また開き直せるようにする。
+foreign import renewed :: Effect Unit
 
 -- | 画像を読み、画面を閉じるまで持っておく。
 foreign import keepPictures :: Array String -> Effect Unit

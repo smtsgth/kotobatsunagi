@@ -6,7 +6,7 @@ const cats = { letters: ["ね", "こ"], words: ["こねこね", "こねね", "�
 // 1手の考える時間を変える。どの単語を知っているかは乱数で決まるので、すべて知っていることにする。
 // changes で、ほかの思考の項目も変えられる
 const paced = (page, think, changes = {}) =>
-  page.route("**/config/versus.json", async (route) => {
+  page.route("**/config/versus.json*", async (route) => {
     const info = await (await route.fetch()).json();
     for (const preset of info.presets) Object.assign(preset.values, { think, sway: 0, vocabulary: 100, longest: 8, ...changes });
     await route.fulfill({ json: { ...info, showMs: { letter: 0, choice: 0 } } });
@@ -126,7 +126,7 @@ test("CPU が考えている間に中断でき、続きから遊ぶと、その�
 });
 
 test("1手の時間が切れると、次の人に回る", async ({ page }) => {
-  await page.route("**/config/versus.json", async (route) => {
+  await page.route("**/config/versus.json*", async (route) => {
     const info = await (await route.fetch()).json();
     info.defaults.turnSeconds = 1;
     info.choices.turnSeconds = [1];

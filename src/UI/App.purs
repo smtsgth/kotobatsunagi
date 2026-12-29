@@ -35,7 +35,7 @@ import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import Type.Proxy (Proxy(..))
-import UI.Browser (followVisibility, playEffect, playMusic, setMusicVolume)
+import UI.Browser (followVisibility, playEffect, playMusic, renew, renewed, setMusicVolume)
 import UI.Menu (prefsPanel, rulesPanel)
 import UI.Panel (attr, button, classes, dialog, failure, given, howTo, question)
 import UI.Play as Play
@@ -259,13 +259,15 @@ handleAction = case _ of
     config <- H.gets _.loaded.config
     -- 遊び始めるのに要るものから順に読む
     H.liftAff (loadWords config) >>= case _ of
-      Left problems -> H.modify_ _ { problems = problems }
+      Left problems -> do
+        renewing <- H.liftEffect renew
+        unless renewing (H.modify_ _ { problems = problems })
       Right words -> do
         { overlay } <- H.modify _ { words = Just words }
         case overlay of
           Just (AwaitWords settings start) -> enter settings start
           _ -> pure unit
-        H.liftEffect (loadPictures config)
+        H.liftEffect (renewed *> loadPictures config)
         glossary <- H.liftAff (loadMeanings config)
         H.modify_ _ { glossary = glossary }
 

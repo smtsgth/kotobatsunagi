@@ -13,6 +13,7 @@ import Halogen as H
 import Halogen.Aff as HA
 import Halogen.VDom.Driver (runUI)
 import UI.App as App
+import UI.Browser (renew)
 import UI.Panel as Panel
 
 -- | 設定を読み終えたら、保存してある値と一緒に全体の画面(UI.App)に渡す。
@@ -20,7 +21,9 @@ main :: Effect Unit
 main = HA.runHalogenAff do
   body <- HA.awaitBody
   load >>= case _ of
-    Left problems -> void (runUI (failure problems) unit body)
+    Left problems -> do
+      renewing <- liftEffect renew
+      unless renewing (void (runUI (failure problems) unit body))
     Right loaded -> do
       kept <- liftEffect Storage.loadAll
       void (runUI App.component { loaded, kept } body)
