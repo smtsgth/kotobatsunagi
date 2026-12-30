@@ -28,10 +28,10 @@
   --selected-edge: #ffffff;
   /* 選んだ駒の文字 */
   --selected-ink: #ffffff;
-  /* 単語になった駒。縁の色、縁の内側の線の色、文字の後ろに掛け合わせる色と、角の丸み */
+  /* 単語になった駒。縁の色、縁の内側の線の色、駒全体の地の色と、角の丸み */
   --joined: #a8281e;
   --joined-edge: #f0c860;
-  --joined-tint: #ffc870;
+  --joined-face: #ffbf5f;
   --joined-radius: 18%;
   --hint: #7df9ff;
   /* 重ねた画面の後ろを暗くする色 */

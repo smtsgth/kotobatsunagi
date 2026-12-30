@@ -997,7 +997,8 @@ test("つながった駒を残す設定では、単語を作っても駒が減�
   // 単語になった駒だけ、柄を残したまま見た目が変わり、選ぶと、選んだ駒の見た目になる
   await expect(joined).toHaveCount(2);
   await expect(joined.first().locator("span")).toHaveCSS("border-top-color", "rgb(168, 40, 30)");
-  await expect(joined.first().locator("span")).toHaveCSS("background-image", /^radial-gradient\(.*url\(.*\/designs\//);
+  await expect(joined.first().locator("span")).toHaveCSS("background-color", "rgb(255, 191, 95)");
+  await expect(joined.first().locator("span")).toHaveCSS("background-image", /\/designs\//);
   await hold(page, ...cat);
   await expect(page.locator(".tile.joined.selected span").first()).toHaveCSS("background-color", "rgb(23, 74, 124)");
   await page.mouse.up();
