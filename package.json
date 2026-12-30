@@ -15,6 +15,7 @@
     "e2e": "playwright test",
     "dict": "spago run -m Tools.Dict --",
     "meanings": "node tools/meanings.mjs",
+    "gaps": "node tools/gaps.mjs",
     "simulate": "spago run -m Tools.Simulate --",
     "versus": "spago run -m Tools.Versus --",
     "format": "purs-tidy format-in-place \"src/**/*.purs\" \"test/**/*.purs\"",

@@ -123,6 +123,7 @@ npm run build    # dist/ に公開用のファイルを作る
 | `npm run versus -- trace 10 30 normal strong` | CPU どうしを10回戦わせ、勝ち数、得点、計算の速さを測る |
 | `npm run dict -- small_lex.csv core_lex.csv` | 単語の一覧を作り直す |
 | `npm run meanings -- wnja-2.1.xml wiktionary.jsonl wikipedia.jsonl small_lex.csv core_lex.csv` | 単語の意味の一覧を作り直す |
+| `npm run gaps -- count` | 意味のない語を数える。`list` で並べ、`add` で書いた意味を入れる([書き方](#意味を書き足す)) |
 | `npm run font` | 画面の文字のフォントを作る。`dev` と `build` の中でも動く |
 | `npm run icon` | `favicon.svg` から PNG のアイコンを作り直す |
 
@@ -143,7 +144,7 @@ npm run build    # dist/ に公開用のファイルを作る
 | `src/constants.json` | 乱数の計算に使う数と、保存する場所の名前 |
 | `src/files.json` | 設定ファイルの場所 |
 | `src/limits.json` | 設定ファイルの書き間違いを見つけるための、値の限り |
-| `tools/settings.json` | フォントとアイコンの作り方、自動プレイの回数の初期値 |
+| `tools/settings.json` | フォントとアイコンの作り方、自動プレイの回数の初期値、意味を書き足すときの始めの読みと1回の数 |
 | `src/decor/` | 題名の木札と組紐、ボタン、盤面の金具の絵(SVG) |
 | `public/dict/`、`dict/` | 単語の一覧、除外する語、単語の意味 |
 
@@ -384,7 +385,8 @@ index.html ─ Main ────────────────────
 | `src/UI/Synth.js` | 楽器の波形の計算 |
 | `src/theme.css`、`src/style.css` | 色と書体、部品の並べ方と動き |
 | `src/Tools/` | 単語の一覧の作成(`Dict` と、読みを取り出す `Readings`)と自動プレイ(`Simulate`)、CPU どうしの対戦(`Versus`)。`Files` はファイルの読み込みで、テストでも使う |
-| `tools/` | フォント、アイコン、単語の意味の一覧を作る。`readings.mjs` は辞書から読みを取り出す決まりで、単語の一覧と意味の一覧の両方で使う |
+| `tools/` | フォント、アイコン、単語の意味の一覧を作る。`readings.mjs` は辞書から読みを取り出す決まりで、単語の一覧と意味の一覧の両方で使う。`gaps.mjs` は、意味のない語を並べ、書いた意味を入れる |
+| `docs/引き継ぎ.md` | 開発を続けるときの決まりと、途中の仕事 |
 | `test/`、`e2e/` | ルールのテストと、画面のテスト。どちらも、くり返し使う部品は `Fixture.purs` と `helpers.js` にある。`test/saved/` は、公開した版が実際に保存した文字列 |
 
 ### 変えるとき
@@ -438,7 +440,7 @@ npm run dict -- small_lex.csv core_lex.csv
 2. [日本語 WordNet](https://github.com/bond-lab/wnja) 2.1 の名詞の定義。約2万6千件。英語の辞書からの訳が元なので、不自然なものや、ふつうの意味と違うものもあります。
 3. [日本語版ウィクショナリー](https://ja.wiktionary.org/)の説明。約2万6千件。
 4. [日本語版ウィキペディア](https://ja.wikipedia.org/)の説明の1文。約1万件。その語の記事のほか、書き出しに別名として挙げてある記事、転送先の同じ読みの記事や、転送先でその語を説明している文も使います。
-5. どこにもなければ、SudachiDict にある書き方だけ。約4万1千語。SudachiDict は、表記の揺れや複数形を代表の書き方1つにまとめているので、カタカナ語では、代表の書き方が読みに合わなければ、読みに合う書き方に替えます(「すぽいるず」は「スポイル」ではなく「スポイルズ」)。
+5. どこにもなければ、SudachiDict にある書き方だけ。約1万7千語で、書き足すと減ります。SudachiDict は、表記の揺れや複数形を代表の書き方1つにまとめているので、カタカナ語では、代表の書き方が読みに合わなければ、読みに合う書き方に替えます(「すぽいるず」は「スポイル」ではなく「スポイルズ」)。
 
 3と4は、誰でも書ける辞典と事典です。読みと書き方の両方が合うときだけ引きます。長い説明を最初の1文にし、かっこの補足などを省くほかは、書き換えません。読みの書いていない記事は、読みが1つしかない書き方のときだけ使います。人、町、船など、同じ書き方の別のものの記事は `dict/meanings.json` の `fields` と `skippedPatterns` で除きます。どの出典にもない語は、意味がはっきりしたものにだけ、カタカナ語は `dict/loanwords.txt` に、漢字やひらがなの語は `dict/japanese.txt` に意味を書き、はっきりしないものは空けてあります。`dict/japanese.txt` は「あ」から順に書き足しています。
 
@@ -451,6 +453,22 @@ bzcat jawiktionary.xml.bz2 | node tools/quotes.mjs wiktionary > wiktionary.jsonl
 bzcat jawiki.xml.bz2 | node tools/quotes.mjs wikipedia > wikipedia.jsonl
 npm run meanings -- wnja-2.1.xml wiktionary.jsonl wikipedia.jsonl small_lex.csv core_lex.csv
 ```
+
+### 意味を書き足す
+
+`npm run gaps` は、元の辞書がなくても、リポジトリのファイルだけで動きます。
+
+```sh
+npm run gaps -- count                 # 意味のない語を数える
+npm run gaps -- list                  # 次に書く語を並べる
+npm run gaps -- add drafts/001.txt    # 書いた意味を確かめて入れる
+```
+
+`list` は、`tools/settings.json` の `gaps.from` の読みから、`gaps.count` 語を並べます。終わったら、最後の行に出た読みを `gaps.from` に書きます。
+
+下書きは、1行が「書き方=意味」です。同じ書き方でも読みで意味が変わる語は、「台頭<だいがしら>=行列などの先頭」のように読みを付けます。確かでない語は書かずに空けておきます。`add` は、使えない記号、避ける言葉、長すぎる意味、一覧にない書き方を見つけると、何も書き換えずに知らせます。直ったら `dict/japanese.txt` と `public/dict/meanings.txt` の両方に入ります。`drafts/` は、git に入れない下書きの置き場所です。
+
+`npm run gaps -- blank` は、意味のない漢字やひらがなの語を全部、表計算で開けるタブ区切りで出します。カタカナの語は `npm run gaps -- blank katakana` です。`dict/` のファイルを手で直したときは、`npm run gaps -- sync` で公開用の一覧に写します。
 
 ## 使っている素材とライセンス
 
