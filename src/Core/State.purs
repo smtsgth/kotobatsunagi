@@ -23,6 +23,7 @@ module Core.State
   , points
   , preferEasy
   , reading
+  , spent
   , without
   ) where
 
@@ -174,6 +175,10 @@ judge setup state word
 isNew :: Setup -> State -> String -> Boolean
 isNew setup state word = setup.rules.allowRepeatedWords || not (Array.any (\made -> made.word == word) state.made)
 
+-- | もう得点にならない単語。同じ単語を何度も使える設定では、いつも空。
+spent :: Setup -> State -> Array String
+spent setup state = if setup.rules.allowRepeatedWords then [] else map _.word state.made
+
 -- | isNew のうち、やさしい語。ヒントで先に選ぶ。
 isEasy :: Setup -> State -> String -> Boolean
 isEasy setup state word = Set.member word setup.easy && isNew setup state word
@@ -196,7 +201,7 @@ makes accept setup letters pos = Array.any accept <<< spelled setup.dictionary (
 
 -- | 並びのうち、今作れば得点になり、一度に成り立つ単語と、そのマス。長いものから並べる。1つもなければ Nothing。
 newWords :: Setup -> State -> Array Line -> Maybe { cleared :: Cleared, cells :: Array Pos }
-newWords setup state lines = case together (if setup.rules.allowRepeatedWords then lines else Array.filter fresh' lines) of
+newWords setup state lines = case together (Array.filter fresh' lines) of
   [] -> Nothing
   chosen ->
     let
@@ -211,7 +216,7 @@ newWords setup state lines = case together (if setup.rules.allowRepeatedWords th
         }
   where
   -- isNew と同じだが、連鎖では並びも使用済みの単語も多いので、先に表にしてから調べる
-  used = Object.fromFoldable (map (\made -> Tuple made.word unit) state.made)
+  used = Object.fromFoldable (map (\word -> Tuple word unit) (spent setup state))
   fresh' line = not (Object.member line.word used)
 
 -- | 単語を記録に加え、得点を足す。盤面は変えない。駒を残す設定では、単語になった駒を覚えておく。

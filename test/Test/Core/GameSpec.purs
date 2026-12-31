@@ -2,10 +2,11 @@ module Test.Core.GameSpec (spec) where
 
 import Prelude
 
-import Core.Board (empty, gaps, placed, refill)
+import Core.Board (empty, gaps, placed, put, refill)
 import Core.Config (Amount(..), Control, Directions(..), Hand(..))
 import Core.Config as Config
 import Core.Game (Game, Move(..), final, hint, movesLeft, play, start, tick, timeUp)
+import Core.Mode.Place as Place
 import Core.Mode.Swap (beside, foretell, swaps)
 import Core.Random (fromSeed)
 import Core.State (Event(..), Rejection(..), Setup, fresh, lined, points)
@@ -155,6 +156,32 @@ spec = do
       Array.length (placed game.state.board) `shouldEqual` 15
       Array.length game.state.hand `shouldEqual` 5
       game.state.supply.remaining `shouldEqual` Limited 30
+
+    it "置かずに見積もった単語は、置いたときの単語と、順まで同じになる" do
+      config <- shipped
+      plain <- setupWith (tilesOf [ "あ", "い", "う" ]) config [ "あい", "あいあ", "あいう", "いいい", "いうあい", "うあう", "うう", "ううい" ]
+      for_ [ Straight, Diagonal, AllWays ] \directions -> for_ [ false, true ] \keep -> for_ [ false, true ] \repeated ->
+        liftEffect $ quickCheck' 10 \seed -> do
+          let
+            ready = plain
+              { settings { control = Config.Place, directions = directions, keep = keep, refill = Limited 0, place { minWordLength = 2 } }
+              , rules { allowRepeatedWords = repeated }
+              }
+            blank = empty { size: { columns: 7, rows: 7 }, missing: [ at 2 3, at 5 0 ] }
+            -- 下の6段だけを埋め、市松に近い形に間引いて、置ける所をあちこちに作る
+            filled = refill ready.tiles.tiles blank { remaining: Limited 40, nextId: 0, gen: fromSeed seed }
+            sparse = foldl (\board pos -> put pos Nothing board) filled.board
+              (Array.filter (\pos -> (pos.column * 2 + pos.row) `mod` 5 == 0) (map _.pos (placed filled.board)))
+            state = (fresh ready sparse filled.supply { remaining = Limited 9 }) { made = [ { word: "あいあ", points: 0 } ] }
+            real letter pos = case play (Write letter pos) { setup: ready, state } of
+              Left _ -> []
+              Right events -> map _.word (Array.drop 1 (final events { setup: ready, state }).state.made)
+            wrong = do
+              pos <- gaps sparse
+              { letter } <- ready.tiles.tiles
+              let guessed = Place.foretell ready state pos letter
+              if guessed == real letter pos then [] else [ { pos, letter, guessed, made: real letter pos } ]
+          wrong == [] <?> show { seed, keep, repeated, wrong }
 
     it "手持ちの数を選べ、全文字を1個ずつ持って始めることもできる" do
       prepared <- setup Config.Place

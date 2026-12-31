@@ -6,6 +6,7 @@
 -- | - 好きな文字を置く: 手持ちはなく、好きな文字を選んで決まった数だけ置く(write)。
 module Core.Mode.Place
   ( dealHand
+  , foretell
   , hint
   , movesLeft
   , play
@@ -19,8 +20,8 @@ import Core.Board (Pos, Supply, Tile, draw, drawMany, empty, gaps, letterAt, put
 import Core.Config (Amount(..), Hand(..), boardShape, freeLetters, less)
 import Core.Dictionary (contains)
 import Core.Random (shuffled)
-import Core.State (Event(..), Hint, Rejection(..), Setup, State, award, fresh, makes, newWords, preferEasy, reading, without)
-import Core.Words (through)
+import Core.State (Event(..), Hint, Rejection(..), Setup, State, award, fresh, makes, newWords, preferEasy, reading, spent, without)
+import Core.Words (landed, through)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..), note)
@@ -104,6 +105,12 @@ joined :: Setup -> Pos -> State -> Array Event
 joined setup pos moved = case newWords setup moved (through setup.dictionary (reading setup) moved.board pos) of
   Nothing -> [ Moved moved ]
   Just { cleared, cells } -> [ Moved moved, Cleared cleared, Settled (award setup cleared moved { board = without setup cells moved.board }) ]
+
+-- | そのマスに letter を置くとできる単語。盤面を作らないので、置いて確かめる(play、write)よりずっと速い。
+-- | 単語の選び方は joined と同じなので、決まりを変えるときは両方を直す。空いているマスだけを渡す。
+-- | 状態、マスの順に下ごしらえをするので、いくつもの手を試すときは、そこまで渡したものを使い回す。
+foretell :: Setup -> State -> Pos -> String -> Array String
+foretell setup state = landed setup.dictionary (reading setup) (spent setup state) (letterAt state.board)
 
 -- | あと何個置けるか。0 になったら終わり。
 movesLeft :: Setup -> State -> Int

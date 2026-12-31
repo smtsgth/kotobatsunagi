@@ -17,7 +17,7 @@ import Core.Board (Board, Pos, Supply, draw, empty, gaps, letterAt, neighbours, 
 import Core.Config (Amount(..), boardShape)
 import Core.Dictionary (contains)
 import Core.Random (Gen, weighted)
-import Core.State (Event(..), Filling, Hint, Rejection(..), Setup, State, collapse, dealUntil, fresh, isNew, lined, makes, newWords, preferEasy, reading)
+import Core.State (Event(..), Filling, Hint, Rejection(..), Setup, State, collapse, dealUntil, fresh, isNew, lined, makes, newWords, preferEasy, reading, spent)
 import Core.Words (Line, chained, changed, renewed)
 import Data.Array ((!!))
 import Data.Array as Array
@@ -108,10 +108,9 @@ chain setup before moved = go 0 [] moved (changed setup.dictionary before (readi
 -- | 駒を補充しないときだけ play と同じになる。CPU は次に入る駒を見ないので、手を比べるのに使える。
 -- | 状態まで渡すと盤面を写すので、同じ状態でいくつもの手を試すときは、そこまで渡したものを使い回す。
 foretell :: Setup -> State -> Pos -> Pos -> Array String
-foretell setup state = chained setup.dictionary { range, steps, most: setup.rules.modes.swap.maxChain, keep: setup.settings.keep, used } state.board
+foretell setup state = chained setup.dictionary { range, steps, most: setup.rules.modes.swap.maxChain, keep: setup.settings.keep, used: spent setup state } state.board
   where
   { range, steps } = reading setup
-  used = if setup.rules.allowRepeatedWords then [] else map _.word state.made
 
 -- | 入れ替えると単語ができる、2つのマスの組。
 swaps :: Setup -> State -> Array (Tuple Pos Pos)

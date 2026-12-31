@@ -257,38 +257,63 @@ export const chainedImpl = (tree, { range, steps, most, keep, used }, { size, mi
   };
 };
 
-// pos に letter を置いたときに、そこを通る単語。周りを読むのは、letter を渡す前の1度だけ
-export const spelledImpl = (tree, range, steps, letterAt, pos) => {
-  const { follow, isWord } = tree();
-  // 単語の始め方ごとの、letter の手前までの節と文字、後に続く文字
+// pos に置く文字を受け取り、そこを通る辞書の単語を1つずつ visit に渡す関数を作る。
+// 渡すのは、向きの番号、pos より手前の文字数、長さ、木の節、単語を作る関数。
+// 単語の文字列は、要らないことも多いので、頼まれてから作る。周りを読むのは、文字を受け取る前の1度だけ
+const landing = ({ follow, isWord }, { range, steps }, letterAt, pos) => {
+  // 単語の始め方ごとの、文字の手前までの節と文字、後に続く文字
   const starts = [];
   const reach = runs(letterAt, pos, range.max - 1);
-  for (const { column, row } of steps) {
+  steps.forEach(({ column, row }, way) => {
     const after = reach(column, row);
     const before = reach(-column, -row);
     for (let length = Math.max(0, range.min - 1 - after.length); length <= before.length; length++) {
       let node = 0;
-      let word = "";
+      let prefix = "";
       for (let n = length - 1; n >= 0 && node >= 0; n--) {
         node = follow(node, before[n]);
-        word += before[n];
+        prefix += before[n];
       }
-      if (node >= 0) starts.push({ node, word, length, after });
+      if (node >= 0) starts.push({ way, node, prefix, count: length, after });
     }
-  }
-  return (letter) => {
-    const found = [];
-    for (const { node: before, word: prefix, length: count, after } of starts) {
+  });
+  return (letter, visit) => {
+    for (const { way, node: before, prefix, count, after } of starts) {
       let node = follow(before, letter);
-      let word = prefix + letter;
       for (let length = count + 1, n = 0; node >= 0; length++, n++) {
-        if (length >= range.min && isWord(node)) found.push(word);
+        if (length >= range.min && isWord(node)) visit(way, count, length, node, () => prefix + letter + after.slice(0, n).join(""));
         if (length >= range.max || n >= after.length) break;
         node = follow(node, after[n]);
-        word += after[n];
       }
     }
+  };
+};
+
+// pos に letter を置いたときに、そこを通る単語のすべて
+export const spelledImpl = (tree, reading, letterAt, pos) => {
+  const land = landing(tree(), reading, letterAt, pos);
+  return (letter) => {
+    const found = [];
+    land(letter, (way, before, length, node, spell) => found.push(spell()));
     return found;
+  };
+};
+
+// pos に letter を置いたときに、一度に成り立つ単語。used は、もう使えない単語。
+// マスを渡すと周りを読み、文字を受け取る関数を返す
+export const landedImpl = (tree, reading, used, letterAt) => {
+  const walker = tree();
+  const gone = new Set(used.map((word) => walker.follow(0, word)));
+  return (pos) => {
+    const land = landing(walker, reading, letterAt, pos);
+    return (letter) => {
+      const lines = [];
+      land(letter, (way, before, length, node, spell) => {
+        // どれも pos を通るので、同じ向きなら同じ直線の上にある。始まりは pos から数える
+        if (!gone.has(node)) lines.push({ way, track: 0, start: -before, length, word: node, spell });
+      });
+      return choose(lines).map(({ spell }) => spell());
+    };
   };
 };
 

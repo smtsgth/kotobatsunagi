@@ -18,6 +18,7 @@ module Core.Words
   , everywhere
   , firstPath
   , growing
+  , landed
   , makeable
   , paths
   , renewed
@@ -189,10 +190,18 @@ foreign import linesImpl :: Fn5 Tree Reading BoardSize Letters (Array Pos) (Arra
 -- | 場所は返さない代わりに through よりずっと速い。周りを読むのは letter を渡す前の1度だけなので、
 -- | 同じマスでいくつもの文字を試すときは、letter の手前まで渡したものを使い回す。
 spelled :: Dictionary -> Reading -> Letters -> Pos -> String -> Array String
-spelled dictionary { range, steps: ways } = runFn5 spelledImpl (tree dictionary) range ways
+spelled dictionary = runFn4 spelledImpl (tree dictionary)
 
 -- | spelled の計算。マスまで渡すと周りを読み、文字を受け取る関数を返す。
-foreign import spelledImpl :: Fn5 Tree Range (Array Step) Letters Pos (String -> Array String)
+foreign import spelledImpl :: Fn4 Tree Reading Letters Pos (String -> Array String)
+
+-- | そのマスに letter を置いたときに、一度に成り立つ単語。through の並びから used を除いて together で選んだものと同じで、順も同じ。
+-- | Core.Mode.Place の foretell だけが使う。盤面、マスの順に、そこまで渡したものを使い回せる。
+landed :: Dictionary -> Reading -> Array String -> Letters -> Pos -> String -> Array String
+landed dictionary = runFn4 landedImpl (tree dictionary)
+
+-- | landed の計算。3番目は、もう使えない単語。
+foreign import landedImpl :: Fn4 Tree Reading (Array String) Letters (Pos -> String -> Array String)
 
 -- | そのマスに letter を置くと、並びの全体が単語の始まりになり、続きも置けるなら、その長さ。読む向きごとの合計。
 -- | spelled と同じく、letter の手前まで渡したものを使い回せる。
