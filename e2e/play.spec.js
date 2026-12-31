@@ -1332,3 +1332,34 @@ test("盤面の下に出した得点は、上へ広がり、画面からはみ�
   expect((await made.boundingBox()).height).toBe(48);
   expect(await pageOverflow(page)).toEqual([0, 0]);
 });
+
+test("ずらすマスに置くと駒が矢印の向きにずれ、仕掛けのマスは開き直しても残る", async ({ page }) => {
+  await open(page, { letters: ["ね"], words: ["ねねねねねねねね"], rules: withPlace({ filledRatio: 0 }) });
+  await setRules(page, { 操作: "置く", 駒の補充: "なし", ずらすマス: "あり", 回すマス: "あり" });
+  await expect(page.locator("#summary")).toContainText("ずらすマス あり / 回すマス あり");
+  await begin(page);
+  await ready(page);
+  await expect(page.locator(".cell .warp")).not.toHaveCount(0);
+  await expect(page.locator(".warp-clockwise")).not.toHaveCount(0);
+
+  const sign = page.locator(".warp-right").first();
+  const from = await sign.boundingBox();
+  await page.mouse.click(from.x + from.width / 2, from.y + from.height / 2);
+  await page.locator(".key", { hasText: "ね" }).click();
+  await page.locator("#confirm").click();
+  await ready(page);
+  await settled(page);
+  const [tile] = await readTiles(page);
+  const size = (await page.locator("#board").boundingBox()).width / 5;
+  // 右へ1マス。右端からは左端へ回る
+  const expected = from.x + from.width / 2 + size;
+  const right = (await page.locator("#board").boundingBox()).x + size * 5;
+  expect(Math.abs(tile.x - (expected > right ? expected - size * 5 : expected))).toBeLessThan(3);
+
+  const signs = () => page.locator(".warp").evaluateAll((found) => found.map((one) => one.className));
+  const before = await signs();
+  await page.reload();
+  await page.locator("#resume").click();
+  await ready(page);
+  expect(await signs()).toEqual(before);
+});

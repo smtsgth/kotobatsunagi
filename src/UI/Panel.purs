@@ -151,7 +151,7 @@ levelWith { step, shown, note } { name, label, least, top, current, choose, done
 -- | 選んでいる操作の遊び方。
 howTo :: forall slots action. Text -> Rules -> Settings -> Array (HH.HTML slots action)
 howTo text rules settings =
-  [ HH.h2_ [ HH.text text.howTo ] ] <> steps <> panning <> [ paragraph text.howToZoom, paragraph (if settings.small then text.howToSmall else text.howToNoSmall), paragraph ending ]
+  [ HH.h2_ [ HH.text text.howTo ] ] <> steps <> warping <> panning <> [ paragraph text.howToZoom, paragraph (if settings.small then text.howToSmall else text.howToNoSmall), paragraph ending ]
   where
   -- 操作ごとの説明と図
   steps = case settings.control of
@@ -159,6 +159,12 @@ howTo text rules settings =
     Swap -> [ paragraph (withLength text.howToSwap), paragraph text.howToTogether, change text.figureSwapBefore text.figureSwapAfter ] <> falling
     Place | freeLetters settings -> [ paragraph (withLength text.howToWrite), paragraph text.howToTogether, change text.figurePlaceBefore text.figurePlaceAfter ]
     Place -> [ paragraph (withLength text.howToPlace), paragraph text.howToTogether, change text.figurePlaceBefore text.figurePlaceAfter, paragraph (if settings.refill == Limited 0 then text.howToHandOnly else text.howToHand) ]
+
+  warping
+    | settings.control /= Place = []
+    | otherwise =
+        (if settings.shift then [ paragraph text.howToShift ] else [])
+          <> if settings.rotate then [ paragraph text.howToRotate ] else []
 
   -- 初期値の大きさなら、どの画面にも収まる
   panning =

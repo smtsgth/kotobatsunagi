@@ -2,7 +2,7 @@ module Test.Core.BoardSpec (spec) where
 
 import Prelude
 
-import Core.Board (Board, empty, placed, refill, remove, settle)
+import Core.Board (Board, Warp(..), empty, placed, refill, remove, settle, warp)
 import Core.Config (Amount(..))
 import Core.Random (below, fromSeed)
 import Data.Array as Array
@@ -37,6 +37,23 @@ spec = describe "Core.Board" do
       result = refill (evenly [ "ん" ]) (settle (everyColumn board) board) supply
     drawn (settle (everyColumn board) board) `shouldEqual` [ "×.×", "い×.", "え..", "×.う", "おあ×" ]
     drawn result.board `shouldEqual` [ "×ん×", "い×ん", "えんん", "×んう", "おあ×" ]
+
+  it "ずらすマスは、行か列を空きも一緒に1マスずらし、端は反対の端に入り、欠けは飛ばす" do
+    let
+      board = boardOf [ "かき×", "さ.す", "たちつ" ]
+      moved kind pos = drawn (warp { pos, warp: kind } board)
+    moved SlideRight (at 0 1) `shouldEqual` [ "かき×", "すさ.", "たちつ" ]
+    moved SlideLeft (at 0 1) `shouldEqual` [ "かき×", ".すさ", "たちつ" ]
+    moved SlideUp (at 0 0) `shouldEqual` [ "さき×", "た.す", "かちつ" ]
+    moved SlideDown (at 2 0) `shouldEqual` [ "かき×", "さ.つ", "たちす" ]
+
+  it "回すマスは、周りの8マスを90°回し、8マスがそろわなければ何もしない" do
+    let
+      board = boardOf [ "あいう", "え.お", "かきく" ]
+      moved kind pos = drawn (warp { pos, warp: kind } board)
+    moved TurnRight (at 1 1) `shouldEqual` [ "かえあ", "き.い", "くおう" ]
+    moved TurnLeft (at 1 1) `shouldEqual` [ "うおく", "い.き", "あえか" ]
+    moved TurnRight (at 0 0) `shouldEqual` drawn board
 
   it "weight が 0 の文字は出ない" do
     let result = refill weights blank (supplyOf Unlimited 7)

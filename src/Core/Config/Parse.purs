@@ -115,10 +115,12 @@ parseRules = parseFile files.rules \at json -> do
     shortest <- key "minWordLength" (within 1 maxWordLength) at json
     hints <- key "hints" amount at json
     keep <- key "keep" boolean at json
+    shift <- key "shift" boolean at json
+    rotate <- key "rotate" boolean at json
     directions <- key "directions" directionsOf at json
     small <- key "small" boolean at json
     place <- key "place" (placeSettings maxWordLength) at json
-    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, directions, small, place }
+    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, shift, rotate, directions, small, place }
 
   placeSettings maxWordLength at json = do
     shortest <- key "minWordLength" (within 1 maxWordLength) at json
@@ -134,10 +136,12 @@ parseRules = parseFile files.rules \at json -> do
     shortest <- key "minWordLength" (array (within 1 maxWordLength)) at json
     hints <- key "hints" (array amount) at json
     keep <- key "keep" (array boolean) at json
+    shift <- key "shift" (array boolean) at json
+    rotate <- key "rotate" (array boolean) at json
     directions <- key "directions" (array directionsOf) at json
     small <- key "small" (array boolean) at json
     place <- key "place" (placeChoices maxWordLength) at json
-    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, directions, small, place }
+    pure { control, timeLimitSeconds, refill, board, shape, minWordLength: shortest, hints, keep, shift, rotate, directions, small, place }
 
   boardChoices at json = do
     least <- key "least" (within 1 limits.boardSide) at json
@@ -179,7 +183,9 @@ parseRules = parseFile files.rules \at json -> do
   placeOf at json = do
     filledRatio <- key "filledRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) messages.ratio number) at json
     lettersPerGap <- key "lettersPerGap" (satisfying (_ > 0.0) messages.positive number) at json
-    pure { filledRatio, lettersPerGap }
+    shiftRatio <- key "shiftRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) messages.ratio number) at json
+    rotateRatio <- key "rotateRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) messages.ratio number) at json
+    pure { filledRatio, lettersPerGap, shiftRatio, rotateRatio }
 
   scoreOf at json = do
     exponent <- key "exponent" (within 0 limits.scoreExponent) at json

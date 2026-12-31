@@ -29,7 +29,7 @@ module Core.State
 
 import Prelude
 
-import Core.Board (Board, Letters, Pos, Supply, Tile, empty, refill, remove, settle, tileAt)
+import Core.Board (Board, Letters, Mark, Pos, Supply, Tile, empty, refill, remove, settle, tileAt)
 import Core.Config (Amount(..), Rules, Score, Settings, Tiles, boardShape, inMs, minWordLength)
 import Core.Dictionary (Dictionary, contains, letterCount)
 import Core.Words (Line, PathProblem, Range, Reading, everywhere, spelled, steps, together)
@@ -80,6 +80,8 @@ type State =
   , made :: Array WordMade
   -- | 残す設定で、これまでに単語になった駒の番号。画面で見分けられるようにする。消す設定では空
   , joined :: Set Int
+  -- | 仕掛けのマス(ずらす、回す)。置く操作で、その設定のときだけある。始めに決めて、最後まで変わらない
+  , marks :: Array Mark
   }
 
 -- | 手を受け付けない理由。画面に出す文は UI.Text が決める。
@@ -128,6 +130,7 @@ fresh { settings } board supply =
   , score: 0
   , made: []
   , joined: Set.empty
+  , marks: []
   }
 
 -- | 欠けていないマスをすべて駒で埋めた、始まりの状態。

@@ -2,7 +2,7 @@ module Test.Core.GameSpec (spec) where
 
 import Prelude
 
-import Core.Board (empty, gaps, placed, put, refill)
+import Core.Board (empty, gaps, placed, put, refill, vacant)
 import Core.Config (Amount(..), Control, Directions(..), Hand(..))
 import Core.Config as Config
 import Core.Game (Game, Move(..), final, hint, movesLeft, play, start, tick, timeUp)
@@ -182,6 +182,34 @@ spec = do
               let guessed = Place.foretell ready state pos letter
               if guessed == real letter pos then [] else [ { pos, letter, guessed, made: real letter pos } ]
           wrong == [] <?> show { seed, keep, repeated, wrong }
+
+    it "仕掛けのマスがあっても、置かずに見積もった単語は、置いたときの単語と同じになる" do
+      config <- shipped
+      plain <- setupWith (tilesOf [ "あ", "い", "う" ]) config [ "あい", "あいあ", "あいう", "いいい", "いうあい", "うあう", "うう", "ううい" ]
+      for_ [ false, true ] \keep -> liftEffect $ quickCheck' 10 \seed -> do
+        let
+          ready = plain { settings { control = Config.Place, keep = keep, shift = true, rotate = true, place { minWordLength = 2 } } }
+          state = (start ready seed).state
+          real tile pos = case play (Place tile.id pos) { setup: ready, state } of
+            Left _ -> []
+            Right events -> map _.word (final events { setup: ready, state }).state.made
+          wrong = do
+            { pos } <- state.marks
+            tile <- state.hand
+            let guessed = Place.foretell ready state pos tile.letter
+            if guessed == real tile pos then [] else [ { pos, tile, guessed, made: real tile pos } ]
+        wrong == [] <?> show { seed, keep, wrong: map _.pos wrong }
+
+    it "仕掛けのマスは空きマスに作り、使わない設定では盤面も手持ちも変わらない" do
+      prepared <- setup Config.Place
+      let
+        usual = (start prepared 1).state
+        tricky = (start prepared { settings { shift = true, rotate = true } } 1).state
+      usual.marks `shouldEqual` []
+      drawn tricky.board `shouldEqual` drawn usual.board
+      Array.length tricky.marks `shouldEqual` 6
+      Array.all (\mark -> vacant tricky.board mark.pos) tricky.marks `shouldEqual` true
+      Array.length (Array.nub (map _.pos tricky.marks)) `shouldEqual` 6
 
     it "手持ちの数を選べ、全文字を1個ずつ持って始めることもできる" do
       prepared <- setup Config.Place

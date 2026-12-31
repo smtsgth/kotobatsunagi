@@ -210,6 +210,14 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   border: solid var(--board-line);
   border-width: 0 1px 1px 0;
 }
+/* 仕掛けのマスの矢印。ずらすマスは右向きの形を、回すマスは右回りの絵を描き、ほかの向きは回すか裏返して使う */
+.warp { position: absolute; inset: 22%; filter: drop-shadow(0 0 2px var(--warp-edge)); }
+.warp-right, .warp-left, .warp-up, .warp-down { background: var(--warp); clip-path: polygon(0 34%, 52% 34%, 52% 8%, 100% 50%, 52% 92%, 52% 66%, 0 66%); }
+.warp-down { rotate: 90deg; }
+.warp-left { rotate: 180deg; }
+.warp-up { rotate: 270deg; }
+.warp-clockwise, .warp-counterclockwise { background: url("./decor/turn.svg") center / contain no-repeat; }
+.warp-counterclockwise { scale: -1 1; }
 /* 金の線で挟んだ縁。マスごとに下へ敷くので、凸凹の盤面でも外側にだけ見える */
 /* 見えなくなったマスは消えるので、指の出来事はマスではなく盤面で受ける */
 #cells { position: absolute; inset: 0; z-index: -1; pointer-events: none; }

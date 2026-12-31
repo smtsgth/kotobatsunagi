@@ -8,6 +8,8 @@
     "minWordLength": 2,
     "hints": 3,
     "keep": false,
+    "shift": false,
+    "rotate": false,
     "directions": "all",
     "small": true,
     "place": { "minWordLength": 3, "hand": 5 }
@@ -33,6 +35,8 @@
     "minWordLength": [2, 3],
     "hints": [0, 3, "unlimited"],
     "keep": [false, true],
+    "shift": [false, true],
+    "rotate": [false, true],
     "directions": ["straight", "diagonal", "all"],
     "small": [true, false],
     "place": { "minWordLength": [2, 3], "mostHand": 64, "hands": [5, 10, 20, 64, "all"] }
@@ -69,7 +73,7 @@
   "modes": {
     "trace": { "hintLetters": 2 },
     "swap": { "minWordLength": 3, "maxChain": 10, "redraws": 5 },
-    "place": { "filledRatio": 0.5, "lettersPerGap": 1 }
+    "place": { "filledRatio": 0.5, "lettersPerGap": 1, "shiftRatio": 0.25, "rotateRatio": 0.15 }
   },
   "maxWordLength": 8,
   "score": { "exponent": 2, "coefficient": 10 },

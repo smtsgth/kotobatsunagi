@@ -14,7 +14,7 @@ module UI.Play.Board
 import Prelude
 
 import App.Load (designFace, variables)
-import Core.Board (Area, Board, Placed, Pos, cellsIn, placedIn)
+import Core.Board (Area, Board, Mark, Placed, Pos, cellsIn, placedIn, warpName)
 import Core.Config (mixedDesign)
 import Data.Array as Array
 import Data.Set (Set)
@@ -49,15 +49,19 @@ type Tiles =
   }
 
 -- | 盤面のマス。欠けた所は描かない。
-cellLayer :: forall action slots m. { board :: Board, near :: Area } -> H.ComponentHTML action slots m
+cellLayer :: forall action slots m. { board :: Board, near :: Area, marks :: Array Mark } -> H.ComponentHTML action slots m
 cellLayer = HH.memoized same draw
   where
   -- 駒が動いても、マスは変わらない
-  same a b = a.near == b.near && a.board.size == b.board.size && unsafeRefEq a.board.missing b.board.missing
+  same a b = a.near == b.near && a.board.size == b.board.size && unsafeRefEq a.board.missing b.board.missing && unsafeRefEq a.marks b.marks
 
   -- マスの場所を鍵にして、動かしたときに入ってきたマスだけを作る
-  draw { board, near } = HK.div [ HP.id "cells" ] $ cellsIn near board <#> \pos ->
-    Tuple (show pos.column <> "," <> show pos.row) (HH.div [ classes [ "cell" ], HP.style (position pos) ] [])
+  draw { board, near, marks } = HK.div [ HP.id "cells" ] $ cellsIn near board <#> \pos ->
+    Tuple (show pos.column <> "," <> show pos.row)
+      (HH.div [ classes [ "cell" ], HP.style (position pos) ] (map sign (Array.filter (\mark -> mark.pos == pos) marks)))
+
+  -- 仕掛けの矢印。形は style.css で描く
+  sign { warp } = HH.i [ classes [ "warp", "warp-" <> warpName warp ] ] []
 
 -- | 盤面の駒。
 tileLayer :: forall action slots m. Tiles -> H.ComponentHTML action slots m

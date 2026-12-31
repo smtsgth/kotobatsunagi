@@ -22,7 +22,7 @@ import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import UI.Panel (attr, button, choice, choiceWith, classes, level, levelWith, only, picker)
-import UI.Text (boardText, controlText, counted, directionsText, handText, hintsText, keepText, minWordLengthText, placeText, refillText, rowsText, secondsText, shapeText, smallText, timeLimitText)
+import UI.Text (boardText, controlText, counted, directionsText, handText, hintsText, keepText, minWordLengthText, placeText, refillText, rotateText, rowsText, secondsText, shapeText, shiftText, smallText, timeLimitText)
 
 -- -------------------------------------------------------------- ルールの設定
 
@@ -68,6 +68,8 @@ rulesPanel { text, rules, settings, choose, close, cancel } =
       }
   , if settings.control == Trace then HH.text ""
     else rule "directions" text.directions choices.directions (directionsText text) settings.directions settings { directions = _ }
+  , if settings.control == Place then shifting else HH.text ""
+  , if settings.control == Place then rotating else HH.text ""
   , if settings.control == Place then hand else HH.text ""
   , rule "hints" text.hints choices.hints (hintsText text) settings.hints settings { hints = _ }
   , HH.footer_
@@ -87,6 +89,24 @@ rulesPanel { text, rules, settings, choose, close, cancel } =
   -- 縦か横のマスの数を、1マスずつ選ぶつまみ
   side name label current set = level
     { name, label, least: choices.board.least, top: choices.board.most, current, choose: choose <<< set, done: Nothing }
+
+  shifting = choiceWith { enabled: const true, note: text.shiftNote }
+    { name: "shift"
+    , label: text.shift
+    , options: choices.shift
+    , describe: shiftText text
+    , current: settings.shift
+    , choose: choose <<< settings { shift = _ }
+    }
+
+  rotating = choiceWith { enabled: const true, note: text.rotateNote }
+    { name: "rotate"
+    , label: text.rotate
+    , options: choices.rotate
+    , describe: rotateText text
+    , current: settings.rotate
+    , choose: choose <<< settings { rotate = _ }
+    }
 
   -- 手持ち。よく使う数はボタンで、ほかの数はつまみで選ぶ
   hand = HH.div [ classes [ "group" ] ] $

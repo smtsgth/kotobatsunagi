@@ -34,6 +34,9 @@
   --joined-face: #ffbf5f;
   --joined-radius: 18%;
   --hint: #7df9ff;
+  /* 仕掛けのマスの矢印と、その影(回すマスの色は src/decor/turn.svg にもある) */
+  --warp: #fff3b0;
+  --warp-edge: #000;
   /* 重ねた画面の後ろを暗くする色 */
   --shade: rgb(0 0 0 / 0.55);
   /* chrome-height は、盤面以外の部品が縦に使う高さ。残りに盤面が収まるように駒の大きさを決める */

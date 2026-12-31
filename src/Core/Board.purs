@@ -7,8 +7,10 @@ module Core.Board
   , module Config
   , Letters
   , Placed
+  , Mark
   , Supply
   , Tile
+  , Warp(..)
   , adjacent
   , cells
   , cellsIn
@@ -27,6 +29,9 @@ module Core.Board
   , refill
   , remove
   , settle
+  , turnable
+  , warp
+  , warpName
   , tileAt
   , vacant
   , whole
@@ -37,8 +42,11 @@ import Prelude
 import Core.Config (Amount(..), BoardShape, BoardSize, Pos, TileWeight, less)
 import Core.Config (Pos) as Config
 import Core.Random (Gen, weighted)
+import Data.Argonaut.Decode (class DecodeJson, JsonDecodeError(..), decodeJson)
+import Data.Argonaut.Encode (class EncodeJson, encodeJson)
 import Data.Array ((!!))
 import Data.Array as Array
+import Data.Either (note)
 import Data.Foldable (foldl)
 import Data.Function.Uncurried (Fn2, mkFn2)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing)
@@ -177,6 +185,69 @@ settle indexes board = board { columns = foldl (\columns index -> fromMaybe colu
     land { rest, landed } row
       | not (Array.elem row lacking) = { rest: Array.drop 1 rest, landed: Array.snoc landed (join (Array.head rest)) }
       | otherwise = { rest, landed: Array.snoc landed Nothing }
+
+-- | 仕掛けのマスに置くと起きること。
+-- |
+-- | - SlideRight など: そのマスを通る行か列が、その向きに1マスずれる(段は下から数えるので、上は row が増える向き)
+-- | - TurnRight、TurnLeft: そのマスを中心にした3×3の8マスが、右回りか左回りに90°回る
+data Warp = SlideRight | SlideLeft | SlideUp | SlideDown | TurnRight | TurnLeft
+
+derive instance Eq Warp
+
+instance Show Warp where
+  show = warpName
+
+-- | 保存と CSS のクラスで使う名前。
+warpName :: Warp -> String
+warpName = case _ of
+  SlideRight -> "right"
+  SlideLeft -> "left"
+  SlideUp -> "up"
+  SlideDown -> "down"
+  TurnRight -> "clockwise"
+  TurnLeft -> "counterclockwise"
+
+instance EncodeJson Warp where
+  encodeJson = encodeJson <<< warpName
+
+instance DecodeJson Warp where
+  decodeJson json = do
+    name <- decodeJson json
+    note (UnexpectedValue json) (Array.find (\one -> warpName one == name) [ SlideRight, SlideLeft, SlideUp, SlideDown, TurnRight, TurnLeft ])
+
+-- | 仕掛けのマス。pos に駒を置くと warp が起きる。
+type Mark = { pos :: Pos, warp :: Warp }
+
+-- | 仕掛けを動かした盤面。駒は空きも一緒に動く。
+warp :: Mark -> Board -> Board
+warp { pos, warp: kind } board = case kind of
+  SlideRight -> cycle sideways (Array.length sideways - 1)
+  SlideLeft -> cycle sideways 1
+  SlideUp -> cycle upward (Array.length upward - 1)
+  SlideDown -> cycle upward 1
+  -- 8マスを右回りに並べてあるので、2つ先へ送ると90°回る
+  TurnRight -> if turnable board pos then cycle (ring pos) 6 else board
+  TurnLeft -> if turnable board pos then cycle (ring pos) 2 else board
+  where
+  -- ずれる行か列の、欠けていないマス。左から、または下から並べる。欠けは飛ばして次のマスへ送る
+  sideways = Array.filter (exists board) (Array.range 0 (board.size.columns - 1) <#> { column: _, row: pos.row })
+  upward = Array.filter (exists board) (Array.range 0 (board.size.rows - 1) <#> { column: pos.column, row: _ })
+
+  -- line の i 番目のマスに、(i + offset) 番目にあった駒を入れる。端は反対の端につながる
+  cycle line offset = foldl (\next (Tuple to tile) -> put to tile next) board (Array.zip line moved)
+    where
+    tiles = map (tileAt board) line
+    moved = Array.drop offset tiles <> Array.take offset tiles
+
+-- | 周りの8マス。左上から右回り。
+ring :: Pos -> Array Pos
+ring { column, row } =
+  [ Tuple (-1) 1, Tuple 0 1, Tuple 1 1, Tuple 1 0, Tuple 1 (-1), Tuple 0 (-1), Tuple (-1) (-1), Tuple (-1) 0 ]
+    <#> \(Tuple x y) -> { column: column + x, row: row + y }
+
+-- | そのマスを中心にして回せるか。周りの8マスがすべて盤面にあること。
+turnable :: Board -> Pos -> Boolean
+turnable board = Array.all (exists board) <<< ring
 
 -- | 駒を1個引く。補充が尽きていれば Nothing。
 draw :: Array TileWeight -> Supply -> Maybe (Tuple Tile Supply)

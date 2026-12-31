@@ -15,6 +15,8 @@ module UI.Text
   , hintsText
   , directionsText
   , keepText
+  , rotateText
+  , shiftText
   , minWordLengthText
   , nameText
   , placeText
@@ -70,6 +72,14 @@ refillText text = case _ of
 -- | 単語になった駒が、残るか消えるか。
 keepText :: Text -> Boolean -> String
 keepText text keep = if keep then text.keepOn else text.keepOff
+
+-- | 回すマスの有り無し。
+rotateText :: Text -> Boolean -> String
+rotateText text rotate = if rotate then text.rotateOn else text.rotateOff
+
+-- | ずらすマスの有り無し。
+shiftText :: Text -> Boolean -> String
+shiftText text shift = if shift then text.shiftOn else text.shiftOff
 
 -- | 「隣と入替え」と置く操作で、単語を読む向き。
 directionsText :: Text -> Directions -> String
@@ -211,6 +221,8 @@ summary text rules settings = joinWith " / " $
   , text.small <> " " <> smallText text settings.small
   ] <> (if settings.control == Trace then [] else [ text.directions <> " " <> directionsText text settings.directions ])
     <> (if settings.keep then [ text.keep <> " " <> keepText text true ] else [])
+    <> (if settings.control == Place && settings.shift then [ text.shift <> " " <> shiftText text true ] else [])
+    <> (if settings.control == Place && settings.rotate then [ text.rotate <> " " <> rotateText text true ] else [])
     <> if settings.control == Place && not (freeLetters settings) then [ text.hand <> " " <> handText text settings.place.hand ] else []
 
 -- | 始めたときに出す、操作のひとこと。

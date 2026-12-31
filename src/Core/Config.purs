@@ -209,6 +209,10 @@ type Settings =
   , hints :: Amount
   -- | 単語になった駒を、消さずに盤面に残すか
   , keep :: Boolean
+  -- | 置くと行か列がずれるマスを作るか。置く操作だけが使う
+  , shift :: Boolean
+  -- | 置くと周りの8マスが回るマスを作るか。置く操作だけが使う
+  , rotate :: Boolean
   -- | 一直線に並んだ文字を読む向き。なぞる操作では使わない
   , directions :: Directions
   -- | 小さい「っゃゅょ」の駒を使うか。使わなくても、大きい「つやゆよ」では代えられない
@@ -230,6 +234,8 @@ type Choices =
   , minWordLength :: Array Int
   , hints :: Array Amount
   , keep :: Array Boolean
+  , shift :: Array Boolean
+  , rotate :: Array Boolean
   , directions :: Array Directions
   , small :: Array Boolean
   , place :: { minWordLength :: Array Int, mostHand :: Int, hands :: Array Hand }
@@ -245,11 +251,13 @@ type BoardChoices = { least :: Int, most :: Int, presets :: Array BoardSize }
 -- | - maxChain: 1手で続けて消える回数の上限
 -- | - redraws: 始めの盤面や補充の駒で単語が並ぶとき、並ばない文字を選び出す前に、引き直してみる回数
 -- | - filledRatio: 始めに駒を置いておくマスの割合
+-- | - shiftRatio: 「ずらすマス」の設定で、始めの空きマスのうち、ずらすマスにする割合
+-- | - rotateRatio: 「回すマス」の設定で、始めの空きマスのうち、回すマスにする割合
 -- | - lettersPerGap: 好きな文字を置くときに置ける数。最初の空きマス1つ当たり
 type Modes =
   { trace :: { hintLetters :: Int }
   , swap :: { minWordLength :: Int, maxChain :: Int, redraws :: Int }
-  , place :: { filledRatio :: Number, lettersPerGap :: Number }
+  , place :: { filledRatio :: Number, lettersPerGap :: Number, shiftRatio :: Number, rotateRatio :: Number }
   }
 
 -- | 得点は、文字数の exponent 乗に coefficient を掛けたもの。
@@ -462,6 +470,14 @@ type Text =
   , keep :: String
   , keepOff :: String
   , keepOn :: String
+  , shift :: String
+  , shiftOff :: String
+  , shiftOn :: String
+  , shiftNote :: String
+  , rotate :: String
+  , rotateOff :: String
+  , rotateOn :: String
+  , rotateNote :: String
   , directions :: String
   , directionsStraight :: String
   , directionsDiagonal :: String
@@ -544,6 +560,8 @@ type Text =
   , howToTogether :: String
   , howToVanish :: String
   , howToKeep :: String
+  , howToShift :: String
+  , howToRotate :: String
   , howToKeepTrace :: String
   , howToFall :: String
   , howToHand :: String
@@ -751,6 +769,8 @@ notOffered choices settings = Array.mapMaybe (\(Tuple name offered) -> if offere
   , Tuple "minWordLength" (Array.elem settings.minWordLength choices.minWordLength)
   , Tuple "hints" (Array.elem settings.hints choices.hints)
   , Tuple "keep" (Array.elem settings.keep choices.keep)
+  , Tuple "shift" (Array.elem settings.shift choices.shift)
+  , Tuple "rotate" (Array.elem settings.rotate choices.rotate)
   , Tuple "directions" (Array.elem settings.directions choices.directions)
   , Tuple "small" (Array.elem settings.small choices.small)
   , Tuple "place" (Array.elem settings.place.minWordLength choices.place.minWordLength && handOffered)

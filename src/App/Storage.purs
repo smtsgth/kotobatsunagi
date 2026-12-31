@@ -56,7 +56,7 @@ records = Slot { name: constants.storage.records, upgrade: identity }
 
 -- | 途中のプレイ。始めたときの遊び方のまま続けるので、足した設定には足す前の値を補う。
 game :: Slot Saved
-game = Slot { name: constants.storage.game, upgrade: withAdded <<< withJoined <<< withVersus [ "match", "versus" ] }
+game = Slot { name: constants.storage.game, upgrade: withAdded <<< withJoined <<< withMarks <<< withVersus [ "match", "versus" ] }
 
 -- | 後から足したルールの設定がない保存に、足す前の値を補う。
 withAdded :: Json -> Json
@@ -65,6 +65,10 @@ withAdded = filling [ "settings" ] (encodeJson constants.before)
 -- | 単語になった駒を覚える前の保存では、どの駒もまだ単語になっていないものとして続ける。
 withJoined :: Json -> Json
 withJoined = filling [ "state" ] (encodeJson { joined: [] :: Array Int })
+
+-- | 仕掛けのマスがなかった頃の保存は、仕掛けのないプレイとして続ける。
+withMarks :: Json -> Json
+withMarks = filling [ "state" ] (encodeJson { marks: [] :: Array Int })
 
 -- | 次に始めるプレイから新しい遊び方になる設定は、足す前の値ではなく、その値を補う。
 withAdopted :: Json -> Json

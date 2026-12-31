@@ -478,7 +478,7 @@ board state =
     , HE.handler (Web.EventType "click") PickCell
     , classes (given isShaking "shaking" <> given isWhole "whole")
     ]
-    [ cellLayer { board: tiles, near }
+    [ cellLayer { board: tiles, near, marks }
     , tileLayer
         { board: tiles
         , near
@@ -496,7 +496,7 @@ board state =
     , HH.div_ draft
     ]
   where
-  { input: { designs, ui: { designShift }, setup: { settings: { control, keep } } }, game: { state: { board: tiles, joined } }, near } = state
+  { input: { designs, ui: { designShift }, setup: { settings: { control, keep } } }, game: { state: { board: tiles, joined, marks } }, near } = state
   { size } = tiles
   path = selected state
 
