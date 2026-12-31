@@ -1,13 +1,14 @@
 -- | 「隣と入替え」の操作。上下左右の隣の駒と入れ替え、一直線に並んだ単語を自動で消す。
 -- | 落ちてきた駒で単語が並べば、続けて消える(連鎖)。補充の駒は、入っただけでは単語にならないように選ぶ。
 module Core.Mode.Swap
-  ( countSwaps
+  ( beside
+  , countSwaps
+  , foretell
   , hint
   , play
   , start
   , swapped
   , swaps
-  , swapsAt
   ) where
 
 import Prelude
@@ -17,7 +18,7 @@ import Core.Config (Amount(..), boardShape)
 import Core.Dictionary (contains)
 import Core.Random (Gen, weighted)
 import Core.State (Event(..), Filling, Hint, Rejection(..), Setup, State, collapse, dealUntil, fresh, isNew, lined, makes, newWords, preferEasy, reading)
-import Core.Words (Line, changed, renewed)
+import Core.Words (Line, chained, changed, renewed)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..))
@@ -103,6 +104,15 @@ chain setup before moved = go 0 [] moved (changed setup.dictionary before (readi
           <> go (count + 1) (used <> map _.word cleared.made) next (renewed setup.dictionary before (reading setup) state.board next.board lines)
     _ -> []
 
+-- | 2つのマスを入れ替えると、連鎖が止まるまでにできる単語。盤面を作らないので、打って確かめる(play)よりずっと速い。
+-- | 駒を補充しないときだけ play と同じになる。CPU は次に入る駒を見ないので、手を比べるのに使える。
+-- | 状態まで渡すと盤面を写すので、同じ状態でいくつもの手を試すときは、そこまで渡したものを使い回す。
+foretell :: Setup -> State -> Pos -> Pos -> Array String
+foretell setup state = chained setup.dictionary { range, steps, most: setup.rules.modes.swap.maxChain, keep: setup.settings.keep, used } state.board
+  where
+  { range, steps } = reading setup
+  used = if setup.rules.allowRepeatedWords then [] else map _.word state.made
+
 -- | 入れ替えると単語ができる、2つのマスの組。
 swaps :: Setup -> State -> Array (Tuple Pos Pos)
 swaps setup state = placed state.board >>= (swapsAt (isNew setup state) setup state <<< _.pos)
@@ -125,10 +135,14 @@ hint :: Setup -> State -> Maybe Hint
 hint setup state = preferEasy setup state (\accept -> firstSwap accept setup state)
   <#> \(Tuple a b) -> { cells: [ a, b ], tile: Nothing, letter: Nothing }
 
--- | そのマスとの、accept が認める単語ができる入れ替え。同じ組を2度数えないよう、右と上の隣だけを見る。
+-- | 入れ替える相手になる隣のマス。同じ組を2度数えないよう、右と上だけにする。
+beside :: Pos -> Array Pos
+beside pos = [ pos { column = pos.column + 1 }, pos { row = pos.row + 1 } ]
+
+-- | そのマスとの、accept が認める単語ができる入れ替え。
 swapsAt :: (String -> Boolean) -> Setup -> State -> Pos -> Array (Tuple Pos Pos)
 swapsAt accept setup state pos = do
-  other <- [ pos { column = pos.column + 1 }, pos { row = pos.row + 1 } ]
+  other <- beside pos
   if isJust (tileAt state.board other) && ready pos other then [ Tuple pos other ] else []
   where
   -- 並びが変わるのは入れ替えた2マスを通る所だけなので、そこだけを調べる

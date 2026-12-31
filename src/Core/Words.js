@@ -52,79 +52,209 @@ export const searchImpl = (tree, range, accept, letterAt, start) => {
 const along = (pos, { column, row }) => (pos.column * column + pos.row * row) / (column * column + row * row);
 const across = (pos, { column, row }) => pos.row * column - pos.column * row;
 
-// cells のどれかを通る、辞書にある単語と、そのマス。
-// steps の向きごとに、段(縦なら列)の小さい順、始まりの早い順、短い順に並べる
-export const linesImpl = (tree, range, steps, letterAt, cells) => {
-  const { follow, isWord } = tree();
-  const found = [];
-  for (const step of steps) {
-    const { column, row } = step;
-    const lines = new Map();
-    for (const pos of cells) {
-      if (letterAt(pos.column, pos.row) === "") continue;
-      const line = across(pos, step);
-      if (!lines.has(line)) lines.set(line, []);
-      lines.get(line).push(pos);
-    }
-    for (const line of [...lines.keys()].sort((a, b) => a - b)) {
-      const touched = lines.get(line).sort((a, b) => along(a, step) - along(b, step));
-      const base = touched[0];
-      // base から n マス進んだ所。文字は1度だけ読む
-      const at = (n) => ({ column: base.column + column * n, row: base.row + row * n });
-      const letters = new Map();
-      const read = (n) => {
-        let letter = letters.get(n);
-        if (letter === undefined) letters.set(n, (letter = letterAt(base.column + column * n, base.row + row * n)));
-        return letter;
-      };
-      // 次に調べる始まりの位置。同じ始まりを2度調べない
-      let next = 1 - range.max;
-      for (const pos of touched) {
-        const here = along(pos, step) - along(base, step);
-        let start = here;
-        while (start > next && start > here - range.max + 1 && read(start - 1) !== "") start--;
-        for (; start <= here; start++) {
-          let node = 0;
-          for (let length = 1; length <= range.max; length++) {
-            const letter = read(start + length - 1);
-            node = letter === "" ? -1 : follow(node, letter);
-            if (node < 0) break;
-            // pos か、その手前から始めたので、pos まで届けば cells を含む
-            if (start + length > here && length >= range.min && isWord(node)) {
-              const path = Array.from({ length }, (_, n) => at(start + n));
-              found.push({ word: path.map((_, n) => read(start + n)).join(""), path, step });
-            }
-          }
+// マスに番号を付ける。盤面の周りにも1マスずつ余分に取るので、並びを1文字分はみ出して読んでも、ほかの列に入らない。
+// 列と段の2つの数の代わりに番号1つで動けるので、繰り返しの多い計算が速くなる。
+//
+// - indexOf: 列と段から番号へ
+// - posOf: 番号から列と段へ
+// - strideOf: 1文字進むごとに番号がいくつ増えるか
+const numbering = ({ columns, rows }) => {
+  const height = rows + 2;
+  return {
+    count: (columns + 2) * height,
+    indexOf: ({ column, row }) => (column + 1) * height + row + 1,
+    posOf: (index) => ({ column: ((index / height) | 0) - 1, row: (index % height) - 1 }),
+    strideOf: ({ column, row }) => column * height + row,
+  };
+};
+
+// cells のどれかを通る、辞書にある単語を1つずつ visit に渡す。渡すのは、向きの番号、始まりのマス、長さ、木の節。
+// マスは numbering の番号で表し、strides は読む向きごとの strideOf。
+// 節は単語ごとに1つに決まるので、文字列の代わりに使える。
+//
+// cells を2つ以上通る単語は、読み始めに最も近いマスの番で1度だけ見つける。
+// そのため、cells のマスから手前へさかのぼるときは、touched(cells に含まれるか)のマスの前で止まる
+const crossing = ({ follow, isWord }, { min, max }, strides, read, cells, touched, visit) => {
+  for (let way = 0; way < strides.length; way++) {
+    const stride = strides[way];
+    for (const cell of cells) {
+      if (read(cell) === "") continue;
+      // 最も遠い読み始め
+      let start = cell;
+      for (let n = 1; n < max && read(start - stride) !== "" && !touched(start - stride); n++) start -= stride;
+      // cell まで届かない単語は、cells を通らないので数えない
+      for (let least = (cell - start) / stride + 1; least >= 1; least--, start += stride) {
+        let node = 0;
+        for (let length = 1, at = start; length <= max; length++, at += stride) {
+          const letter = read(at);
+          if (letter === "") break;
+          node = follow(node, letter);
+          if (node < 0) break;
+          if (length >= least && length >= min && isWord(node)) visit(way, start, length, node);
         }
-        next = here + 1;
       }
     }
   }
-  return found;
 };
 
-// 一度に成り立つ並びを選ぶ。連鎖で多くの駒がずれると、並びは何百にもなる。
-// 並べる順は linesImpl と同じで、長いものを先にする。ways は、読む向きのすべて
-export const togetherImpl = (ways, lines) => {
-  const located = lines.map((line) => {
-    const { path, step } = line;
-    const way = ways.findIndex((one) => one.column === step.column && one.row === step.row);
-    return { line, way, track: across(path[0], step), start: along(path[0], step), length: path.length };
+// 並びの場所。way は向きの番号、track は直線の番号、start はその直線の上での始まり
+const located = (way, step, pos, length) => ({ way, track: across(pos, step), start: along(pos, step), length });
+
+// cells のどれかを通る、辞書にある単語と、そのマス。
+// steps の向きごとに、段(縦なら列)の小さい順、始まりの早い順、短い順に並べる
+export const linesImpl = (tree, { range, steps }, size, letterAt, cells) => {
+  const { count, indexOf, posOf, strideOf } = numbering(size);
+  const indexes = cells.map(indexOf);
+  const touched = new Set(indexes);
+  const strides = steps.map(strideOf);
+  // 同じマスを何度も読むので、1度読んだら覚えておく
+  const letters = new Array(count);
+  const read = (index) => {
+    if (letters[index] === undefined) {
+      const { column, row } = posOf(index);
+      letters[index] = letterAt(column, row);
+    }
+    return letters[index];
+  };
+  const found = [];
+  crossing(tree(), range, strides, read, indexes, (index) => touched.has(index), (way, start, length) => {
+    const step = steps[way];
+    const spots = Array.from({ length }, (_, n) => start + strides[way] * n);
+    const path = spots.map(posOf);
+    found.push({ ...located(way, step, path[0], length), line: { word: spots.map(read).join(""), path, step } });
   });
-  located.sort((a, b) => b.length - a.length || a.way - b.way || a.track - b.track || a.start - b.start);
-  const words = new Set();
-  // 向きと直線ごとの、選んだ並び。駒を共有するのは、同じ直線の上の並びだけ
-  const taken = new Map();
-  return located
-    .filter(({ line, way, track, start, length }) => {
-      const key = `${way} ${track}`;
-      const others = taken.get(key) ?? [];
-      if (words.has(line.word) || others.some((one) => start < one.start + one.length && one.start < start + length)) return false;
-      words.add(line.word);
-      taken.set(key, [...others, { start, length }]);
-      return true;
-    })
+  return found
+    .sort((a, b) => a.way - b.way || a.track - b.track || a.start - b.start || a.length - b.length)
     .map(({ line }) => line);
+};
+
+// 一度に成り立つ並びを選ぶ。lines は located の項目と、単語を見分ける値 word を持つ。
+// 並べる順は linesImpl と同じで、長いものを先にする。駒を共有するのは、同じ向きの、同じ直線の上の並びだけ
+const choose = (lines) => {
+  const chosen = [];
+  lines.sort((a, b) => b.length - a.length || a.way - b.way || a.track - b.track || a.start - b.start);
+  for (const line of lines) {
+    const { word, way, track, start, length } = line;
+    const clashes = (one) =>
+      one.word === word || (one.way === way && one.track === track && start < one.start + one.length && one.start < start + length);
+    if (!chosen.some(clashes)) chosen.push(line);
+  }
+  return chosen;
+};
+
+// 渡された並びから、一度に成り立つものを選ぶ。ways は、読む向きのすべて
+export const togetherImpl = (ways, lines) =>
+  choose(
+    lines.map((line) => {
+      const { word, path, step } = line;
+      const way = ways.findIndex((one) => one.column === step.column && one.row === step.row);
+      return { ...located(way, step, path[0], path.length), word, line };
+    }),
+  ).map(({ line }) => line);
+
+// 2つのマスを入れ替えたときに、連鎖が止まるまでにできる単語を、できる順に並べて返す関数を作る。
+//
+// 決まりは Core.Mode.Swap の chain と同じだが、駒の補充はしない。CPU は1手ごとに何千回も試すので、
+// 盤面(Board)を作り直さず、「どのマスの駒が、今どこにあるか」の表だけを書き換えて速くする。
+//
+// - used: もう使えない単語
+// - most: 連鎖の回数の上限
+// - keep: 単語になった駒を残すか
+export const chainedImpl = (tree, { range, steps, most, keep, used }, { size, missing }, letterAt) => {
+  const walker = tree();
+  const { count, indexOf, posOf, strideOf } = numbering(size);
+  const strides = steps.map(strideOf);
+  const letters = new Array(count).fill("");
+  // 駒のあるマスは自分の番号、ないマスは 0。番号 0 は盤面の外なので、駒とは重ならない
+  const start = new Int32Array(count);
+  for (let column = 0; column < size.columns; column++)
+    for (let row = 0; row < size.rows; row++) {
+      const index = indexOf({ column, row });
+      letters[index] = letterAt(column, row);
+      if (letters[index] !== "") start[index] = index;
+    }
+  const lacking = new Uint8Array(count);
+  for (const pos of missing) lacking[indexOf(pos)] = 1;
+  const spent = used.map((word) => walker.follow(0, word));
+
+  // now[マス] は、そこにある駒が始めにいたマス。試すたびに start から写し直す
+  const now = new Int32Array(count);
+  const read = (index) => letters[now[index]];
+  const isMoved = (index) => now[index] !== index;
+  // 最後に駒が変わったのは何回目か。turn は試すたびに続きから数えるので、印を消さなくてよい
+  const stamps = new Int32Array(count);
+  let turn = 0;
+  const isTouched = (index) => stamps[index] === turn;
+
+  // 並びのマスと、そのどれかが条件に当てはまるか
+  const spotsOf = ({ way, first, length }) => Array.from({ length }, (_, n) => first + strides[way] * n);
+  const some = (first, stride, length, test) => {
+    for (let n = 0; n < length; n++) if (test(first + stride * n)) return true;
+    return false;
+  };
+
+  // 単語の駒を消し、その列の上の駒を落とす。駒が変わったマスを返す
+  const settle = (cleared) => {
+    for (const index of cleared) {
+      now[index] = 0;
+      stamps[index] = turn;
+    }
+    const changed = [];
+    for (const column of new Set(cleared.map((index) => posOf(index).column))) {
+      const bottom = indexOf({ column, row: 0 });
+      const top = bottom + size.rows;
+      // to は、次の駒が落ち着くマス。欠けは通り抜ける
+      let to = bottom;
+      for (let from = bottom; from < top; from++) {
+        if (now[from] === 0) continue;
+        while (lacking[to]) to++;
+        if (from !== to) {
+          now[to] = now[from];
+          now[from] = 0;
+          stamps[to] = turn;
+          stamps[from] = turn;
+        }
+        to++;
+      }
+      for (let index = bottom; index < top; index++) if (isTouched(index)) changed.push(index);
+    }
+    return changed;
+  };
+
+  return (a, b) => {
+    let cells = [indexOf(a), indexOf(b)];
+    const [one, other] = cells;
+    if (start[one] === 0 || start[other] === 0) return [];
+    now.set(start);
+    now[one] = other;
+    now[other] = one;
+    turn++;
+    for (const index of cells) stamps[index] = turn;
+    const gone = new Set(spent);
+    const words = [];
+    // 動いた駒を通る、まだ使える単語の並び。word は木の節、first は始まりのマス
+    let lines = [];
+    const add = (way, first, length, node) => {
+      // 1つも動いていない並びは、手を打つ前からあったものなので数えない
+      if (!gone.has(node) && some(first, strides[way], length, isMoved))
+        lines.push({ ...located(way, steps[way], posOf(first), length), word: node, first });
+    };
+    for (let round = 0; round < most; round++) {
+      // 駒が変わったマスを通る並びだけを読み直す
+      lines = lines.filter(({ word, way, first, length }) => !gone.has(word) && !some(first, strides[way], length, isTouched));
+      crossing(walker, range, strides, read, cells, isTouched, add);
+      const chosen = choose(lines);
+      if (chosen.length === 0) break;
+      const cleared = chosen.flatMap(spotsOf);
+      for (const line of chosen) {
+        words.push(spotsOf(line).map(read).join(""));
+        gone.add(line.word);
+      }
+      turn++;
+      cells = keep ? [] : settle(cleared);
+    }
+    return words;
+  };
 };
 
 // pos に letter を置いたときに、そこを通る単語。周りを読むのは、letter を渡す前の1度だけ

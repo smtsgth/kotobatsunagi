@@ -5,13 +5,15 @@
 -- |
 -- | 辞書にあるかどうかの最終判断は Core.State の judge が受け持ち、ここでは文字の並びだけを扱う。
 module Core.Words
-  ( Found
+  ( Chaining
+  , Found
   , Line
   , Path
   , PathProblem(..)
   , Range
   , Reading
   , Step
+  , chained
   , changed
   , everywhere
   , firstPath
@@ -30,13 +32,13 @@ module Core.Words
 import Prelude
 
 import Core.Board (Board, Letters, Pos, Tile, adjacent, letterAt, placed, tileAt, vacant)
-import Core.Config (Directions(..))
+import Core.Config (BoardShape, BoardSize, Directions(..))
 import Core.Dictionary (Dictionary, Tree, tree)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..), note)
 import Data.Foldable (and, foldl)
-import Data.Function.Uncurried (Fn2, Fn5, runFn2, runFn5)
+import Data.Function.Uncurried (Fn2, Fn4, Fn5, runFn2, runFn4, runFn5)
 import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
@@ -178,10 +180,10 @@ through dictionary reading board pos = linesIn dictionary reading board [ pos ]
 
 -- | cells のどれかを含む、辞書にある単語の並び。
 linesIn :: Dictionary -> Reading -> Board -> Array Pos -> Array Line
-linesIn dictionary { range, steps: ways } board = runFn5 linesImpl (tree dictionary) range ways (letterAt board)
+linesIn dictionary reading board = runFn5 linesImpl (tree dictionary) reading board.size (letterAt board)
 
--- | linesIn の計算。前から順に、木、長さの範囲、読む向き、盤面、通るマス。
-foreign import linesImpl :: Fn5 Tree Range (Array Step) Letters (Array Pos) (Array Line)
+-- | linesIn の計算。前から順に、木、読み方、盤面の大きさ、盤面、通るマス。
+foreign import linesImpl :: Fn5 Tree Reading BoardSize Letters (Array Pos) (Array Line)
 
 -- | そのマスに letter を置いたときに、そのマスを通って並ぶ、辞書にある単語。今そのマスにある駒は見ない。
 -- | 場所は返さない代わりに through よりずっと速い。周りを読むのは letter を渡す前の1度だけなので、
@@ -209,3 +211,16 @@ together = runFn2 togetherImpl (steps AllWays)
 
 -- | together の計算。始めの引数は、並べる順を決めるための、すべての読む向き。
 foreign import togetherImpl :: Fn2 (Array Step) (Array Line) (Array Line)
+
+-- | 「隣と入替え」の連鎖の決まり。used はもう使えない単語、most は連鎖の回数の上限、keep は単語の駒を残すか。
+type Chaining = { range :: Range, steps :: Array Step, most :: Int, keep :: Boolean, used :: Array String }
+
+-- | 2つのマスの駒を入れ替えたときに、連鎖が止まるまでにできる単語。できる順に並べる。駒は補充しない。
+-- | Core.Mode.Swap の foretell だけが使う。盤面まで渡したものを使い回すと、1度しか盤面を写さずに済む。
+chained :: Dictionary -> Chaining -> Board -> Pos -> Pos -> Array String
+chained dictionary chaining board = \a b -> runFn2 try a b
+  where
+  try = runFn4 chainedImpl (tree dictionary) chaining { size: board.size, missing: board.missing } (letterAt board)
+
+-- | chained の計算。前から順に、木、決まり、盤面の形、盤面。
+foreign import chainedImpl :: Fn4 Tree Chaining BoardShape Letters (Fn2 Pos Pos (Array String))

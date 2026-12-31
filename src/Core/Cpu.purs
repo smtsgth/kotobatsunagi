@@ -34,7 +34,7 @@ import Core.Game (Move(..))
 import Core.Game as Game
 import Core.Match (Match, Player, current, left)
 import Core.Random (Gen, below, fromSeed, rolls, shuffled)
-import Core.Mode.Swap (swapsAt)
+import Core.Mode.Swap (beside, foretell)
 import Core.State (Setup, State, isNew, lengths, points, reading)
 import Core.Versus (Limits, Thought)
 import Core.Words (Found, growing, searchFrom, spelled)
@@ -112,6 +112,8 @@ type Thinking =
   -- | まだ調べていないマスと、少なくともあと何マス調べるか
   , spots :: Array Pos
   , quota :: Int
+  -- | 1つのマスからできる手を調べる関数。盤面の下ごしらえを1度で済ませるため、作ったものを持っておく
+  , explore :: Pos -> Array Candidate
   , found :: Array Candidate
   , stage :: Stage
   }
@@ -133,6 +135,8 @@ type Reading =
   -- | まだ調べていないマスと、これまでで最も点の高い手
   , spots :: Array Pos
   , best :: Maybe Reply
+  -- | 1つのマスからできる手を調べる関数。explore と同じ理由で持っておく
+  , consider :: Pos -> Array Reply
   }
 
 -- | 先読みで比べる手。点と、打った後の状態を作る関数だけを持つ。
@@ -159,7 +163,7 @@ type View =
 -- | 番の人として考え始める。
 begin :: Limits -> Mind -> State -> Match -> Thinking
 begin limits mind state match =
-  { mind, view, limits, gen, spots, quota, found: [], stage: Surveying }
+  { mind, view, limits, gen, spots, quota, explore: survey mind view.state, found: [], stage: Surveying }
   where
   player = current match
   view =
@@ -196,7 +200,7 @@ step now = case now.stage of
   Surveying -> case Array.uncons now.spots of
     -- 決めた広さを見ても何も見つからなければ、見つかるまで続ける
     Just { head, tail } | now.quota > 0 || Array.null now.found -> Left now
-      { spots = tail, quota = now.quota - 1, found = now.found <> survey now.mind now.view.state head }
+      { spots = tail, quota = now.quota - 1, found = now.found <> now.explore head }
     _ -> Left (notice now)
   Weighing waiting (Just reading) ready -> Left (weigh waiting ready (foresee now reading))
   Weighing waiting Nothing ready -> case Array.uncons waiting of
@@ -275,31 +279,44 @@ spotsOf setup state = case setup.settings.control of
 
 -- | 1つのマスからできる手を、すべて調べる。単語ができない手は、実際に打たずに見分ける。
 survey :: Mind -> State -> Pos -> Array Candidate
-survey { thought, setup } state spot = case setup.settings.control of
-  Config.Trace -> tracks setup state spot <#> \{ word, path } ->
+survey { thought, setup } state = case setup.settings.control of
+  Config.Trace -> \spot -> tracks setup state spot <#> \{ word, path } ->
     { move: Trace path, gain: worth setup word, words: [ word ], cells: path, growth: 0, value: 0.0 }
-  Config.Swap -> swapsAt (isNew setup state) setup state spot # Array.mapMaybe \(Tuple a b) -> attempt (Swap a b) [ a, b ]
-  Config.Place | freeLetters setup.settings ->
-    if state.supply.remaining == Limited 0 then [] else Array.mapMaybe (\{ letter } -> put letter (Write letter spot)) setup.tiles.tiles
+  Config.Swap ->
+    let
+      swapping = exchanges setup state
+    in
+      \spot -> swapping spot <#> \{ a, b, made } ->
+        { move: Swap a b, gain: sum (map (worth setup) made), words: made, cells: [ a, b ], growth: 0, value: 0.0 }
+  Config.Place | freeLetters setup.settings -> \spot ->
+    if state.supply.remaining == Limited 0 then []
+    else let try = put spot in Array.mapMaybe (\{ letter } -> try letter (Write letter spot)) setup.tiles.tiles
   -- 同じ文字の駒は、どれを置いても同じ
-  Config.Place -> Array.nubByEq (\a b -> a.letter == b.letter) state.hand # Array.mapMaybe \{ id, letter } -> put letter (Place id spot)
+  Config.Place -> \spot ->
+    let try = put spot in Array.nubByEq (\a b -> a.letter == b.letter) state.hand # Array.mapMaybe \{ id, letter } -> try letter (Place id spot)
   where
-  -- 周りを読むのは1度だけ
-  formed = spelled setup.dictionary (reading setup) (letterAt state.board) spot
-  grown = if thought.build == 0 then const 0 else growing setup.dictionary (reading setup).steps state.board spot
+  -- マスだけを渡した所で周りを読む。いくつもの文字を試すときは、そこまで渡したもの(try)を使い回す
+  put spot = \letter move ->
+    if Array.any (isNew setup state) (formed letter) then
+      played setup state move <#> \after ->
+        { move
+        , gain: after.score - state.score
+        , words: map _.word (Array.drop (Array.length state.made) after.made)
+        , cells: [ spot ]
+        , growth: 0
+        , value: 0.0
+        }
+    else Just { move, gain: 0, words: [], cells: [ spot ], growth: grown letter, value: 0.0 }
+    where
+    formed = spelled setup.dictionary (reading setup) (letterAt state.board) spot
+    grown = if thought.build == 0 then const 0 else growing setup.dictionary (reading setup).steps state.board spot
 
-  put letter move
-    | Array.any (isNew setup state) (formed letter) = attempt move [ spot ]
-    | otherwise = Just { move, gain: 0, words: [], cells: [ spot ], growth: grown letter, value: 0.0 }
-
-  attempt move cells = played setup state move <#> \after ->
-    { move
-    , gain: after.score - state.score
-    , words: map _.word (Array.drop (Array.length state.made) after.made)
-    , cells
-    , growth: 0
-    , value: 0.0
-    }
+-- | 1つのマスとの、単語ができる入れ替えと、連鎖が止まるまでにできる単語。
+-- | 状態までを渡すと盤面を写すので、同じ状態では、そこまで渡したものを使い回す。
+exchanges :: Setup -> State -> Pos -> Array { a :: Pos, b :: Pos, made :: Array String }
+exchanges setup state = \a -> Array.filter (not <<< Array.null <<< _.made) (beside a <#> \b -> { a, b, made: made a b })
+  where
+  made = foretell setup state
 
 -- | 手を打った後の状態。打てない手なら Nothing。
 played :: Setup -> State -> Move -> Maybe State
@@ -357,7 +374,7 @@ taste { mind: { thought, setup, rarity }, view } { gain, words, cells, growth } 
 -- | 打った後の depth 手について、それぞれが最も点の高い手を打つとして、ほかの人の点を引き、自分の点を足す。
 -- | 読む必要がなければ、手をそのまま Right で返す。
 look :: Thinking -> Candidate -> Either Reading Candidate
-look now@{ mind: { thought, setup }, view } candidate = onward now { candidate, ply: 0, plies, state: view.state, spots: [], best: Nothing }
+look now@{ mind: { thought, setup }, view } candidate = onward now { candidate, ply: 0, plies, state: view.state, spots: [], best: Nothing, consider: const [] }
   (\_ -> fromMaybe view.state (played setup view.state candidate.move))
   where
   -- この手で目標の点に届けば、先はない
@@ -366,7 +383,7 @@ look now@{ mind: { thought, setup }, view } candidate = onward now { candidate, 
 
 -- | 次の手を読み始める。読む深さまで来ていれば終わる。after は、読み終えた手の後の状態。
 onward :: Thinking -> Reading -> (Unit -> State) -> Either Reading Candidate
-onward { mind: { setup }, view, limits } reading after
+onward now@{ mind: { setup }, view, limits } reading after
   | reading.ply >= reading.plies = Right reading.candidate
   | otherwise =
       Left reading
@@ -375,22 +392,22 @@ onward { mind: { setup }, view, limits } reading after
         -- 盤面が広いときは、打った所に近いマスだけを調べる
         , spots = nearest limits.replySpots view.there setup state reading.candidate.cells
         , best = Nothing
+        , consider = considering now (reading.ply + 1) state
         }
       where
       state = after unit
 
 -- | 1マスを調べる。すべて調べたら、最も点の高い手の点を値打ちに加え、次の手へ進む。
 foresee :: Thinking -> Reading -> Either Reading Candidate
-foresee now@{ mind, view } reading@{ candidate, state } = case Array.uncons reading.spots of
-  Just { head, tail } -> Left reading { spots = tail, best = best (Array.fromFoldable reading.best <> consider head) }
+foresee now@{ mind: { thought }, view } reading@{ candidate, state } = case Array.uncons reading.spots of
+  Just { head, tail } -> Left reading { spots = tail, best = best (Array.fromFoldable reading.best <> reading.consider head) }
   Nothing -> case reading.best of
     Nothing -> onward now reading (const state)
     Just { gain, after } -> onward now
       reading { candidate = candidate { value = if mine then candidate.value + gain * portion thought.plan else candidate.value - gain * wary } }
       after
   where
-  { thought, setup } = mind
-  mover = (view.me + reading.ply) `mod` Array.length view.match.players
+  mover = moverAt view reading.ply
   mine = mover == view.me
 
   -- 番の回ってくる人の点を、どれだけ気にするか
@@ -399,8 +416,17 @@ foresee now@{ mind, view } reading@{ candidate, state } = case Array.uncons read
     * (if (_.score <$> view.match.players !! mover) == Just view.rival then 1.0 + portion thought.leader else 1.0)
 
   best = maximumBy (comparing _.gain) <<< Array.filter (\one -> one.gain > 0.0)
-  consider = if setup.settings.control == Config.Place && not (freeLetters setup.settings) && not mine then hidden else replies mind state
 
+-- | ply 手先に、番の回ってくる人。
+moverAt :: View -> Int -> Int
+moverAt view ply = (view.me + ply) `mod` Array.length view.match.players
+
+-- | ply 手先の人が、1つのマスからできる手を調べる関数。
+considering :: Thinking -> Int -> State -> Pos -> Array Reply
+considering { mind: { setup }, view } ply state =
+  if setup.settings.control == Config.Place && not (freeLetters setup.settings) && moverAt view ply /= view.me then hidden
+  else replies setup state
+  where
   -- ほかの人の手持ちは見えないので、どの文字も持っているかもしれないとし、持っている見込みを掛ける
   hidden spot = placings setup state spot \try -> view.chances # Array.mapMaybe \{ letter, chance } ->
     let
@@ -417,16 +443,20 @@ chancesOf { tiles: { tiles } } { hand } = Array.filter (\{ weight } -> weight /=
   holding weight = 1.0 - Number.pow (1.0 - Int.toNumber weight / total) (Int.toNumber (Array.length hand))
 
 -- | 1つのマスからできる、点になる手。
-replies :: Mind -> State -> Pos -> Array Reply
-replies { setup } state spot = case setup.settings.control of
-  Config.Trace -> tracks setup state spot <#> \{ word, path } ->
+replies :: Setup -> State -> Pos -> Array Reply
+replies setup state = case setup.settings.control of
+  Config.Trace -> \spot -> tracks setup state spot <#> \{ word, path } ->
     { gain: Int.toNumber (worth setup word), after: \_ -> fromMaybe state (played setup state (Trace path)) }
-  -- 連鎖で何語できるかは、打たないと分からない
-  Config.Swap -> swapsAt (isNew setup state) setup state spot # Array.mapMaybe \(Tuple a b) -> tried setup state (Swap a b)
-  Config.Place | freeLetters setup.settings -> placings setup state spot \try ->
+  Config.Swap ->
+    let
+      swapping = exchanges setup state
+    in
+      \spot -> swapping spot <#> \{ a, b, made } ->
+        { gain: Int.toNumber (sum (map (worth setup) made)), after: \_ -> fromMaybe state (played setup state (Swap a b)) }
+  Config.Place | freeLetters setup.settings -> \spot -> placings setup state spot \try ->
     if state.supply.remaining == Limited 0 then []
     else setup.tiles.tiles # Array.mapMaybe \{ letter } -> try letter (Write letter spot) state
-  Config.Place -> placings setup state spot \try ->
+  Config.Place -> \spot -> placings setup state spot \try ->
     Array.nubByEq (\a b -> a.letter == b.letter) state.hand # Array.mapMaybe \{ id, letter } -> try letter (Place id spot) state
 
 -- | 実際に打って、点を確かめる。

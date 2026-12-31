@@ -2,12 +2,13 @@ module Test.Core.GameSpec (spec) where
 
 import Prelude
 
-import Core.Board (gaps, placed)
-import Core.Config (Amount(..), Control, Hand(..))
+import Core.Board (empty, gaps, placed, refill)
+import Core.Config (Amount(..), Control, Directions(..), Hand(..))
 import Core.Config as Config
 import Core.Game (Game, Move(..), final, hint, movesLeft, play, start, tick, timeUp)
-import Core.Mode.Swap (swaps)
-import Core.State (Event(..), Rejection(..), Setup, lined, points)
+import Core.Mode.Swap (beside, foretell, swaps)
+import Core.Random (fromSeed)
+import Core.State (Event(..), Rejection(..), Setup, fresh, lined, points)
 import Core.Words (PathProblem(..))
 import Data.Argonaut.Decode (decodeJson, printJsonDecodeError)
 import Data.Argonaut.Encode (encodeJson)
@@ -23,7 +24,7 @@ import Data.Tuple (Tuple(..))
 import Effect.Aff (Aff, throwError)
 import Effect.Exception (error)
 import Effect.Class (liftEffect)
-import Test.Fixture (at, boardOf, drawn, evenly, failLeft, setupWith, shipped)
+import Test.Fixture (at, boardOf, drawn, evenly, failLeft, setupWith, shipped, tilesOf)
 import Test.QuickCheck ((<?>), quickCheck')
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (fail, shouldEqual, shouldSatisfy)
@@ -124,6 +125,29 @@ spec = do
           }
       result <- failLeft (play (Swap (at 1 0) (at 2 0)) endless)
       Array.length result `shouldEqual` 3
+
+    it "打たずに見積もった単語は、補充なしで打ったときの単語と、連鎖の先まで同じになる" do
+      config <- shipped
+      -- 文字を3種類に絞り、連鎖が続きやすくする
+      plain <- setupWith (tilesOf [ "あ", "い", "う" ]) config [ "あいあ", "あいう", "いいい", "いうあい", "うあう", "ううい" ]
+      -- 読む向き、残す設定、繰り返しの組み合わせを、どれも同じ回数だけ試す
+      for_ [ Straight, Diagonal, AllWays ] \directions -> for_ [ false, true ] \keep -> for_ [ false, true ] \repeated ->
+        liftEffect $ quickCheck' 10 \seed -> do
+          let
+            ready = plain { settings { directions = directions, keep = keep }, rules { allowRepeatedWords = repeated } }
+            -- 欠けたマスと、駒の足りない空きもある盤面。始めから並んでいる単語も残っている
+            blank = empty { size: { columns: 7, rows: 9 }, missing: [ at 2 3, at 2 4, at 5 0 ] }
+            filled = refill ready.tiles.tiles blank { remaining: Limited 55, nextId: 0, gen: fromSeed seed }
+            state = (fresh ready filled.board filled.supply) { made = [ { word: "あいあ", points: 0 } ] }
+            guess = foretell ready state
+            real a b = case play (Swap a b) { setup: ready, state } of
+              Left _ -> []
+              Right events -> map _.word (Array.drop 1 (final events { setup: ready, state }).state.made)
+            wrong = do
+              { pos: a } <- placed state.board
+              b <- beside a
+              if guess a b == real a b then [] else [ { a, b, guessed: guess a b, made: real a b } ]
+          wrong == [] <?> show { seed, keep, repeated, wrong }
 
   describe "Core.Game の置く操作" do
     it "最初は半分のマスと5個の手持ちで始め、補充は減っていない" do
