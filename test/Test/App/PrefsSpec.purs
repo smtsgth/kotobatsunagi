@@ -2,7 +2,7 @@ module Test.App.PrefsSpec (spec) where
 
 import Prelude
 
-import App.Prefs (chosen, effectStep, effectVolume, fresh, musicOff, musicStep, musicVolume, playlist)
+import App.Prefs (chosen, effectStep, effectVolume, fresh, musicOff, musicStep, musicVolume, percentOf, playlist)
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
 import Test.Fixture (shipped)
@@ -21,13 +21,19 @@ spec = describe "App.Prefs" do
     { sound } <- shipped
     musicStep sound fresh `shouldEqual` sound.musicStep
     effectStep sound fresh `shouldEqual` sound.effectStep
-    musicStep sound fresh { musicStep = Just 99 } `shouldEqual` sound.volumeSteps
-    musicVolume sound fresh { musicStep = Just 99 } `shouldEqual` sound.musicVolume
-    effectVolume sound fresh { soundStep = Just 0 } `shouldEqual` 0.0
+    musicStep sound fresh { musicPercent = Just 200 } `shouldEqual` sound.volumeSteps
+    musicVolume sound fresh { musicPercent = Just 200 } `shouldEqual` sound.musicVolume
+    effectVolume sound fresh { soundPercent = Just 0 } `shouldEqual` 0.0
+
+  it "保存した割合は段の数に合わせて読み、10段だったころの段は同じ大きさになる" do
+    { sound } <- shipped
+    percentOf sound (musicStep sound fresh { musicPercent = Just 55 }) `shouldEqual` 55
+    percentOf sound (musicStep sound fresh { musicStep = Just 3 }) `shouldEqual` 30
+    percentOf sound (effectStep sound fresh { soundStep = Just 6, soundPercent = Just 25 }) `shouldEqual` 25
 
   it "効果音を切ると、段にかかわらず鳴らさない" do
     { sound } <- shipped
-    effectVolume sound fresh { sound = false, soundStep = Just 5 } `shouldEqual` 0.0
+    effectVolume sound fresh { sound = false, soundPercent = Just 50 } `shouldEqual` 0.0
 
   it "曲は、選んだ1曲、すべて、なしのどれかになる" do
     { sound } <- shipped

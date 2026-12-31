@@ -1,13 +1,14 @@
 {
-  "volumeSteps": 10,
+  "volumeSteps": 20,
   "musicVolume": 0.6,
-  "musicStep": 5,
+  "musicStep": 10,
   "effectVolume": 1,
-  "effectStep": 6,
+  "effectStep": 12,
   "playback": { "aheadSeconds": 2.5, "checkSeconds": 0.5, "startSeconds": 0.2, "changeSeconds": 0.05, "fadeSeconds": 0.1, "fadeTimes": 8, "leadSeconds": 0.01 },
   "tuningHz": 440,
   "instruments": {
-    "koto": {"kind": "string", "gain": 0.8, "params": {"decay": 2.6, "brightness": 0.55, "pluck": 0.12, "drive": 0, "release": 0.05, "driveScale": 4, "seed": 7}},
+    "koto": {"kind": "string", "gain": 0.5, "params": {"decay": 2.6, "brightness": 0.55, "pluck": 0.12, "drive": 0, "release": 0.05, "driveScale": 4, "seed": 7}},
+    "kotoEffect": {"kind": "string", "gain": 0.8, "params": {"decay": 2.6, "brightness": 0.55, "pluck": 0.12, "drive": 0, "release": 0.05, "driveScale": 4, "seed": 7}},
     "shamisen": {"kind": "string", "gain": 0.42, "params": {"decay": 0.7, "brightness": 0.9, "pluck": 0.07, "drive": 0.8, "release": 0.05, "driveScale": 4, "seed": 7}},
     "sanshin": {"kind": "string", "gain": 0.5, "params": {"decay": 0.9, "brightness": 0.75, "pluck": 0.1, "drive": 0.35, "release": 0.05, "driveScale": 4, "seed": 7}},
     "shakuhachi": {"kind": "wind", "gain": 0.5, "params": {"attack": 0.09, "release": 0.18, "breath": 0.22, "vibrato": 0.006, "overtone": 0.25, "thirdOvertone": 0.4, "vibratoHz": 5, "vibratoDelay": 0.35, "vibratoRise": 0.5, "scoop": 0.03, "scoopTime": 0.05, "puff": 2, "puffTime": 0.06, "airSmoothing": 0.25, "toneLevel": 0.6, "level": 0.7, "seed": 11}},
@@ -35,7 +36,7 @@
     "made": {
       "tempo": 400,
       "parts": [
-        { "instrument": "koto", "notes": "E5 A5 B5 E6" }
+        { "instrument": "kotoEffect", "notes": "E5 A5 B5 E6" }
       ]
     },
     "rejected": {
@@ -54,7 +55,7 @@
       "tempo": 300,
       "parts": [
         { "instrument": "taiko", "notes": "G2:2 G2 G2 G2:7.5" },
-        { "instrument": "koto", "notes": "- - - - - A3:.5 B3:.5 C4:.5 E4:.5 F4:.5 A4:.5 B4:.5 C5:.5 E5:.5 A5:2" }
+        { "instrument": "kotoEffect", "notes": "- - - - - A3:.5 B3:.5 C4:.5 E4:.5 F4:.5 A4:.5 B4:.5 C5:.5 E5:.5 A5:2" }
       ]
     }
   },

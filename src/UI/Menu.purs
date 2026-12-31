@@ -148,13 +148,11 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
       , current: prefs.sound
       , choose: \on -> change _ { sound = on }
       }
-  , level
+  , volumeLevel
       { name: "sound-volume"
       , label: text.soundVolume
-      , least: 0
-      , top: sound.volumeSteps
       , current: effectStep sound prefs
-      , choose: \step -> change _ { soundStep = Just step }
+      , choose: \step -> change _ { soundPercent = Just (Prefs.percentOf sound step) }
       , done: Just tryEffect
       }
   , choice
@@ -165,11 +163,9 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
       , current: prefs.music
       , choose: music
       }
-  , level
+  , volumeLevel
       { name: "music-volume"
       , label: text.musicVolume
-      , least: 0
-      , top: sound.volumeSteps
       , current: musicStep sound prefs
       , choose: setMusicStep
       , done: Nothing
@@ -192,6 +188,11 @@ prefsPanel { loaded, prefs, cleared, change, music, musicStep: setMusicStep, try
   ]
   where
   { config: config@{ text, sound, ui } } = loaded
+
+  -- 音量のつまみ。段の番号ではなく、百分率を見せる
+  volumeLevel { name, label, current, choose, done } =
+    levelWith { step: 1, shown: show (Prefs.percentOf sound current) <> "%", note: "" }
+      { name, label, least: 0, top: sound.volumeSteps, current, choose, done }
 
   tuneName id
     | id == musicOff = text.musicOff

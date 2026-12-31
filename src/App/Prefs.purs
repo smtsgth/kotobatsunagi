@@ -11,19 +11,21 @@ module App.Prefs
   , musicOff
   , musicStep
   , musicVolume
+  , percentOf
   , playlist
   ) where
 
 import Prelude
 
 import Control.Alt ((<|>))
+import Core.Bundled (constants)
 import Core.Config (Control, Settings, withId)
 import Core.Display (Display, DisplayInfo, usable)
 import Core.Sound (Sound, Tune)
 import Core.Versus (Versus)
 import Data.Array as Array
 import Data.Int as Int
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.Maybe (Maybe(..), maybe)
 
 -- | 端末に保存する形。項目の名前や型を変えると、それまでの保存は読めなくなる。
 -- | 項目を足すときは Maybe にすると、項目がない古い保存も読める。
@@ -32,12 +34,16 @@ type Prefs =
   { settings :: Maybe Settings
   -- | 効果音を鳴らすか
   , sound :: Boolean
-  -- | 効果音の音量の段。Nothing は sound.json の初期値
+  -- | 段が10だったころの、効果音の音量の段。古い保存を読むためだけに残す
   , soundStep :: Maybe Int
+  -- | 効果音の音量(つまみの位置の百分率)。段の数を変えても同じ大きさになるよう、段ではなく割合で残す
+  , soundPercent :: Maybe Int
   -- | 曲の id か musicOff。Nothing は、すべての曲を順に流す
   , music :: Maybe String
-  -- | 音楽の音量の段。Nothing は sound.json の初期値
+  -- | 段が10だったころの、音楽の音量の段。古い保存を読むためだけに残す
   , musicStep :: Maybe Int
+  -- | 音楽の音量(つまみの位置の百分率)
+  , musicPercent :: Maybe Int
   -- | 遊び方を見たことのある操作
   , seenHowTo :: Array Control
   -- | 背景の id。Nothing は一覧の先頭
@@ -60,8 +66,10 @@ fresh =
   { settings: Nothing
   , sound: true
   , soundStep: Nothing
+  , soundPercent: Nothing
   , music: Nothing
   , musicStep: Nothing
+  , musicPercent: Nothing
   , seenHowTo: []
   , background: Nothing
   , surface: Nothing
@@ -99,11 +107,11 @@ playlist sound prefs = case prefs.music of
 
 -- | 効果音のつまみの段。
 effectStep :: Sound -> Prefs -> Int
-effectStep sound prefs = stepOf sound sound.effectStep prefs.soundStep
+effectStep sound prefs = stepOf sound sound.effectStep prefs.soundPercent prefs.soundStep
 
 -- | 音楽のつまみの段。
 musicStep :: Sound -> Prefs -> Int
-musicStep sound prefs = stepOf sound sound.musicStep prefs.musicStep
+musicStep sound prefs = stepOf sound sound.musicStep prefs.musicPercent prefs.musicStep
 
 -- | 効果音の大きさ。切なら0。
 effectVolume :: Sound -> Prefs -> Number
@@ -113,9 +121,16 @@ effectVolume sound prefs = if prefs.sound then scaled sound sound.effectVolume (
 musicVolume :: Sound -> Prefs -> Number
 musicVolume sound prefs = scaled sound sound.musicVolume (musicStep sound prefs)
 
--- 選んだ段。選んだ後で段の数が減っていれば、収まるように丸める
-stepOf :: Sound -> Int -> Maybe Int -> Int
-stepOf sound initial = clamp 0 sound.volumeSteps <<< fromMaybe initial
+-- | つまみの段を、保存する百分率にする。
+percentOf :: Sound -> Int -> Int
+percentOf sound step = Int.round (Int.toNumber (100 * step) / Int.toNumber sound.volumeSteps)
+
+-- 保存した割合に最も近い段。割合がなければ古い保存の段(10段)を割合に直し、どちらもなければ初期値
+stepOf :: Sound -> Int -> Maybe Int -> Maybe Int -> Int
+stepOf sound initial percent old = clamp 0 sound.volumeSteps (maybe initial nearest (percent <|> map fromOld old))
+  where
+  nearest saved = Int.round (Int.toNumber (saved * sound.volumeSteps) / 100.0)
+  fromOld step = step * 100 / constants.beforeVolumeSteps
 
 -- いちばん上の段で full になる大きさ
 scaled :: Sound -> Number -> Int -> Number

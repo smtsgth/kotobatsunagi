@@ -3,6 +3,7 @@
   "noise": { "multiplier": 1664525, "increment": 1013904223 },
   "storage": { "prefs": "letterclear.prefs", "records": "letterclear.records", "game": "letterclear.game" },
   "before": { "keep": false, "directions": "straight", "small": false, "place": { "minWordLength": 3, "hand": 5 } },
+  "beforeVolumeSteps": 10,
   "beforeVersus": { "passing": true },
   "adopted": { "directions": "all", "small": true }
 }

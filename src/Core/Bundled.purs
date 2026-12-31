@@ -33,6 +33,8 @@ type Constants =
   , storage :: { prefs :: String, records :: String, game :: String }
   -- | 後から足したルールの設定の、足す前の値。それまでの保存を読むのに使う
   , before :: { keep :: Boolean, directions :: String, small :: Boolean, place :: { minWordLength :: Int, hand :: Int } }
+  -- | 音量のつまみの段を増やす前の段の数。それまでの保存を読むのに使う
+  , beforeVolumeSteps :: Int
   -- | 後から足した対戦の設定の、足す前の値。「設定」と途中の対戦の両方に使う
   , beforeVersus :: { passing :: Boolean }
   -- | before のうち、本人の「設定」を引き継ぐときだけ、前の値ではなくこちらを使うもの

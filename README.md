@@ -243,12 +243,12 @@ npm run build    # dist/ に公開用のファイルを作る
 
 | 項目 | 意味 |
 | --- | --- |
-| `volumeSteps` | 音量のつまみの段の数 |
+| `volumeSteps` | 音量のつまみの段の数(1〜100)。画面には百分率で出し、保存も百分率なので、後から変えても大きさは変わらない |
 | `musicVolume`、`effectVolume` | つまみを最大にしたときの大きさ(0〜1) |
-| `musicStep`、`effectStep` | つまみの初期値 |
+| `musicStep`、`effectStep` | つまみの初期値(段の番号) |
 | `playback` | 曲の流し方(秒)。`aheadSeconds` は先に予約しておく長さ、`checkSeconds` は予約を足す間隔、`startSeconds` は鳴り始めるまで、`changeSeconds` と `fadeSeconds` は音量の変わり方と止まり方、`fadeTimes` は止めた音を片付けるまでに待つ `fadeSeconds` の回数、`leadSeconds` は効果音を鳴らすまでの間 |
 | `tuningHz` | A4 の高さ |
-| `instruments` | 楽器の音色。`gain` は大きさ。`kind` は弦(`string`)、笛(`wind`)、皮(`drum`)、木と金属(`struck`)。`params` の意味は `src/UI/Synth.js` に書いてある |
+| `instruments` | 楽器の音色。`gain` は大きさ。`kind` は弦(`string`)、笛(`wind`)、皮(`drum`)、木と金属(`struck`)。`params` の意味は `src/UI/Synth.js` に書いてある。`kotoEffect` は効果音の箏で、曲の箏(`koto`)とは別に大きさを決める |
 | `effects` | 場面ごとの効果音。`start` 開始、`place` 駒を動かす、`made` 単語ができる、`rejected` 作れない、`hint` ヒント、`over` 終わり |
 | `tunes` | 曲。`tempo` は1分間の拍の数、`repeat` は順に流すときに続けて繰り返す回数 |
 

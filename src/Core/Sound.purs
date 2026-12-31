@@ -91,7 +91,7 @@ type Sound =
 -- | file は、誤りの説明に出すファイル名。
 parseSound :: String -> String -> Either ConfigError Sound
 parseSound file = parseFile file \at json -> do
-  volumeSteps <- key "volumeSteps" (atLeast 1) at json
+  volumeSteps <- key "volumeSteps" (within 1 100) at json
   musicVolume <- key "musicVolume" volume at json
   musicStep <- key "musicStep" (within 0 volumeSteps) at json
   effectVolume <- key "effectVolume" volume at json

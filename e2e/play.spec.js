@@ -751,7 +751,7 @@ test("音楽と効果音の音量を変えられ、開き直しても残る", as
   await expect.poll(music).toBeCloseTo(0.3);
   await page.getByLabel("音楽の音量").fill("0");
   await expect.poll(music).toBeCloseTo(0);
-  await page.getByLabel("音楽の音量").fill("10");
+  await page.getByLabel("音楽の音量").fill("20");
   await expect.poll(music).toBeCloseTo(0.6);
   await choose(page, "音楽", "切");
   const before = await notes(page);
@@ -763,7 +763,7 @@ test("音楽と効果音の音量を変えられ、開き直しても残る", as
   expect(await notes(page)).toBe(after);
   await page.reload();
   await page.locator("#open-prefs").click();
-  await expect(page.getByLabel("音楽の音量")).toHaveValue("10");
+  await expect(page.getByLabel("音楽の音量")).toHaveValue("20");
   await expect(page.getByLabel("効果音の音量")).toHaveValue("0");
 });
 

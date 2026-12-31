@@ -327,8 +327,9 @@ handleAction = case _ of
     H.liftEffect (playEffect sound.playback (Prefs.effectVolume sound prefs) sound.effects.made)
 
   SetMusicStep step -> do
-    changePrefs _ { musicStep = Just step }
-    { prefs, loaded: { config: { sound } } } <- H.get
+    { loaded: { config: { sound } } } <- H.get
+    changePrefs _ { musicPercent = Just (Prefs.percentOf sound step) }
+    { prefs } <- H.get
     H.liftEffect (setMusicVolume (Prefs.musicVolume sound prefs))
 
   ClearRecords -> do
