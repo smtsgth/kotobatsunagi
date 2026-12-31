@@ -113,7 +113,7 @@
         "points": 100, "length": 0, "combo": 10, "rare": 0, "low": 0, "center": 0, "build": 3,
         "guard": 60, "plan": 40, "leader": 0, "chase": 0, "protect": 0, "mercy": 150,
         "whim": 40, "slip": 20,
-        "think": 1000, "sway": 30, "hurry": 50
+        "think": 0, "sway": 30, "hurry": 50
       }
     },
     {
@@ -127,7 +127,7 @@
         "points": 100, "length": 0, "combo": 10, "rare": 0, "low": 0, "center": 0, "build": 8,
         "guard": 60, "plan": 40, "leader": 0, "chase": 0, "protect": 0, "mercy": 0,
         "whim": 20, "slip": 5,
-        "think": 700, "sway": 30, "hurry": 50
+        "think": 0, "sway": 30, "hurry": 50
       }
     },
     {
@@ -141,7 +141,7 @@
         "points": 100, "length": 0, "combo": 20, "rare": 0, "low": 0, "center": 0, "build": 8,
         "guard": 60, "plan": 40, "leader": 0, "chase": 0, "protect": 0, "mercy": 0,
         "whim": 5, "slip": 1,
-        "think": 700, "sway": 30, "hurry": 50
+        "think": 0, "sway": 30, "hurry": 50
       }
     },
     {
@@ -155,7 +155,7 @@
         "points": 100, "length": 0, "combo": 0, "rare": 0, "low": 0, "center": 0, "build": 8,
         "guard": 80, "plan": 50, "leader": 20, "chase": 0, "protect": 0, "mercy": 0,
         "whim": 0, "slip": 0,
-        "think": 700, "sway": 20, "hurry": 50
+        "think": 0, "sway": 20, "hurry": 50
       }
     },
     {
@@ -169,7 +169,7 @@
         "points": 100, "length": 25, "combo": 40, "rare": 10, "low": 0, "center": 0, "build": 8,
         "guard": 60, "plan": 40, "leader": 0, "chase": 50, "protect": 0, "mercy": 0,
         "whim": 10, "slip": 2,
-        "think": 700, "sway": 30, "hurry": 50
+        "think": 0, "sway": 30, "hurry": 50
       }
     },
     {
@@ -183,7 +183,7 @@
         "points": 70, "length": 0, "combo": 10, "rare": 0, "low": 0, "center": 0, "build": 0,
         "guard": 160, "plan": 40, "leader": 80, "chase": 0, "protect": 40, "mercy": 0,
         "whim": 10, "slip": 2,
-        "think": 700, "sway": 30, "hurry": 50
+        "think": 0, "sway": 30, "hurry": 50
       }
     },
     {
@@ -197,7 +197,7 @@
         "points": 100, "length": 0, "combo": 10, "rare": 0, "low": 0, "center": 0, "build": 8,
         "guard": 60, "plan": 40, "leader": 0, "chase": 0, "protect": 0, "mercy": 0,
         "whim": 120, "slip": 25,
-        "think": 700, "sway": 100, "hurry": 50
+        "think": 0, "sway": 100, "hurry": 50
       }
     }
   ]
