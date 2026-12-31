@@ -1,7 +1,7 @@
 {
   "simulate": { "count": 100, "firstSeed": 1, "moveLimit": 1000 },
   "versus": { "count": 10, "refill": 30 },
-  "gaps": { "from": "ひょうかつ", "count": 700, "longest": 80, "target": "dict/japanese.txt" },
+  "gaps": { "from": "みんぶきょう", "count": 700, "longest": 80, "target": "dict/japanese.txt" },
   "font": {
     "family": "Zen Maru Gothic",
     "source": "node_modules/@expo-google-fonts/zen-maru-gothic/",
