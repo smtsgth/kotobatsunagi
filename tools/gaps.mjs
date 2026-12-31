@@ -3,7 +3,7 @@
 //   npm run gaps -- count                    意味のない語の数を数える
 //   npm run gaps -- list [始めの読み] [数]   意味のない語を並べる。省くと tools/settings.json の gaps の値を使う
 //   npm run gaps -- blank [japanese|katakana] 意味のない語を全部、表計算でも開けるタブ区切りで出す
-//   npm run gaps -- add <下書き> ...         下書きの意味を確かめて、dict/japanese.txt と公開用の一覧に入れる
+//   npm run gaps -- add <下書き> ...         下書きの意味を確かめて、dict/ のファイルと公開用の一覧に入れる
 //   npm run gaps -- sync                     dict/ に手で書いた意味を、公開用の一覧に写す
 //
 // 出てくるファイル:
@@ -127,14 +127,22 @@ async function add(...paths) {
 
   for (const [key, words] of used) if (words.length > 1) console.log(`2つ以上の読みに入れた: ${key}(${words.join("、")})`);
 
-  // ファイルの始めの説明を残して、読みの順に並べ直す
-  const text = await readFile(settings.target, "utf8");
-  const header = text.split("\n").filter((line) => line.startsWith("#"));
-  const body = [...(await rows(settings.target)), ...added.values()];
-  body.sort((one, other) => (parse(one).word < parse(other).word ? -1 : 1));
-  await writeFile(settings.target, `${[...header, ...body].join("\n")}\n`);
-  console.log(`${settings.target} に ${added.size}語を足した`);
+  // 日本語の語とカタカナの語は、別のファイルに入れる。どちらに入れるかは、書き方の文字で決まる
+  for (const [kind, path] of Object.entries(settings.targets)) {
+    const lines = blanks.filter((entry) => added.has(entry.word) && kinds[kind](entry)).map(({ word }) => added.get(word));
+    if (lines.length > 0) await insert(path, lines);
+  }
   await sync();
+}
+
+// 手で書いた意味のファイルに行を足す。ファイルの始めの説明を残して、読みの順に並べ直す
+async function insert(path, lines) {
+  const text = await readFile(path, "utf8");
+  const header = text.split("\n").filter((line) => line.startsWith("#"));
+  const body = [...(await rows(path)), ...lines];
+  body.sort((one, other) => (parse(one).word < parse(other).word ? -1 : 1));
+  await writeFile(path, `${[...header, ...body].join("\n")}\n`);
+  console.log(`${path} に ${lines.length}語を足した`);
 }
 
 // 手で書いた意味を、公開用の一覧に写す。tools/meanings.mjs も手で書いた行をそのまま使うので、結果は同じになる。
