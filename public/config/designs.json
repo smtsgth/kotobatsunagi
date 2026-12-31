@@ -3,5 +3,10 @@
   {"id": "nami", "name": "波", "color": "#e9f3f7", "image": "designs/nami.svg"},
   {"id": "asanoha", "name": "麻の葉", "color": "#eef0d2", "image": "designs/asanoha.svg"},
   {"id": "raimon", "name": "雷文", "color": "#f7e0ae", "image": "designs/raimon.svg"},
-  {"id": "kumihimo", "name": "組紐", "color": "#f3e6cf", "image": "designs/kumihimo.svg"}
+  {"id": "kumihimo", "name": "組紐", "color": "#f3e6cf", "image": "designs/kumihimo.svg"},
+  {"id": "temari", "name": "手まり", "color": "#ffe0ec", "image": "designs/temari.svg"},
+  {"id": "kingyo", "name": "金魚", "color": "#c9f2ff", "image": "designs/kingyo.svg"},
+  {"id": "himawari", "name": "ひまわり", "color": "#fff59e", "image": "designs/himawari.svg"},
+  {"id": "wakatake", "name": "若竹", "color": "#e2fbc4", "image": "designs/wakatake.svg"},
+  {"id": "fuji", "name": "藤", "color": "#efe2ff", "image": "designs/fuji.svg"}
 ]

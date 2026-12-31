@@ -2,7 +2,7 @@ module Test.Core.ConfigSpec (spec) where
 
 import Prelude
 
-import Core.Config (Amount(..), Control(..), Hand(..), boardShape, offers, tilesFor)
+import Core.Config (Amount(..), Control(..), Hand(..), boardShape, mixedDesign, offers, tilesFor)
 import Core.Config.Parse (ConfigError(..), Problem(..), Sources, parseConfig, parseRules, parseTiles, parseUi)
 import Core.Dictionary as Dictionary
 import Data.Array as Array
@@ -133,10 +133,18 @@ spec = describe "Core.Config" do
     Array.length surfaces `shouldEqual` 11
     map _.id (Array.filter (\{ rim } -> luminance rim < 0.4) surfaces) `shouldEqual` []
 
-  it "駒の柄は5種類あり、どの色でも文字が読める" do
+  it "駒の柄は10種類あり、どの色でも文字が読める" do
     { designs } <- shipped
-    Array.length designs `shouldEqual` 5
+    Array.length designs `shouldEqual` 10
     Array.filter (\{ color } -> contrast "#24150c" color < 7.0) designs `shouldEqual` []
+
+  it "柄を取り混ぜても、すぐに選べる大きさの盤面では、始めの駒の上下に同じ柄が並ばない" do
+    { rules, ui, designs } <- shipped
+    let
+      design = mixedDesign { designs: Array.length designs, designShift: ui.designShift }
+      -- 番号は、下の段から、左から順に付くので、すぐ上の駒の番号は、列の数だけ大きい
+      repeats { columns, rows } = Array.any (\id -> design id == design (id + columns)) (Array.range 0 (columns * (rows - 1) - 1))
+    Array.filter repeats rules.choices.board.presets `shouldEqual` []
 
   it "小さい「っゃゅょ」を使わなければ、駒と文字を選ぶ一覧から除き、大きい「つやゆよ」は残す" do
     { rules, tiles } <- shipped

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+  <!-- 手まり1つ。中心を 0,0 に描き、下の use で場所、大きさ、向きを変えて使い回す -->
+  <defs>
+    <path id="band" d="M0 -17Q9 0 0 17Q-9 0 0 -17Z"/>
+    <g id="ball">
+      <circle r="17" fill="#ff5f9e"/>
+      <!-- 糸の帯。両端が細い形を、60度ずつ回して重ねる -->
+      <use href="#band" fill="#ffd93b"/>
+      <use href="#band" fill="#fff" transform="rotate(60)"/>
+      <use href="#band" fill="#7fe0dc" transform="rotate(120)"/>
+      <path d="M0 -17V17M-14.7 -8.5L14.7 8.5M-14.7 8.5L14.7 -8.5" stroke="#18a7b5" stroke-width="1.6"/>
+      <circle r="4" fill="#fff" stroke="#18a7b5" stroke-width="1.6"/>
+      <circle r="17" fill="none" stroke="#d92f78" stroke-width="1.6"/>
+    </g>
+  </defs>
+  <use href="#ball" transform="translate(13 13)"/>
+  <use href="#ball" transform="translate(88 88) rotate(25)"/>
+  <use href="#ball" transform="translate(91 10) scale(.5) rotate(15)"/>
+  <use href="#ball" transform="translate(10 91) scale(.5) rotate(40)"/>
+  <!-- 手まりの間に散らした、色とりどりの玉 -->
+  <g fill="#18a7b5"><circle cx="42" cy="7" r="2.6"/><circle cx="58" cy="94" r="2.6"/><circle cx="94" cy="58" r="2.6"/><circle cx="7" cy="44" r="2.6"/></g>
+  <g fill="#ffb800"><circle cx="56" cy="11" r="2.2"/><circle cx="44" cy="89" r="2.2"/><circle cx="89" cy="44" r="2.2"/><circle cx="11" cy="58" r="2.2"/></g>
+  <g fill="#ff5f9e"><circle cx="70" cy="7" r="2.6"/><circle cx="30" cy="94" r="2.6"/><circle cx="94" cy="30" r="2.6"/><circle cx="7" cy="72" r="2.6"/></g>
+</svg>

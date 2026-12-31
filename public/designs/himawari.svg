@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+  <!-- ひまわり1輪。花びら1枚を30度ずつ回して12枚にし、下の use で場所と大きさを変えて使い回す -->
+  <defs>
+    <path id="petal" d="M0 -6C-6 -12 -4 -19 0 -23C4 -19 6 -12 0 -6Z"/>
+    <g id="three"><use href="#petal"/><use href="#petal" transform="rotate(30)"/><use href="#petal" transform="rotate(60)"/></g>
+    <g id="flower">
+      <g fill="#ffb300" stroke="#e87f00" stroke-width="1"><use href="#three"/><use href="#three" transform="rotate(90)"/><use href="#three" transform="rotate(180)"/><use href="#three" transform="rotate(270)"/></g>
+      <circle r="8.5" fill="#8a4a1c"/>
+      <!-- 種 -->
+      <circle r="5.4" fill="none" stroke="#ffcf4a" stroke-width="1.6" stroke-dasharray="1.6 1.8"/>
+      <circle r="1.6" fill="#ffcf4a"/>
+    </g>
+    <!-- 葉。茎の側を 0,0 に描く -->
+    <path id="leaf" d="M0 0C3 -9 13 -11 20 -6C16 2 8 5 0 0Z" fill="#4fb548"/>
+  </defs>
+  <use href="#leaf" transform="translate(33 8)"/>
+  <use href="#leaf" transform="translate(9 33) rotate(100)"/>
+  <use href="#leaf" transform="translate(67 92) rotate(180)"/>
+  <use href="#leaf" transform="translate(91 67) rotate(280)"/>
+  <use href="#flower" transform="translate(12 12)"/>
+  <use href="#flower" transform="translate(88 88) rotate(15)"/>
+  <use href="#flower" transform="translate(91 9) scale(.5)"/>
+  <use href="#flower" transform="translate(9 91) scale(.5)"/>
+</svg>

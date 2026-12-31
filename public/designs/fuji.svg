@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+  <!-- 藤の花房1つ。付け根を 0,0 に、下へ垂らす。先へ行くほど花を小さく、色を濃くする -->
+  <defs>
+    <g id="cluster">
+      <g fill="#c79bff"><circle cx="-6" cy="4" r="4.6"/><circle cx="6" cy="4" r="4.6"/><circle cx="0" cy="6" r="4.6"/></g>
+      <g fill="#a56bf2"><circle cx="-4.6" cy="12" r="4.2"/><circle cx="4.6" cy="12" r="4.2"/><circle cx="0" cy="16" r="4"/></g>
+      <g fill="#8145dc"><circle cx="-2.4" cy="21" r="3.2"/><circle cx="2.6" cy="22" r="3.2"/><circle cx="0" cy="27" r="2.6"/><circle cx="0" cy="32" r="1.8"/></g>
+      <!-- 花の芯 -->
+      <g fill="#fff3a0"><circle cx="-6" cy="4" r="1.3"/><circle cx="6" cy="4" r="1.3"/><circle cx="0" cy="7" r="1.3"/><circle cx="-4.4" cy="12.4" r="1.1"/><circle cx="4.4" cy="12.4" r="1.1"/></g>
+    </g>
+    <path id="leaf" d="M0 0C4 -6 11 -6 16 0C11 4 4 4 0 0Z" fill="#5cc24f"/>
+  </defs>
+  <!-- 上の枝と葉 -->
+  <path d="M0 5Q25 0 50 5T100 5" fill="none" stroke="#3f9a45" stroke-width="2.4"/>
+  <use href="#leaf" transform="translate(28 4) rotate(20)"/>
+  <use href="#leaf" transform="translate(72 5) rotate(160)"/>
+  <use href="#leaf" transform="translate(42 4) rotate(-8)"/>
+  <!-- 左右の端に長い房、その内側に短い房 -->
+  <use href="#cluster" transform="translate(11 6) scale(1.15)"/>
+  <use href="#cluster" transform="translate(89 6) scale(1.15)"/>
+  <use href="#cluster" transform="translate(25 5) scale(.55)"/>
+  <use href="#cluster" transform="translate(75 5) scale(.55)"/>
+  <!-- 下に散った花びら -->
+  <g fill="#a56bf2"><ellipse cx="10" cy="90" rx="5" ry="3" transform="rotate(-25 10 90)"/><ellipse cx="38" cy="94" rx="4" ry="2.4" transform="rotate(15 38 94)"/><ellipse cx="90" cy="88" rx="5" ry="3" transform="rotate(30 90 88)"/></g>
+  <g fill="#c79bff"><ellipse cx="23" cy="87" rx="4" ry="2.4" transform="rotate(35 23 87)"/><ellipse cx="55" cy="91" rx="5" ry="3" transform="rotate(-15 55 91)"/><ellipse cx="74" cy="94" rx="4.4" ry="2.6" transform="rotate(-35 74 94)"/><ellipse cx="8" cy="72" rx="3.6" ry="2.2" transform="rotate(50 8 72)"/><ellipse cx="93" cy="70" rx="3.6" ry="2.2" transform="rotate(-40 93 70)"/></g>
+</svg>

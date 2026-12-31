@@ -15,6 +15,7 @@ import Prelude
 
 import App.Load (designFace, variables)
 import Core.Board (Area, Board, Placed, Pos, cellsIn, placedIn)
+import Core.Config (mixedDesign)
 import Data.Array as Array
 import Data.Set (Set)
 import Data.Set as Set
@@ -90,6 +91,6 @@ tileLayer = HH.memoized same draw
 position :: Pos -> String
 position pos = variables [ Tuple "column" (show pos.column), Tuple "row" (show pos.row) ]
 
--- | 柄を取り混ぜるときに、番号 id の駒に使う柄。同じ列に同じ柄が並ばないよう、ひと回りごとに designShift だけずらす。
+-- | 柄を取り混ぜるときに、番号 id の駒の面を塗る指定。どの柄にするかは Core/Config.purs で決める。
 face :: { designs :: Int, designShift :: Int } -> Int -> String
-face { designs, designShift } id = variables [ Tuple "own-face" (designFace ((id + id / designs * designShift) `mod` designs)) ]
+face mix id = variables [ Tuple "own-face" (designFace (mixedDesign mix id)) ]

@@ -1,6 +1,7 @@
 // ビルドした dist/ を実際のブラウザで動かし、操作、保存、音、設定を確かめる。
 // 遊びの決まりは test/ で確かめるので、ここでは画面と端末にかかわることを扱う。
 import { expect, test } from "@playwright/test";
+import designs from "../public/config/designs.json" with { type: "json" };
 import {
   begin,
   cellPoint,
@@ -723,13 +724,13 @@ test("駒の柄を選ぶと変わり、開き直しても残る。取り混ぜ�
   const first = await faces();
   expect(first).toHaveLength(1);
   await press(page, "pause", "prefs");
-  await expect(page.locator("#design input")).toHaveCount(6);
+  await expect(page.locator("#design input")).toHaveCount(designs.length + 1);
   await choose(page, "駒の柄", "波");
   const second = await faces();
   expect(second).toHaveLength(1);
   expect(second).not.toEqual(first);
   await choose(page, "駒の柄", "取り混ぜ");
-  expect(await faces()).toHaveLength(5);
+  expect(await faces()).toHaveLength(designs.length);
   await expectKept(page, "駒の柄", "取り混ぜ");
 });
 

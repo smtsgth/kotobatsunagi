@@ -34,6 +34,7 @@ module Core.Config
   , blank
   , allDirections
   , boardShape
+  , mixedDesign
   , controlName
   , controlNamed
   , controls
@@ -611,6 +612,12 @@ type Text =
 
 -- | 駒の柄。絵柄は color の上に、駒の大きさに合わせて広げる。
 type Design = { id :: String, name :: String, color :: String, image :: String }
+
+-- | 駒の柄を取り混ぜるときに、番号 id の駒に使う柄が、一覧の何番目か(0から)。
+-- | 番号の順に柄を1つずつ使い、一覧の終わりまで来たら先頭に戻る。戻るたびに designShift だけずらすのは、
+-- | 盤面の列の数が柄の数で割り切れるときに、同じ列に同じ柄が並ばないようにするため。
+mixedDesign :: { designs :: Int, designShift :: Int } -> Int -> Int
+mixedDesign { designs, designShift } id = (id + id / designs * designShift) `mod` designs
 
 -- | 盤面の柄。絵柄は color の上に、1マスに1枚ずつ敷く。line はマスの境の線、rim は外側の縁の色。
 type Surface =

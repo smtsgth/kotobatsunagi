@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+  <!-- 金魚1匹。左向きに描き、下の use で場所、大きさ、向きを変えて使い回す -->
+  <defs>
+    <g id="fish">
+      <!-- 尾びれ、背びれと腹びれ、体、頭の白い所、目の順に重ねる -->
+      <path d="M9 0C16 -13 26 -13 29 -9C25 -6 24 -3 25 0C24 3 25 6 29 9C26 13 16 13 9 0Z" fill="#ff8a4c"/>
+      <path d="M-5 -7Q2 -15 9 -9L6 -4ZM-3 7Q0 14 6 13L5 5Z" fill="#ff8a4c"/>
+      <path d="M-16 0C-13 -10 4 -11 13 0C4 11 -13 10 -16 0Z" fill="#f5402c"/>
+      <path d="M-2 -7.6Q3 0 -2 7.6Q6 6 9 0Q6 -6 -2 -7.6Z" fill="#fff"/>
+      <circle cx="-9.5" cy="-2" r="2.2" fill="#fff"/><circle cx="-9.8" cy="-2" r="1.2" fill="#24150c"/>
+    </g>
+  </defs>
+  <!-- 水の輪 -->
+  <g fill="none" stroke="#3db4dc" stroke-width="1.8">
+    <ellipse cx="82" cy="13" rx="13" ry="7"/><ellipse cx="82" cy="13" rx="7" ry="3.4"/>
+    <ellipse cx="18" cy="88" rx="13" ry="7"/><ellipse cx="18" cy="88" rx="7" ry="3.4"/>
+  </g>
+  <use href="#fish" transform="translate(21 14) rotate(-8)"/>
+  <use href="#fish" transform="translate(78 87) rotate(172)"/>
+  <!-- 泡 -->
+  <g fill="#fff" stroke="#3db4dc" stroke-width="1.4"><circle cx="8" cy="36" r="3.4"/><circle cx="12" cy="47" r="2.2"/><circle cx="7" cy="56" r="1.6"/><circle cx="92" cy="64" r="3.4"/><circle cx="88" cy="53" r="2.2"/><circle cx="93" cy="44" r="1.6"/></g>
+</svg>
