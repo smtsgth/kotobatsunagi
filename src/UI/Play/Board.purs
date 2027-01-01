@@ -14,10 +14,11 @@ module UI.Play.Board
 import Prelude
 
 import App.Load (designFace, variables)
-import Core.Board (Area, Board, Mark, Placed, Pos, cellsIn, placedIn, warpName)
+import Core.Board (Area, Board, Mark, Placed, Pos, Warp(..), cellsIn, placedIn, turnArea, warpName)
 import Core.Config (mixedDesign)
 import Data.Array as Array
 import Data.Set (Set)
+import Data.Maybe (Maybe(..))
 import Data.Set as Set
 import Data.Tuple (Tuple(..))
 import Halogen as H
@@ -56,12 +57,32 @@ cellLayer = HH.memoized same draw
   same a b = a.near == b.near && a.board.size == b.board.size && unsafeRefEq a.board.missing b.board.missing && unsafeRefEq a.marks b.marks
 
   -- マスの場所を鍵にして、動かしたときに入ってきたマスだけを作る
-  draw { board, near, marks } = HK.div [ HP.id "cells" ] $ cellsIn near board <#> \pos ->
-    Tuple (show pos.column <> "," <> show pos.row)
-      (HH.div [ classes [ "cell" ], HP.style (position pos) ] (map sign (Array.filter (\mark -> mark.pos == pos) marks)))
+  draw { board, near, marks } = HK.div [ HP.id "cells" ] $ Array.mapMaybe frame marks <>
+    ( cellsIn near board <#> \pos ->
+        Tuple (show pos.column <> "," <> show pos.row)
+          (HH.div [ classes [ "cell" ], HP.style (position pos) ] (map sign (Array.filter (\mark -> mark.pos == pos) marks)))
+    )
 
-  -- 仕掛けの矢印。形は style.css で描く
-  sign { warp } = HH.i [ classes [ "warp", "warp-" <> warpName warp ] ] []
+  -- 仕掛けの矢印。形は style.css で描く。回すマスには、回る範囲の大きさを書く
+  sign { warp } = HH.i [ classes [ "warp", "warp-" <> warpName warp ] ] (map (\side -> HH.text (show side)) (Array.fromFoldable (sideOf warp)))
+
+  -- 回る範囲を囲む点線
+  frame { pos, warp } = sideOf warp <#> \side ->
+    let
+      area = turnArea side pos
+    in
+      Tuple ("area-" <> show pos.column <> "," <> show pos.row)
+        ( HH.div
+            [ classes [ "turn-area" ]
+            , HP.style (position { column: area.left, row: area.bottom } <> ";" <> variables [ Tuple "side" (show side) ])
+            ]
+            []
+        )
+
+  sideOf = case _ of
+    TurnRight side -> Just side
+    TurnLeft side -> Just side
+    _ -> Nothing
 
 -- | 盤面の駒。
 tileLayer :: forall action slots m. Tiles -> H.ComponentHTML action slots m

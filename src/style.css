@@ -216,8 +216,12 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .warp-down { rotate: 90deg; }
 .warp-left { rotate: 180deg; }
 .warp-up { rotate: 270deg; }
-.warp-clockwise, .warp-counterclockwise { background: url("./decor/turn.svg") center / contain no-repeat; }
-.warp-counterclockwise { scale: -1 1; }
+.warp-clockwise, .warp-counterclockwise { display: grid; place-items: center; font: normal 900 calc(var(--tile-size) * 0.26) / 1 var(--text-font); color: var(--warp); }
+/* 絵だけを裏返せるように、数字と重ねた下の層に描く */
+.warp-clockwise::before, .warp-counterclockwise::before { content: ""; position: absolute; inset: 0; background: url("./decor/turn.svg") center / contain no-repeat; }
+.warp-counterclockwise::before { scale: -1 1; }
+/* 回るマスの範囲。左下のマスに置いてから、列と段の分だけずらす */
+.turn-area { position: absolute; left: 0; bottom: 0; box-sizing: border-box; width: calc(var(--tile-size) * var(--side)); height: calc(var(--tile-size) * var(--side)); transform: translate(calc(var(--column) * var(--tile-size)), calc(var(--row) * var(--tile-size) * -1)); border: 2px dashed var(--warp); border-radius: 6px; opacity: 0.6; z-index: 1; }
 /* 金の線で挟んだ縁。マスごとに下へ敷くので、凸凹の盤面でも外側にだけ見える */
 /* 見えなくなったマスは消えるので、指の出来事はマスではなく盤面で受ける */
 #cells { position: absolute; inset: 0; z-index: -1; pointer-events: none; }

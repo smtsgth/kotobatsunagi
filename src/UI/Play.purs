@@ -528,6 +528,8 @@ showEvent words { event, made } = do
       chime _.place
       H.modify_ _ { phase = Moving }
       showState state
+      -- ずらすマスで盤面が広がったら、見えている範囲を測り直して、新しいマスを描く
+      look
       wait ui.moveMs
     Cleared { ids } -> do
       chime _.made

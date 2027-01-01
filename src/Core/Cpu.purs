@@ -154,8 +154,6 @@ type View =
   , turns :: Int
   -- | 終盤か。補充が尽きたか、好きな文字を置ける数が残り少ないとき
   , closing :: Boolean
-  -- | 欠けていないマスか。盤面の形は対戦の間は変わらない
-  , there :: Pos -> Boolean
   , chances :: Array { letter :: String, chance :: Number }
   }
 
@@ -177,7 +175,6 @@ begin limits mind state match =
     , closing: case state.supply.remaining of
         Limited count | freeLetters mind.setup.settings -> count <= limits.closingTurns * Array.length match.players
         remaining -> remaining == Limited 0
-    , there: present state.board
     , chances: chancesOf mind.setup state
     }
   Tuple spots gen = shuffled (spotsOf mind.setup state) match.gen
@@ -383,14 +380,14 @@ look now@{ mind: { thought, setup }, view } candidate = onward now { candidate, 
 
 -- | 次の手を読み始める。読む深さまで来ていれば終わる。after は、読み終えた手の後の状態。
 onward :: Thinking -> Reading -> (Unit -> State) -> Either Reading Candidate
-onward now@{ mind: { setup }, view, limits } reading after
+onward now@{ mind: { setup }, limits } reading after
   | reading.ply >= reading.plies = Right reading.candidate
   | otherwise =
       Left reading
         { ply = reading.ply + 1
         , state = state
         -- 盤面が広いときは、打った所に近いマスだけを調べる
-        , spots = nearest limits.replySpots view.there setup state reading.candidate.cells
+        , spots = nearest limits.replySpots (present state.board) setup state reading.candidate.cells
         , best = Nothing
         , consider = considering now (reading.ply + 1) state
         }

@@ -1,6 +1,7 @@
 -- | 置く操作。空きマスに駒を置き、一直線に並んだ単語を消す。駒は落ちない。
 -- |
--- | 「ずらすマス」「回すマス」の設定では、そのマスに置くと駒が動き、動いた後の並びで単語を調べる。
+-- | 「ずらすマス」の設定では、そのマスに置くと行か列がマスごと動き、盤面の形が変わる。
+-- | 「回すマス」の設定では周りの正方形の範囲がマスごと回る。どちらも、動いた後の並びで単語を調べる。
 -- |
 -- | 遊び方は2通りある。どちらかは Core.Config の freeLetters で決まる。
 -- |
@@ -18,7 +19,7 @@ module Core.Mode.Place
 
 import Prelude
 
-import Core.Board (Board, Mark, Pos, Supply, Tile, Warp(..), draw, drawMany, empty, gaps, letterAt, put, turnable, vacant, warp)
+import Core.Board (Board, Mark, Pos, Supply, Tile, Warp(..), draw, drawMany, empty, gaps, letterAt, put, reframe, turnFits, vacant, warp)
 import Core.Config (Amount(..), Hand(..), boardShape, freeLetters, less)
 import Core.Dictionary (contains)
 import Core.Random (shuffled)
@@ -29,7 +30,7 @@ import Data.Array as Array
 import Data.Either (Either(..), note)
 import Data.Foldable (foldl)
 import Data.Int as Int
-import Data.Maybe (Maybe(..), fromMaybe, isNothing)
+import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Tuple (Tuple(..))
 import Foreign.Object as Object
 
@@ -71,7 +72,7 @@ start setup supply =
   Tuple hand rest = dealHand setup begun.supply
 
 -- | 仕掛けのマスを決める。始めの空きマスのうち、ずらすマスは shiftRatio、回すマスは rotateRatio の割合(1つ以上)。
--- | 回すマスは、周りの8マスがそろう所だけに置く。仕掛けを使わない設定では乱数を使わないので、
+-- | 回すマスは、回る範囲が盤面に収まる所にだけ置く。仕掛けを使わない設定では乱数を使わないので、
 -- | 盤面や手持ちは、仕掛けがなかった頃と同じになる。
 withMarks :: Setup -> State -> State
 withMarks setup state = turns (shifts state)
@@ -80,16 +81,27 @@ withMarks setup state = turns (shifts state)
   modes = setup.rules.modes.place
   total = Int.toNumber (Array.length (gaps state.board))
 
-  shifts = if shift then add modes.shiftRatio (const true) [ SlideRight, SlideDown, SlideLeft, SlideUp ] else identity
-  turns = if rotate then add modes.rotateRatio (turnable state.board) [ TurnRight, TurnLeft ] else identity
+  shifts = if shift then add modes.shiftRatio (\_ _ -> true) [ SlideRight, SlideDown, SlideLeft, SlideUp ] else identity
+  turns = if rotate then add modes.rotateRatio fit (modes.turnSizes >>= \side -> [ TurnRight side, TurnLeft side ]) else identity
 
-  -- まだ仕掛けのない空きマスのうち、fit なマスに足す。種類は偏らないように順に割り当てる
-  add ratio fit kinds current = current { marks = current.marks <> Array.mapWithIndex assign chosen, supply = current.supply { gen = gen } }
+  fit kind pos = case kind of
+    TurnRight side -> turnFits state.board side pos
+    TurnLeft side -> turnFits state.board side pos
+    _ -> true
+
+  -- まだ仕掛けのない空きマスに足す。種類は無作為な順に並べ、そのマスに合うものを順に割り当てる
+  add ratio suits kinds current = current { marks = current.marks <> Array.mapWithIndex assign chosen, supply = current.supply { gen = gen' } }
     where
-    free = Array.filter (\pos -> fit pos && isNothing (markAt current pos)) (gaps current.board)
+    free = Array.filter (\pos -> isNothing (markAt current pos) && Array.any (\kind -> suits kind pos) kinds) (gaps current.board)
     Tuple order gen = shuffled free current.supply.gen
+    Tuple mixed gen' = shuffled kinds gen
     chosen = Array.take (max 1 (Int.round (total * ratio))) order
-    assign index pos = { pos, warp: fromMaybe SlideRight (kinds !! (index `mod` Array.length kinds)) }
+    assign index pos =
+      let
+        from = index `mod` Array.length mixed
+        turned = Array.drop from mixed <> Array.take from mixed
+      in
+        { pos, warp: fromMaybe SlideRight (Array.find (\kind -> suits kind pos) turned) }
 
 -- | そのマスの仕掛け。
 markAt :: State -> Pos -> Maybe Mark
@@ -133,13 +145,24 @@ write setup state letter pos = do
 -- | 仕掛けのマスなら、置いたところを見せた後で、駒を動かす。駒が変わったマスを通る単語が、
 -- | いくつもの向きに並べば、すべてまとめて成り立つ。
 joined :: Setup -> State -> Pos -> State -> Array Event
-joined setup before pos placed = case newWords setup moved (formed setup before.board moved.board) of
+joined setup before pos placed = case newWords setup moved words of
   Nothing -> shown
   Just { cleared, cells } -> shown <> [ Cleared cleared, Settled (award setup cleared moved { board = without setup cells moved.board }) ]
   where
-  warped = markAt before pos <#> \mark -> placed { board = warp mark placed.board }
-  moved = fromMaybe placed warped
-  shown = [ Moved placed ] <> Array.fromFoldable (Moved <$> warped)
+  warped = markAt before pos <#> \mark -> pulled mark placed
+  moved = maybe placed _.state warped
+  -- 駒が変わったマスを通る、辞書にある単語の並び
+  words = case warped of
+    Nothing -> formed setup before.board moved.board
+    Just { offset } -> formed setup (reframe offset moved.board before.board) moved.board
+  shown = [ Moved placed ] <> Array.fromFoldable (map (Moved <<< _.state) warped)
+
+-- | 仕掛けを動かした状態と、盤面の番号のずれ。仕掛けのマスも、行や列と一緒に動く。
+pulled :: Mark -> State -> { state :: State, offset :: Pos }
+pulled mark state =
+  { state: state { board = board, marks = map (\one -> one { pos = move one.pos }) state.marks }, offset }
+  where
+  { board, move, offset } = warp mark state.board
 
 -- | before から駒が変わったマスを通る、辞書にある単語の並び。
 formed :: Setup -> Board -> Board -> Array Line
@@ -155,9 +178,9 @@ foretell setup state = \pos -> case markAt state pos of
   Just mark -> \letter ->
     -- 動いた後の並びは盤面を作らないと分からない。番号は、盤面のどの駒とも重ならないものを使う
     let
-      board = warp mark (put pos (Just { id: state.supply.nextId, letter }) state.board)
+      { state: after, offset } = pulled mark state { board = put pos (Just { id: state.supply.nextId, letter }) state.board }
     in
-      case newWords setup (state { board = board }) (formed setup state.board board) of
+      case newWords setup after (formed setup (reframe offset after.board state.board) after.board) of
         Nothing -> []
         Just { cleared } -> map _.word cleared.made
   where

@@ -11,6 +11,7 @@ module Core.Board
   , Supply
   , Tile
   , Warp(..)
+  , Warped
   , adjacent
   , cells
   , cellsIn
@@ -26,10 +27,12 @@ module Core.Board
   , placedIn
   , present
   , put
+  , reframe
   , refill
   , remove
   , settle
-  , turnable
+  , turnArea
+  , turnFits
   , warp
   , warpName
   , tileAt
@@ -47,11 +50,13 @@ import Data.Argonaut.Encode (class EncodeJson, encodeJson)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (note)
+import Data.Int as Int
 import Data.Foldable (foldl)
 import Data.Function.Uncurried (Fn2, mkFn2)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing)
 import Data.Ord (abs)
 import Data.Set as Set
+import Data.String (Pattern(..), split)
 import Data.Tuple (Tuple(..))
 import Partial.Unsafe (unsafePartial)
 
@@ -188,66 +193,120 @@ settle indexes board = board { columns = foldl (\columns index -> fromMaybe colu
 
 -- | 仕掛けのマスに置くと起きること。
 -- |
--- | - SlideRight など: そのマスを通る行か列が、その向きに1マスずれる(段は下から数えるので、上は row が増える向き)
--- | - TurnRight、TurnLeft: そのマスを中心にした3×3の8マスが、右回りか左回りに90°回る
-data Warp = SlideRight | SlideLeft | SlideUp | SlideDown | TurnRight | TurnLeft
+-- | - SlideRight など: そのマスを通る行か列が、マスごと、その向きに1マスずれる(段は下から数えるので、上は row が増える向き)
+-- | - TurnRight、TurnLeft: そのマスのまわりの正方形の範囲が、マスごと右回りか左回りに90°回る。数は1辺のマスの数
+data Warp = SlideRight | SlideLeft | SlideUp | SlideDown | TurnRight Int | TurnLeft Int
 
 derive instance Eq Warp
 
 instance Show Warp where
   show = warpName
 
--- | 保存と CSS のクラスで使う名前。
+-- | 保存と CSS のクラスで使う名前。回すマスの大きさは含まない。
 warpName :: Warp -> String
 warpName = case _ of
   SlideRight -> "right"
   SlideLeft -> "left"
   SlideUp -> "up"
   SlideDown -> "down"
-  TurnRight -> "clockwise"
-  TurnLeft -> "counterclockwise"
+  TurnRight _ -> "clockwise"
+  TurnLeft _ -> "counterclockwise"
 
+-- | 保存する形。回すマスは「clockwise-4」のように、大きさを後ろに付ける。
 instance EncodeJson Warp where
-  encodeJson = encodeJson <<< warpName
+  encodeJson kind = encodeJson case kind of
+    TurnRight side -> warpName kind <> "-" <> show side
+    TurnLeft side -> warpName kind <> "-" <> show side
+    _ -> warpName kind
 
 instance DecodeJson Warp where
   decodeJson json = do
-    name <- decodeJson json
-    note (UnexpectedValue json) (Array.find (\one -> warpName one == name) [ SlideRight, SlideLeft, SlideUp, SlideDown, TurnRight, TurnLeft ])
+    text <- decodeJson json
+    let
+      parts = split (Pattern "-") text
+      -- 大きさを付ける前の保存は、3×3だった
+      side = fromMaybe 3 (parts !! 1 >>= Int.fromString)
+    note (UnexpectedValue json)
+      (Array.find (\one -> Just (warpName one) == Array.head parts) [ SlideRight, SlideLeft, SlideUp, SlideDown, TurnRight side, TurnLeft side ])
 
 -- | 仕掛けのマス。pos に駒を置くと warp が起きる。
 type Mark = { pos :: Pos, warp :: Warp }
 
--- | 仕掛けを動かした盤面。駒は空きも一緒に動く。
-warp :: Mark -> Board -> Board
-warp { pos, warp: kind } board = case kind of
-  SlideRight -> cycle sideways (Array.length sideways - 1)
-  SlideLeft -> cycle sideways 1
-  SlideUp -> cycle upward (Array.length upward - 1)
-  SlideDown -> cycle upward 1
-  -- 8マスを右回りに並べてあるので、2つ先へ送ると90°回る
-  TurnRight -> if turnable board pos then cycle (ring pos) 6 else board
-  TurnLeft -> if turnable board pos then cycle (ring pos) 2 else board
+-- | 仕掛けを動かした結果。
+-- |
+-- | - board: 動いた後の盤面
+-- | - move: 前の盤面のマスが、動いた後にどこへ行くか。仕掛けのマスを一緒に動かすのに使う
+-- | - offset: 左や下へはみ出すと盤面の番号がずれる。ずれていないマスの番号に足す数
+type Warped = { board :: Board, move :: Pos -> Pos, offset :: Pos }
+
+-- | 仕掛けを動かす。行、列、正方形の範囲が、駒もマスも欠けもまとめて動く。
+-- | はみ出せば盤面が広がり、端の行や列にマスがなくなれば縮む。どのマスもない所は欠けになる。
+warp :: Mark -> Board -> Warped
+warp { pos, warp: kind } board =
+  { board: foldl (\next { to, tile } -> put to tile next) blanked squares, move, offset }
   where
-  -- ずれる行か列の、欠けていないマス。左から、または下から並べる。欠けは飛ばして次のマスへ送る
-  sideways = Array.filter (exists board) (Array.range 0 (board.size.columns - 1) <#> { column: _, row: pos.row })
-  upward = Array.filter (exists board) (Array.range 0 (board.size.rows - 1) <#> { column: pos.column, row: _ })
-
-  -- line の i 番目のマスに、(i + offset) 番目にあった駒を入れる。端は反対の端につながる
-  cycle line offset = foldl (\next (Tuple to tile) -> put to tile next) board (Array.zip line moved)
+  -- 1つのマスの行き先(盤面の番号をずらす前)
+  shifted at = case kind of
+    SlideRight | at.row == pos.row -> at { column = at.column + 1 }
+    SlideLeft | at.row == pos.row -> at { column = at.column - 1 }
+    SlideUp | at.column == pos.column -> at { row = at.row + 1 }
+    SlideDown | at.column == pos.column -> at { row = at.row - 1 }
+    -- 範囲の左下を (0, 0) とすると、右回りは (x, y) が (y, 端 - x) へ移る
+    TurnRight side -> turned side \x y -> { x: y, y: side - 1 - x }
+    TurnLeft side -> turned side \x y -> { x: side - 1 - y, y: x }
+    _ -> at
     where
-    tiles = map (tileAt board) line
-    moved = Array.drop offset tiles <> Array.take offset tiles
+    turned side rotate =
+      let
+        area = turnArea side pos
+      in
+        if at.column < area.left || at.column > area.right || at.row < area.bottom || at.row > area.top then at
+        else
+          let
+            to = rotate (at.column - area.left) (at.row - area.bottom)
+          in
+            { column: area.left + to.x, row: area.bottom + to.y }
 
--- | 周りの8マス。左上から右回り。
-ring :: Pos -> Array Pos
-ring { column, row } =
-  [ Tuple (-1) 1, Tuple 0 1, Tuple 1 1, Tuple 1 0, Tuple 1 (-1), Tuple 0 (-1), Tuple (-1) (-1), Tuple (-1) 0 ]
-    <#> \(Tuple x y) -> { column: column + x, row: row + y }
+  old = cells board
+  new = map shifted old
+  least part = foldl min top (map part new)
+  most part = foldl max (-top) (map part new)
+  -- どのマスの番号よりも大きい数
+  top = board.size.columns + board.size.rows
+  offset = { column: -(least _.column), row: -(least _.row) }
+  move at = let to = shifted at in { column: to.column + offset.column, row: to.row + offset.row }
+  size = { columns: most _.column + offset.column + 1, rows: most _.row + offset.row + 1 }
+  squares = old <#> \at -> { to: move at, tile: tileAt board at }
+  taken = Set.fromFoldable (map (number <<< _.to) squares)
+  number at = at.row * size.columns + at.column
+  missing = Array.filter (\at -> not (Set.member (number at) taken)) (crossings (whole size))
+  blanked = empty { size, missing }
 
--- | そのマスを中心にして回せるか。周りの8マスがすべて盤面にあること。
-turnable :: Board -> Pos -> Boolean
-turnable board = Array.all (exists board) <<< ring
+-- | pos の回すマスが回す、1辺 side マスの範囲。3×3なら pos が中心。
+-- | 2×2と4×4は真ん中のマスがないので、pos は中心のすぐ左下になる。
+turnArea :: Int -> Pos -> Area
+turnArea side { column, row } = { left, right: left + side - 1, bottom, top: bottom + side - 1 }
+  where
+  left = column - (side - 1) / 2
+  bottom = row - (side - 1) / 2
+
+-- | 範囲が盤面の中に収まるか。回すマスは、始めに収まる所にだけ作る。
+turnFits :: Board -> Int -> Pos -> Boolean
+turnFits { size } side pos =
+  let
+    area = turnArea side pos
+  in
+    area.left >= 0 && area.bottom >= 0 && area.right < size.columns && area.top < size.rows
+
+-- | before の駒を、マスの番号を offset だけずらして、like と同じ形の盤面に写す。
+-- | 盤面の番号がずれた前後で、駒が動いたマスを比べるのに使う。
+reframe :: Pos -> Board -> Board -> Board
+reframe offset like before
+  | offset == { column: 0, row: 0 } && like.size == before.size = before
+  | otherwise = like
+      { columns = Array.range 0 (like.size.columns - 1) <#> \column ->
+          Array.range 0 (like.size.rows - 1) <#> \row -> tileAt before { column: column - offset.column, row: row - offset.row }
+      }
 
 -- | 駒を1個引く。補充が尽きていれば Nothing。
 draw :: Array TileWeight -> Supply -> Maybe (Tuple Tile Supply)

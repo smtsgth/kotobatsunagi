@@ -253,11 +253,12 @@ type BoardChoices = { least :: Int, most :: Int, presets :: Array BoardSize }
 -- | - filledRatio: 始めに駒を置いておくマスの割合
 -- | - shiftRatio: 「ずらすマス」の設定で、始めの空きマスのうち、ずらすマスにする割合
 -- | - rotateRatio: 「回すマス」の設定で、始めの空きマスのうち、回すマスにする割合
+-- | - turnSizes: 回すマスが回す範囲の、1辺のマスの数。マスごとに、この中のどれかになる
 -- | - lettersPerGap: 好きな文字を置くときに置ける数。最初の空きマス1つ当たり
 type Modes =
   { trace :: { hintLetters :: Int }
   , swap :: { minWordLength :: Int, maxChain :: Int, redraws :: Int }
-  , place :: { filledRatio :: Number, lettersPerGap :: Number, shiftRatio :: Number, rotateRatio :: Number }
+  , place :: { filledRatio :: Number, lettersPerGap :: Number, shiftRatio :: Number, rotateRatio :: Number, turnSizes :: Array Int }
   }
 
 -- | 得点は、文字数の exponent 乗に coefficient を掛けたもの。

@@ -1349,13 +1349,14 @@ test("ずらすマスに置くと駒が矢印の向きにずれ、仕掛けの�
   await page.locator("#confirm").click();
   await ready(page);
   await settled(page);
+  // 置いた行がマスごと右へ1マスずれる。右端からはみ出れば、盤面が1列広がる
   const [tile] = await readTiles(page);
-  const size = (await page.locator("#board").boundingBox()).width / 5;
-  // 右へ1マス。右端からは左端へ回る
-  const expected = from.x + from.width / 2 + size;
-  const right = (await page.locator("#board").boundingBox()).x + size * 5;
-  expect(Math.abs(tile.x - (expected > right ? expected - size * 5 : expected))).toBeLessThan(3);
-
+  const board = await page.locator("#board").boundingBox();
+  const columns = await page.locator("#board").evaluate((element) => Number(getComputedStyle(element).getPropertyValue("--columns")));
+  const size = board.width / columns;
+  const cell = Math.floor((tile.x - board.x) / size);
+  expect(cell).toBe(tile.column);
+  await expect(page.locator(".cell")).toHaveCount(30);
   const signs = () => page.locator(".warp").evaluateAll((found) => found.map((one) => one.className));
   const before = await signs();
   await page.reload();

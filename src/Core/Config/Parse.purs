@@ -185,7 +185,8 @@ parseRules = parseFile files.rules \at json -> do
     lettersPerGap <- key "lettersPerGap" (satisfying (_ > 0.0) messages.positive number) at json
     shiftRatio <- key "shiftRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) messages.ratio number) at json
     rotateRatio <- key "rotateRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) messages.ratio number) at json
-    pure { filledRatio, lettersPerGap, shiftRatio, rotateRatio }
+    turnSizes <- key "turnSizes" (array (within 2 limits.boardSide)) at json
+    pure { filledRatio, lettersPerGap, shiftRatio, rotateRatio, turnSizes }
 
   scoreOf at json = do
     exponent <- key "exponent" (within 0 limits.scoreExponent) at json

@@ -38,22 +38,25 @@ spec = describe "Core.Board" do
     drawn (settle (everyColumn board) board) `shouldEqual` [ "×.×", "い×.", "え..", "×.う", "おあ×" ]
     drawn result.board `shouldEqual` [ "×ん×", "い×ん", "えんん", "×んう", "おあ×" ]
 
-  it "ずらすマスは、行か列を空きも一緒に1マスずらし、端は反対の端に入り、欠けは飛ばす" do
+  it "ずらすマスは、行か列をマスごと動かし、はみ出れば盤面が広がり、戻れば縮む" do
     let
       board = boardOf [ "かき×", "さ.す", "たちつ" ]
-      moved kind pos = drawn (warp { pos, warp: kind } board)
-    moved SlideRight (at 0 1) `shouldEqual` [ "かき×", "すさ.", "たちつ" ]
-    moved SlideLeft (at 0 1) `shouldEqual` [ "かき×", ".すさ", "たちつ" ]
-    moved SlideUp (at 0 0) `shouldEqual` [ "さき×", "た.す", "かちつ" ]
-    moved SlideDown (at 2 0) `shouldEqual` [ "かき×", "さ.つ", "たちす" ]
+      moved kind pos = drawn (warp { pos, warp: kind } board).board
+    moved SlideRight (at 0 1) `shouldEqual` [ "かき××", "×さ.す", "たちつ×" ]
+    moved SlideLeft (at 0 1) `shouldEqual` [ "×かき×", "さ.す×", "×たちつ" ]
+    moved SlideUp (at 0 0) `shouldEqual` [ "か××", "さき×", "た.す", "×ちつ" ]
+    moved SlideDown (at 2 0) `shouldEqual` [ "かき×", "さ.×", "たちす", "××つ" ]
+    let back = warp { pos: at 1 1, warp: SlideLeft } (warp { pos: at 0 1, warp: SlideRight } board).board
+    drawn back.board `shouldEqual` drawn board
 
-  it "回すマスは、周りの8マスを90°回し、8マスがそろわなければ何もしない" do
+  it "回すマスは、正方形の範囲を欠けも含めてマスごと90°回す" do
     let
       board = boardOf [ "あいう", "え.お", "かきく" ]
-      moved kind pos = drawn (warp { pos, warp: kind } board)
-    moved TurnRight (at 1 1) `shouldEqual` [ "かえあ", "き.い", "くおう" ]
-    moved TurnLeft (at 1 1) `shouldEqual` [ "うおく", "い.き", "あえか" ]
-    moved TurnRight (at 0 0) `shouldEqual` drawn board
+      moved kind pos = drawn (warp { pos, warp: kind } board).board
+    moved (TurnRight 3) (at 1 1) `shouldEqual` [ "かえあ", "き.い", "くおう" ]
+    moved (TurnLeft 3) (at 1 1) `shouldEqual` [ "うおく", "い.き", "あえか" ]
+    moved (TurnRight 2) (at 0 0) `shouldEqual` [ "あいう", "かえお", "き.く" ]
+    drawn (warp { pos: at 0 0, warp: TurnRight 2 } (boardOf [ "あ×う", "かき×" ])).board `shouldEqual` [ "かあう", "き××" ]
 
   it "weight が 0 の文字は出ない" do
     let result = refill weights blank (supplyOf Unlimited 7)

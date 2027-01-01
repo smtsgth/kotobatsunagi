@@ -73,7 +73,7 @@
   "modes": {
     "trace": { "hintLetters": 2 },
     "swap": { "minWordLength": 3, "maxChain": 10, "redraws": 5 },
-    "place": { "filledRatio": 0.5, "lettersPerGap": 1, "shiftRatio": 0.25, "rotateRatio": 0.15 }
+    "place": { "filledRatio": 0.5, "lettersPerGap": 1, "shiftRatio": 0.25, "rotateRatio": 0.15, "turnSizes": [2, 3, 4] }
   },
   "maxWordLength": 8,
   "score": { "exponent": 2, "coefficient": 10 },
