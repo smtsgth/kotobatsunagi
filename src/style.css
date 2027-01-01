@@ -142,6 +142,9 @@ dl, dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #word .spelled { height: 100%; display: grid; place-items: center; font: 700 min(30px, var(--meaning-height) - 4px)/1 var(--text-font); }
 /* 作った単語の意味。欄に収まらない分は、UI/Play.purs が画面に分けて順に見せる */
 #word .meaning { height: 100%; padding: 0 8px; display: flex; flex-direction: column; overflow-y: auto; font: 14px/var(--meaning-line) var(--text-font); }
+/* 簡素な意味の1つ。文字の大きさは UI/BriefLine.js が決める */
+brief-line { display: block; }
+brief-line.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--most); overflow: hidden; }
 /* 収まるかを測るための、見えない写し */
 #word .probe { position: absolute; inset: 0; visibility: hidden; }
 #word .meaning:focus-visible { outline: var(--focus-line) var(--ink); }

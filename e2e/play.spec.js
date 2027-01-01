@@ -91,11 +91,11 @@ test("引用した意味には出典の名前が付き、設定で出典とラ�
   await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: "ねこ 猫:身軽な動物@k/根粉:根の粉\n" }));
   await openWithCats(page);
   await makeCat(page);
-  await expect(page.locator("#word p")).toHaveText(["猫: 身軽な動物(ウィクショナリー)", "根粉: 根の粉"]);
+  await expect(page.locator("#word p")).toHaveText(["猫: 身軽な動物(Wiktionary)", "根粉: 根の粉"]);
   await ready(page);
   await press(page, "pause", "prefs");
   const sources = page.getByRole("group", { name: "単語の意味の出典" });
-  await expect(sources.locator("li")).toHaveText([/^日本語WordNet/, "ウィクショナリー / CC BY-SA 4.0", "ウィキペディア / CC BY-SA 4.0"]);
+  await expect(sources.locator("li")).toHaveText([/^日本語WordNet/, "Wiktionary / CC BY-SA 4.0", "Wikipedia / CC BY-SA 4.0"]);
   await expect(sources.getByRole("link", { name: "CC BY-SA 4.0" }).first()).toHaveAttribute("href", /^https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\//);
 });
 
@@ -105,22 +105,50 @@ test("単語の説明は、くわしいものと簡素なものを、プレイ�
   await openWithCats(page);
   await makeCat(page);
   const shown = page.locator("#word p");
-  await expect(shown).toHaveText(["猫: 身軽な動物。人に飼われる。(ウィクショナリー)", "根粉: （主に）根の粉である"]);
+  await expect(shown).toHaveText(["猫: 身軽な動物。人に飼われる。(Wiktionary)", "根粉: （主に）根の粉である"]);
   await ready(page);
   await press(page, "pause", "prefs");
   await choose(page, "単語の説明", "簡素");
   await press(page, "close", "back");
-  await expect(shown).toHaveText(["猫: 身軽な動物(ウィクショナリー)", "根粉: 主に根の粉"]);
+  await expect(shown).toHaveText(["猫: 身軽な動物(Wiktionary)", "根粉: 主に根の粉"]);
   await press(page, "pause", "prefs");
   await choose(page, "単語の説明", "くわしい");
   await press(page, "close", "back");
-  await expect(shown).toHaveText(["猫: 身軽な動物。人に飼われる。(ウィクショナリー)", "根粉: （主に）根の粉である"]);
+  await expect(shown).toHaveText(["猫: 身軽な動物。人に飼われる。(Wiktionary)", "根粉: （主に）根の粉である"]);
   await press(page, "pause", "prefs");
   await choose(page, "単語の説明", "簡素");
   await press(page, "close", "quit", "yes");
   // 終わった後の一覧も、選んだほうで出る
-  await expect(page.getByRole("dialog").locator("li p")).toHaveText(["猫: 身軽な動物(ウィクショナリー)", "根粉: 主に根の粉"]);
+  await expect(page.getByRole("dialog").locator("li p")).toHaveText(["猫: 身軽な動物(Wiktionary)", "根粉: 主に根の粉"]);
   await expectKept(page, "単語の説明", "簡素");
+});
+
+test("簡素な意味は、収められれば1行に、長くても2行に収まる", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  // 1行に少し足りない、2行に少し足りない、読点で省く、省ける読点がない、の4通り
+  const clause = "色の付いた小さな石を集めて並べ、";
+  const body = ["石:" + "い".repeat(20), "岩:" + "い".repeat(36) + "@k", `砂:${clause.repeat(6)}砂の絵にする遊び@p`, "土:" + "い".repeat(120)];
+  await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: `こねこね 粉:こねる\nねこ ${body.join("/")}\n` }));
+  await page.goto("./");
+  await page.locator("#open-prefs").click();
+  await choose(page, "単語の説明", "簡素");
+  await openWithCats(page);
+  await makeCat(page);
+  await ready(page);
+  await press(page, "pause", "quit", "yes");
+  const lines = page.getByRole("dialog").locator("li brief-line");
+  await expect(lines).toHaveCount(4);
+  const rows = () =>
+    lines.evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().height / parseFloat(getComputedStyle(one).lineHeight))));
+  await expect.poll(rows).toEqual([1, 2, 2, 2]);
+  await expect(lines.nth(0)).toHaveText("石: " + "い".repeat(20));
+  await expect(lines.nth(1)).toHaveText("岩: " + "い".repeat(36) + "(Wiktionary)");
+  // 省くのは前のほうだけで、書き方、何のことか、出典は残る
+  await expect(lines.nth(2)).toHaveText(/^砂: …(?:色の付いた小さな石を集めて並べ、)+砂の絵にする遊び\(Wikipedia\)$/);
+  await expect(lines.nth(3)).toHaveText(/^土: い+…$/);
+  // 広い画面にすると、収まる分だけ大きい文字に戻る
+  await page.setViewportSize({ width: 800, height: 800 });
+  await expect.poll(() => lines.nth(0).evaluate((one) => getComputedStyle(one).fontSize)).toBe("13px");
 });
 
 test("意味を読み込めなくても遊べる", async ({ page }) => {

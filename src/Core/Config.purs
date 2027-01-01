@@ -349,6 +349,9 @@ type Ui =
   , designShift :: Int
   -- | 「取り混ぜ」の見本に並べる柄の数
   , designSamples :: Int
+  -- | 簡素な意味の1つを収める行の数と、そのために小さくする文字の下限(px)
+  , briefRows :: Int
+  , briefLeastPx :: Int
   }
 
 -- | text.json の中身。画面に出す文言で、{ } の部分は Core.Bundled の fill が値に置き換える。

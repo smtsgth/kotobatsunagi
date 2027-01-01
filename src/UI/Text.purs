@@ -2,6 +2,7 @@
 -- | 言葉そのものは text.json にあり、ここには組み立て方だけを書く。
 module UI.Text
   ( Cell
+  , Line
   , boardText
   , controlText
   , clockText
@@ -15,6 +16,7 @@ module UI.Text
   , hintsText
   , directionsText
   , keepText
+  , lineText
   , rotateText
   , shiftText
   , minWordLengthText
@@ -181,21 +183,33 @@ entryText text entry = fill text.recordLine
   , Tuple "date" entry.date
   ]
 
+-- | 単語の意味の1つ。説明の前(書き方)と後(出典)は、説明を短くするときも残すので、分けて持つ。
+type Line = { head :: String, body :: String, tail :: String }
+
+-- | 意味の1つを、つなげた文にする。
+lineText :: Line -> String
+lineText { head, body, tail } = head <> body <> tail
+
 -- | 単語の意味。同じ読みの語が複数あれば、1つに1行ずつ返す。
-explanation :: Text -> Glossary -> String -> Array String
+explanation :: Text -> Glossary -> String -> Array Line
 explanation text glossary word = case glossary of
-  Loading -> [ text.meaningLoading ]
-  Unavailable -> [ text.meaningFailed ]
+  Loading -> [ only text.meaningLoading ]
+  Unavailable -> [ only text.meaningFailed ]
   Ready meanings -> case lookup meanings word of
-    [] -> [ fill text.meaningNone [ Tuple "word" word ] ]
+    [] -> [ only (fill text.meaningNone [ Tuple "word" word ]) ]
     entries -> case Array.mapMaybe explained entries of
-      [] -> [ fill text.meaningFormsOnly [ Tuple "forms" (joinWith text.separator (map _.form entries)) ] ]
+      [] -> [ only (fill text.meaningFormsOnly [ Tuple "forms" (joinWith text.separator (map _.form entries)) ]) ]
       known -> known
   where
   -- 引用した意味には、出典の名前を添える
   explained { form, meaning, source } = meaning <#> \words -> case source of
-    Nothing -> fill text.meaning [ Tuple "form" form, Tuple "meaning" words ]
-    Just name -> fill text.meaningQuoted [ Tuple "form" form, Tuple "meaning" words, Tuple "source" name ]
+    Nothing -> around words text.meaning [ Tuple "form" form ]
+    Just name -> around words text.meaningQuoted [ Tuple "form" form, Tuple "source" name ]
+  only body = { head: "", body, tail: "" }
+  -- 文言を {meaning} の前と後に分ける
+  around body template values = case split (Pattern "{meaning}") template of
+    [ head, tail ] -> { head: fill head values, body, tail: fill tail values }
+    _ -> only (fill template (Array.snoc values (Tuple "meaning" body)))
 
 -- | 遊び方の図の1マス。letter が Nothing なら空き、marked は光っている駒。
 type Cell = { letter :: Maybe String, marked :: Boolean }

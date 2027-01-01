@@ -9,7 +9,7 @@ import Data.Foldable (sum)
 import Data.String (joinWith)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
-import UI.Pages (paginate)
+import UI.Pages (pack, paginate)
 
 spec :: Spec Unit
 spec = describe "UI.Pages" do
@@ -31,6 +31,11 @@ spec = describe "UI.Pages" do
     pages <- split [ long ]
     joinWith "" (join pages) `shouldEqual` long
     map (map (Array.length <<< letters)) pages `shouldEqual` [ [ 30 ], [ 30 ], [ 30 ], [ 10 ] ]
+
+  it "途中で切らない並びでは、収まらない行だけを1画面にする" do
+    let packed = pack \lines -> pure (sum lines <= 3)
+    packed [ 1, 1, 1, 2, 5, 1, 2 ] >>= shouldEqual [ [ 1, 1, 1 ], [ 2 ], [ 5 ], [ 1, 2 ] ]
+    packed [] >>= shouldEqual []
 
   it "1文字も入らない欄では、分けずに出す" do
     paginate (const (pure false)) [ "猫: 動物", "根粉" ] >>= shouldEqual [ [ "猫: 動物" ], [ "根粉" ] ]

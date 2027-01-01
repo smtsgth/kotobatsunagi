@@ -171,6 +171,7 @@ render { loaded, problems, glossary, prefs, settings, versus, records, saved, sc
         { setup
         , text
         , glossary: shortened (Prefs.brief prefs) glossary
+        , brief: Prefs.brief prefs
         , ui: loaded.config.ui
         , versus: loaded.config.versus
         , display: Prefs.display loaded.config.display prefs

@@ -1,7 +1,8 @@
 -- | 欄に収まらない長い文を、順に見せる画面に分ける。
 -- | 収まるかどうかは、呼び出した側が測る。
 module UI.Pages
-  ( paginate
+  ( pack
+  , paginate
   ) where
 
 import Prelude
@@ -11,6 +12,17 @@ import Data.Array ((!!))
 import Data.Array as Array
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.String (Pattern(..), contains, joinWith)
+
+-- | 行の並びを、途中で切らずに、fits を満たす画面に分ける。1つで収まらない行も、そのまま1画面にする。
+pack :: forall a m. Monad m => (Array a -> m Boolean) -> Array a -> m (Array (Array a))
+pack fits = fill []
+  where
+  fill page lines = case Array.uncons lines of
+    Nothing -> pure (if Array.null page then [] else [ page ])
+    Just { head, tail } -> do
+      let longer = Array.snoc page head
+      together <- if Array.null page then pure true else fits longer
+      if together then fill longer tail else Array.cons page <$> fill [ head ] tail
 
 -- | 行の並びを、fits を満たす画面に分ける。どの文字も落とさない。
 -- | 行はなるべく途中で切らず、1つで収まらない行だけを、切りのよい所で分ける。

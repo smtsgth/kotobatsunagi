@@ -52,8 +52,9 @@ import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import UI.Gesture (Gesture, Point)
 import UI.Play.Board (cellLayer, face, position, tileLayer)
+import UI.BriefLine (briefLine)
 import UI.Panel (attr, button, classes, dialog, given, only, question)
-import UI.Text (clockText, counted, explanation, nameText, scoreText, summary, turnLeftText, wordText)
+import UI.Text (Line, clockText, counted, explanation, lineText, nameText, scoreText, summary, turnLeftText, wordText)
 import Web.Event.Event (Event, EventType(..)) as Web
 
 -- --------------------------------------------------------------------- 型
@@ -64,6 +65,8 @@ type Input =
   { setup :: Setup
   , text :: Text
   , glossary :: Glossary
+  -- 意味を簡素な説明で出すか。glossary は、その説明を引くようになっている
+  , brief :: Boolean
   , ui :: Ui
   , versus :: VersusInfo
   , display :: Display
@@ -155,7 +158,7 @@ type State =
   -- 意味を出している単語。最後に単語ができた手の分
   , explained :: Array String
   -- その意味を欄に収まるように分けたものと、今見せている番号
-  , pages :: Array (Array String)
+  , pages :: Array (Array Line)
   , page :: Int
   -- 選んだ表示時間が過ぎて、消したもの
   , faded :: { score :: Boolean, meaning :: Boolean }
@@ -444,22 +447,26 @@ messageView { input: { text, display }, message, unfolded, faded } =
 -- | 収まらない意味は、page の分だけを見せる。意味の表示時間が過ぎても、欄は残す。盤面が動かないようにするため。
 wordView :: forall slots m. Part -> State -> H.ComponentHTML Action slots m
 wordView part state =
-  -- 鍵を変えて要素を作り直し、新しい意味をいつも先頭から見せる
+  -- 鍵を変えて要素を作り直し、新しい意味をいつも先頭から見せる。行の数が変わったときも、収め直す
   HK.div [ HP.id "word", HP.ref wordRef, classes [ placeClass part ] ]
     [ if spelled /= "" then Tuple "spelled" (HH.p [ classes [ "spelled" ] ] [ HH.text spelled ])
-      else Tuple (joinWith " " (state.explained <> [ show state.page ]))
-        (HH.div [ classes [ "meaning" ], HP.tabIndex 0 ] (map (\line -> HH.p_ [ HH.text line ]) meaning))
+      else Tuple (joinWith " " (state.explained <> [ show state.page, show state.input.display.meaning.rows ]))
+        (HH.div [ classes [ "meaning" ], HP.tabIndex 0 ] (map (lineView state.input) meaning))
     ]
   where
   { text } = state.input
   spelled = joinWith "" (Array.mapMaybe (map _.letter <<< tileAt state.game.state.board) (selected state))
   meaning
     | state.faded.meaning = []
-    | Array.null state.explained = [ text.meaningOpening ]
+    | Array.null state.explained = [ { head: "", body: text.meaningOpening, tail: "" } ]
     | otherwise = fromMaybe [] (state.pages !! state.page)
 
+-- | 意味の1つ。簡素な説明は、画面の幅に合わせて1行か2行に収める。
+lineView :: forall slots m. Input -> Line -> H.ComponentHTML Action slots m
+lineView { brief, ui } line = HH.p_ [ if brief then briefLine ui line else HH.text (lineText line) ]
+
 -- | 単語の意味のすべての行。
-meaningLines :: Input -> Array String -> Array String
+meaningLines :: Input -> Array String -> Array Line
 meaningLines { text, glossary } words = Array.nub (words >>= explanation text glossary)
 
 -- | 盤面と、それをのせる枠。盤面が画面より大きいときは、枠の中で動かして見る。
@@ -578,7 +585,7 @@ keyboard { input: { text, setup }, area, keyPage } { pos, letter } =
 
 -- | 終わったときの、得点と作った単語。
 resultPanel :: forall slots m. State -> End -> Array (H.ComponentHTML Action slots m)
-resultPanel { input: { text, glossary, setup }, game: { state: { score, made } }, newBest } end =
+resultPanel { input: input@{ text, setup }, game: { state: { score, made } }, newBest } end =
   [ HH.h2_ [ HH.text heading ]
   , HH.p [ HP.id "result" ] [ HH.text (scoreText text score) ]
   , only newBest (HH.p [ HP.id "new-best" ] [ HH.text text.newBest ])
@@ -586,7 +593,7 @@ resultPanel { input: { text, glossary, setup }, game: { state: { score, made } }
   , if Array.null made then HH.p_ [ HH.text text.resultNoWords ]
     else HH.section_
       [ HH.h3_ [ HH.text text.resultWords ]
-      , HH.ul_ (map (wordLine text glossary) made)
+      , HH.ul_ (map (wordLine input) made)
       ]
   , HH.footer_ [ button "again" Restart text.again, button "to-title" Leave text.toTitle ]
   ]
@@ -595,7 +602,7 @@ resultPanel { input: { text, glossary, setup }, game: { state: { score, made } }
 
 -- | 対戦が終わったときの、勝った人、順位、それぞれが作った単語。
 rankingPanel :: forall slots m. State -> End -> Match -> Array (H.ComponentHTML Action slots m)
-rankingPanel { input: { text, glossary, setup } } end match =
+rankingPanel { input: input@{ text, setup } } end match =
   [ HH.h2 [ HP.id "winner" ]
       [ HH.text case winners match of
           [ { name } ] -> nameText text.winner name
@@ -615,7 +622,7 @@ rankingPanel { input: { text, glossary, setup } } end match =
         , HH.b_ [ HH.text (scoreText text score) ]
         , HH.span_ [ HH.text (counted text.wordCount (Array.length made)) ]
         ]
-    , HH.ul_ (map (wordLine text glossary) made)
+    , HH.ul_ (map (wordLine input) made)
     ]
 
 -- | 終わった理由。
@@ -632,8 +639,8 @@ endText text = case _ of
     OutOfTime -> text.timeUpHeading
 
 -- | 作った単語の1行。得点と意味を添える。
-wordLine :: forall slots m. Text -> Glossary -> WordMade -> H.ComponentHTML Action slots m
-wordLine text glossary { word, points } = HH.li_
+wordLine :: forall slots m. Input -> WordMade -> H.ComponentHTML Action slots m
+wordLine input@{ text, glossary } { word, points } = HH.li_
   ( [ HH.span_ [ HH.text word ], HH.span_ [ HH.text (scoreText text points) ] ]
-      <> map (\words -> HH.p_ [ HH.text words ]) (explanation text glossary word)
+      <> map (lineView input) (explanation text glossary word)
   )

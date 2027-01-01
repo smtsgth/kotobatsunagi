@@ -21,5 +21,7 @@
   "panRatio": 0.7,
   "panMs": 600,
   "designShift": 3,
-  "designSamples": 4
+  "designSamples": 4,
+  "briefRows": 2,
+  "briefLeastPx": 11
 }

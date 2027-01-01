@@ -45,12 +45,13 @@ import Effect.Random (randomInt)
 import Halogen as H
 import Halogen.Query.Event (eventListener)
 import UI.Browser (arrowRoom, fits, followFingers, followWheel, isHidden, isPrimary, letterFonts, panBy, playEffect, reveal, showMiddle, zoomBy, zoomable)
+import UI.BriefLine (fitsBrief)
 import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween, drawnArea, visible)
 import UI.Gesture as Gesture
-import UI.Pages (paginate)
+import UI.Pages (pack, paginate)
 import UI.Play.View (Action(..), End(..), Input, Message, Output(..), Phase(..), Start(..), State, boardRef, meaningLines, render, selected, viewRef, wordRef)
 import UI.Play.View (Input, Output(..), Progress, Start(..)) as View
-import UI.Text (foundText, nameText, openingText, rejectionText)
+import UI.Text (Line, foundText, lineText, nameText, openingText, rejectionText)
 import Web.DOM.Element (DOMRect, Element, getBoundingClientRect)
 import Web.DOM.Element as Element
 import Web.DOM.ParentNode (QuerySelector(..))
@@ -147,7 +148,7 @@ handleAction = case _ of
     let changed = input.display /= before.input.display
     when changed look
     -- 意味は、遊び始めた後で届くこともある
-    when (changed || meaningLines input before.explained /= meaningLines before.input before.explained) repage
+    when (changed || input.brief /= before.input.brief || meaningLines input before.explained /= meaningLines before.input before.explained) repage
 
   Tick -> do
     at <- H.liftEffect clock
@@ -306,10 +307,13 @@ look = do
     (H.modify_ _ { area = now'.area, near = drawnArea ui.spareCells size near now'.area, wide = now'.wide, zoom = now'.zoom })
 
 -- | 単語の意味を、今の欄に収まるように分ける。
-pagesOf :: forall slots m. MonadAff m => Array String -> Run slots m (Array (Array String))
+pagesOf :: forall slots m. MonadAff m => Array String -> Run slots m (Array (Array Line))
 pagesOf words = do
-  lines <- H.gets (\{ input } -> meaningLines input words)
-  H.getRef wordRef >>= maybe (pure [ lines ]) \word -> H.liftEffect (paginate (fits word) lines)
+  input@{ brief, ui } <- H.gets _.input
+  let lines = meaningLines input words
+  H.getRef wordRef >>= maybe (pure [ lines ]) \word -> H.liftEffect
+    if brief then pack (fitsBrief ui word) lines
+    else map (map \body -> { head: "", body, tail: "" }) <$> paginate (fits word) (map lineText lines)
 
 -- | 見せている意味を分け直す。分け方が変われば、先頭から見せる。
 repage :: forall slots m. MonadAff m => Run slots m Unit
