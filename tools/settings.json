@@ -2,6 +2,7 @@
   "simulate": { "count": 100, "firstSeed": 1, "moveLimit": 1000 },
   "versus": { "count": 10, "refill": 30 },
   "gaps": { "from": "ん", "count": 700, "longest": 80, "targets": { "japanese": "dict/japanese.txt", "katakana": "dict/loanwords.txt" } },
+  "rubies": { "analyzer": ["sudachipy", "-m", "C", "-a"], "source": "dict/rubies.txt", "contextLetters": 3, "rounds": 8 },
   "font": {
     "family": "Zen Maru Gothic",
     "source": "node_modules/@expo-google-fonts/zen-maru-gothic/",

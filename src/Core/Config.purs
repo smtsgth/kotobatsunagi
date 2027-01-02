@@ -670,6 +670,8 @@ type DictionaryInfo =
   { wordList :: String
   , easyWordList :: String
   , meaningList :: String
+  , joyoList :: String
+  , rubyList :: String
   , meaningSources :: Array MeaningSource
   }
 

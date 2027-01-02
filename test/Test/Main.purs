@@ -14,6 +14,7 @@ import Test.Core.DisplaySpec as DisplaySpec
 import Test.Core.GameSpec as GameSpec
 import Test.Core.MeaningsSpec as MeaningsSpec
 import Test.Core.RecordsSpec as RecordsSpec
+import Test.Core.RubySpec as RubySpec
 import Test.Core.SoundSpec as SoundSpec
 import Test.Core.VersusSpec as VersusSpec
 import Test.Core.WordsSpec as WordsSpec
@@ -38,6 +39,7 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   GameSpec.spec
   VersusSpec.spec
   RecordsSpec.spec
+  RubySpec.spec
   PrefsSpec.spec
   DisplaySpec.spec
   StorageSpec.spec

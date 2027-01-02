@@ -28,6 +28,7 @@ import Core.Dictionary (Dictionary)
 import Core.Dictionary as Dictionary
 import Core.Meanings (Glossary(..))
 import Core.Meanings as Meanings
+import Core.Ruby as Ruby
 import Data.Array as Array
 import Data.Bifunctor (lmap)
 import Data.Either (Either(..), either)
@@ -101,9 +102,15 @@ loadPictures :: Config -> Effect Unit
 loadPictures { backgrounds, surfaces, designs } =
   keepPictures (map addressOf (Array.mapMaybe _.image backgrounds <> map _.image surfaces <> map _.image designs))
 
--- | 作った単語の意味を読む。なくても遊べるので、失敗しても誤りにはしない。
+-- | 作った単語の意味と、よみを付けるための表を、同時に読む。なくても遊べるので、失敗しても誤りにはしない。
+-- | 表だけが読めなければ、よみのない意味を出す。
 loadMeanings :: Config -> Aff Glossary
-loadMeanings config = either (const Unavailable) (Ready <<< Meanings.parse config.dictionary.meaningSources) <$> runExceptT (fetch config.dictionary.meaningList)
+loadMeanings { dictionary: { meaningList, joyoList, rubyList, meaningSources } } = sequential $
+  ready <$> reading meaningList <*> reading joyoList <*> reading rubyList
+  where
+  reading = parallel <<< runExceptT <<< fetch
+  ready meanings joyo words = either (const Unavailable) (Ready <<< Meanings.parse meaningSources (Ruby.read (orEmpty joyo) (orEmpty words))) meanings
+  orEmpty = either (const "") identity
 
 -- | 失敗するかもしれない計算を、読み込みの途中に挟む。
 except :: forall a. Either (Array String) a -> ExceptT (Array String) Aff a

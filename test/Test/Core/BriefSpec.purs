@@ -7,6 +7,7 @@ import Core.Brief (brief)
 import Core.Config (letters)
 import Core.Dictionary as Dictionary
 import Core.Meanings (lookup, parse)
+import Core.Ruby as Ruby
 import Data.Array as Array
 import Data.Foldable (for_)
 import Data.Maybe (Maybe(..), maybe)
@@ -57,7 +58,7 @@ spec = describe "Core.Brief" do
     { dictionary } <- shipped
     source <- liftEffect (readPublic dictionary.meaningList)
     let
-      meanings = parse dictionary.meaningSources source
+      meanings = parse dictionary.meaningSources (Ruby.read "" "") source
       words = Array.mapMaybe (Array.head <<< split (Pattern " ")) (Dictionary.lines source)
       wrong word meaning = let short = brief word meaning in short == "" || not (within meaning short)
     Array.filter (\word -> Array.any (maybe false (wrong word) <<< _.meaning) (lookup meanings word)) words `shouldEqual` []

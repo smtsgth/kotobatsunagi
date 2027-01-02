@@ -10,7 +10,6 @@ module UI.Browser
   ( ZoomLimits
   , addressOf
   , arrowRoom
-  , fits
   , followFingers
   , followVisibility
   , followWheel
@@ -60,9 +59,6 @@ foreign import renewed :: Effect Unit
 
 -- | 画像を読み、画面を閉じるまで持っておく。
 foreign import keepPictures :: Array String -> Effect Unit
-
--- | 意味の欄に、行の並びがスクロールなしで収まるか。
-foreign import fits :: Element -> Array String -> Effect Boolean
 
 -- | 書体のファイルを読み終えると loadingdone を知らせるもの。
 foreign import letterFonts :: Effect EventTarget

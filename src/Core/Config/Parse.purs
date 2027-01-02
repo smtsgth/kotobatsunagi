@@ -326,8 +326,10 @@ parseDictionaryInfo = parseFile files.dictionary \at json -> do
   wordList <- key "wordList" string at json
   easyWordList <- key "easyWordList" string at json
   meaningList <- key "meaningList" string at json
+  joyoList <- key "joyoList" string at json
+  rubyList <- key "rubyList" string at json
   meaningSources <- key "meaningSources" (array strings) at json
-  pure { wordList, easyWordList, meaningList, meaningSources }
+  pure { wordList, easyWordList, meaningList, joyoList, rubyList, meaningSources }
 
 -- | 縦か横にたどって、すべてのマスに行けるか。
 connected :: Array Pos -> Boolean

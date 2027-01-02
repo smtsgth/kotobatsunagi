@@ -71,6 +71,8 @@
 
 「設定」の「単語の説明」で、説明を「くわしい」(初期値)と「簡素」から選べます。プレイの途中でも切り替えられ、終わった後の一覧にも効きます。「簡素」は、くわしい説明の始めの1文だけにし、かっこの補足や原語などを省いたものです。もともと短い説明は、どちらも同じです。「簡素」の意味は、1つずつ、収められるものは1行に、長くても2行に収めます。まず文字を少し小さくし、それでも収まらない約2%の意味は、前のほうを読点の所で省いて(読点がなければ終わりのほうを省いて)「…」を付けます。
 
+意味と書き方の中で、常用漢字表にない漢字と、表にない読み方をする漢字には、上に小さくよみが付きます(「味噌」の「そ」、「煙草」の「たばこ」)。表にある漢字と読みだけの語には付きません。どの説明でも同じです。
+
 ### 画面の表示
 
 「設定」の「画面の表示」で、プレイ画面の4つの表示の出し方を選べます。プレイの途中でも、「中断」から「設定」を開いて変えられます。
@@ -130,6 +132,7 @@ npm run build    # dist/ に公開用のファイルを作る
 | `npm run versus -- trace 10 30 normal strong` | CPU どうしを10回戦わせ、勝ち数、得点、計算の速さを測る |
 | `npm run dict -- small_lex.csv core_lex.csv` | 単語の一覧を作り直す |
 | `npm run meanings -- wnja-2.1.xml wiktionary.jsonl wikipedia.jsonl small_lex.csv core_lex.csv` | 単語の意味の一覧を作り直す |
+| `npm run rubies` | 意味の文に出る語のよみの一覧を作り直す([作り方](#よみ)) |
 | `npm run gaps -- count` | 意味のない語を数える。`list` で並べ、`add` で書いた意味を入れる([書き方](#意味を書き足す)) |
 | `npm run font` | 画面の文字のフォントを作る。`dev` と `build` の中でも動く |
 | `npm run icon` | `favicon.svg` から PNG のアイコンを作り直す |
@@ -370,7 +373,8 @@ index.html ─ Main ────────────────────
 | `src/Core/Sound.purs` | 譜面を、鳴らす時刻と高さの一覧に直す |
 | `src/Core/Dictionary.purs`、`Dictionary.js` | 単語の一覧の読み込みと、検索に使う木 |
 | `src/Core/Meanings.purs` | 作った単語の意味を引く。ファイルは大きいので、`UI.App` がタイトルを出した後に読む |
-| `src/UI/BriefLine.purs`、`BriefLine.js` | 「簡素」の意味を、画面の幅に合わせて1行か2行に収める |
+| `src/Core/Ruby.purs`、`Ruby.js` | 常用漢字表にない漢字と読み方に、よみを付ける |
+| `src/UI/Meaning.purs`、`Meaning.js` | 意味の1行を、よみを付けて描く。「簡素」の意味は、画面の幅に合わせて1行か2行に収める |
 | `src/Core/Brief.purs`、`Brief.js` | 「簡素」を選んだときに、意味を短くする |
 | `src/Core/Random.purs` | 種から同じ列を返す乱数 |
 | `src/Core/Board.purs` | 盤面と、駒の削除、落下、補充 |
@@ -467,6 +471,23 @@ bzcat jawiki.xml.bz2 | node tools/quotes.mjs wikipedia > wikipedia.jsonl
 npm run meanings -- wnja-2.1.xml wiktionary.jsonl wikipedia.jsonl small_lex.csv core_lex.csv
 ```
 
+### よみ
+
+よみは、語を引くたびに `src/Core/Ruby.js` が付けます。意味の一覧には書いてありません。使うのは次の2つです。
+
+- `public/dict/joyo.txt`: 常用漢字表の漢字と読み、付表の語。表にある読みかどうかを、ここで調べます。音の変わり方(「手紙」の「がみ」)と、送りがなの省き方(「受付」)も、表にある読みとみなします。
+- `public/dict/rubies.txt`: 意味の文に出る、よみの要る語とその読み。約5,000語。
+
+書き方(「慰撫」など)の読みは単語そのものなので、一覧がなくても付きます。文の中の語は読みが書いていないので、[SudachiPy](https://github.com/WorksApplications/SudachiPy) で語に分けて調べます。意味を足したときは、一覧を作り直します。作り直さなくても、一覧にある語にはよみが付きます。
+
+```sh
+pip install sudachipy sudachidict_core
+npm run rubies             # public/dict/rubies.txt を作る
+npm run rubies -- --list   # あわせて、よみの付いていない漢字と、読みを決めきれない文を並べる
+```
+
+SudachiPy の読みが違う語は、`dict/rubies.txt` に正しい読みを書いて作り直します。同じ書き方で読みが2つある語は、多いほうの読みになるので、まれに違うことがあります。中国語の文字や、字の形を説明する文の漢字には付けていません。
+
 ### 意味を書き足す
 
 `npm run gaps` は、元の辞書がなくても、リポジトリのファイルだけで動きます。
@@ -502,6 +523,7 @@ npm run gaps -- add drafts/001.txt    # 書いた意味を確かめて入れる
 
 - 単語の一覧: SudachiDict(Apache License 2.0)。加工の内容は [NOTICE](NOTICE) にあります。
 - 単語の意味: 日本語 WordNet(NICT、Francis Bond ほか。[ライセンス](public/dict/LICENSE-wnja.txt))、日本語版ウィクショナリーと日本語版ウィキペディア(各記事の執筆者。[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.ja))、このゲームのために書いたもの
+- 単語のよみ: 常用漢字表(内閣告示)と、SudachiDict で調べた読み
 - 画面の書体: Zen Maru Gothic(SIL Open Font License 1.1)
 - 曲: 「さくらさくら」は日本古謡、ほかの9曲はこのゲームのために作ったもの
 - 絵と効果音: このゲームのために作ったもの

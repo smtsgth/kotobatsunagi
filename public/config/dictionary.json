@@ -2,6 +2,8 @@
   "wordList": "dict/words.txt",
   "easyWordList": "dict/easy.txt",
   "meaningList": "dict/meanings.txt",
+  "joyoList": "dict/joyo.txt",
+  "rubyList": "dict/rubies.txt",
   "meaningSources": [
     {
       "mark": "n",

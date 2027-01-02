@@ -11,10 +11,10 @@ const readPublic = (path) => readFile(new URL(`./public/${path}`, import.meta.ur
 
 // ブラウザは、前に読んだファイルをしばらく使い回す。更新した直後に、新しいプログラムが前の設定や単語の一覧を
 // 読まないよう、中身から作った印を URL の後ろに付ける。付けて読むのは index.html と src/UI/Browser.js
-const { wordList, easyWordList, meaningList } = JSON.parse(await readPublic(files.dictionary));
+const { wordList, easyWordList, meaningList, joyoList, rubyList } = JSON.parse(await readPublic(files.dictionary));
 const marks = Object.fromEntries(
   await Promise.all(
-    [...Object.values(files), wordList, easyWordList, meaningList].map(async (path) => [
+    [...Object.values(files), wordList, easyWordList, meaningList, joyoList, rubyList].map(async (path) => [
       path,
       createHash("sha256").update(await readPublic(path)).digest("hex").slice(0, 8),
     ]),

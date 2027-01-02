@@ -44,8 +44,8 @@ import Effect.Now (now)
 import Effect.Random (randomInt)
 import Halogen as H
 import Halogen.Query.Event (eventListener)
-import UI.Browser (arrowRoom, fits, followFingers, followWheel, isHidden, isPrimary, letterFonts, panBy, playEffect, reveal, showMiddle, zoomBy, zoomable)
-import UI.BriefLine (fitsBrief)
+import UI.Browser (arrowRoom, followFingers, followWheel, isHidden, isPrimary, letterFonts, panBy, playEffect, reveal, showMiddle, zoomBy, zoomable)
+import UI.Meaning (fits, fitsBrief)
 import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween, drawnArea, visible)
 import UI.Gesture as Gesture
 import UI.Pages (pack, paginate)

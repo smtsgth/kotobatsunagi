@@ -1,3 +1,47 @@
+// 単語の意味を描き、欄に収まるかを測る。
+
+// ------------------------------------------------------------------ よみ
+
+// 文の中の「始め 漢字 区切り よみ 終わり」(Core/Ruby.js が付けた印)を <ruby> にして、element の中身にする
+const marks = /\ufff9([^\ufffa]*)\ufffa([^\ufffb]*)\ufffb/g;
+function write(element, marked) {
+  const parts = [];
+  let from = 0;
+  for (const { 0: whole, 1: kanji, 2: reading, index } of marked.matchAll(marks)) {
+    const ruby = document.createElement("ruby");
+    ruby.append(kanji, document.createElement("rt"));
+    ruby.lastChild.textContent = reading;
+    parts.push(marked.slice(from, index), ruby);
+    from = index + whole.length;
+  }
+  element.replaceChildren(...parts, marked.slice(from));
+}
+
+// くわしい意味の1つ <ruby-text text="…">
+class RubyText extends HTMLElement {
+  static observedAttributes = ["text"];
+  attributeChangedCallback(_name, _old, text) {
+    write(this, text);
+  }
+}
+customElements.define("ruby-text", RubyText);
+
+// 見えない写しを欄に入れ、はみ出さないかを見る。make は、行の1つを p に入れる。入れ終えてから after を呼ぶ
+function inside(word, lines, make, after = () => {}) {
+  const probe = document.createElement("div");
+  probe.className = "meaning probe";
+  const copies = lines.map((line) => make(probe.appendChild(document.createElement("p")), line));
+  word.append(probe);
+  after(copies);
+  const fitting = probe.scrollHeight <= probe.clientHeight;
+  probe.remove();
+  return fitting;
+}
+
+export const fits = (word) => (lines) => () => inside(word, lines, write);
+
+// ----------------------------------------------------------- 簡素な意味
+
 // 「簡素」の意味の1つを、なるべく1行に、長くても決めた行の数に収めて見せる要素 <brief-line>。
 //
 // 何文字入るかは、画面の幅と書体で変わるので、実際に置いて測る。次の順に試し、初めに収まったものを使う。
@@ -44,7 +88,7 @@ class BriefLine extends HTMLElement {
 
   show(body) {
     this.firstChild ?? this.append(document.createElement("span"));
-    this.firstChild.textContent = this.getAttribute("head") + body + this.getAttribute("tail");
+    write(this.firstChild, this.getAttribute("head") + body + this.getAttribute("tail"));
   }
   // 今の行の数。隠れているときは 0
   get rows() {
@@ -106,6 +150,9 @@ function limitOf(element) {
   return field ? Math.max(1, Math.min(most, Math.floor(field.clientHeight / parseFloat(getComputedStyle(field).lineHeight)))) : most;
 }
 
+// 文を1文字ずつに分ける。よみの付いた所は、途中で切らないよう1つにする
+const units = (marked) => marked.match(/\ufff9[^\ufffb]*\ufffb|[^]/gu) ?? [];
+
 // 説明を短くしたものを、省く所の少ない順に並べる。「」やかっこの中では切らない
 function cuts(body) {
   // 「ただし」の文だけが残ると違う意味になるので、その文は先に省く
@@ -119,23 +166,20 @@ function cuts(body) {
     else if ("、。，".includes(main[at]) && depth === 0) found.push(`…${main.slice(at + 1).trim()}${proviso < 0 ? "" : "…"}`);
   }
   // 読点で省くと短くなりすぎるか、読点がないときは、終わりのほうを少しずつ省く
-  const shorter = Array.from({ length: Math.ceil(body.length / 3) - 1 }, (_, n) => `${body.slice(0, -3 * (n + 1))}…`);
-  return [...found.filter((one) => one.length >= 12), ...shorter];
+  const letters = units(body);
+  const shorter = Array.from({ length: Math.ceil(letters.length / 3) - 1 }, (_, n) => `${letters.slice(0, -3 * (n + 1)).join("")}…`);
+  return [...found.filter((one) => units(one).length >= 12), ...shorter];
 }
 
-// 見えない写しを欄に入れ、はみ出さないかを見る
-export const fitsBriefImpl = (limits) => (word) => (lines) => () => {
-  const probe = document.createElement("div");
-  probe.className = "meaning probe";
-  const copies = lines.map((line) => {
-    const copy = document.createElement("brief-line");
-    for (const [name, value] of Object.entries({ ...line, ...limits })) copy.setAttribute(name, value);
-    probe.appendChild(document.createElement("p")).append(copy);
-    return copy;
-  });
-  word.append(probe);
-  fitLines(copies);
-  const inside = probe.scrollHeight <= probe.clientHeight;
-  probe.remove();
-  return inside;
-};
+export const fitsBriefImpl = (limits) => (word) => (lines) => () =>
+  inside(
+    word,
+    lines,
+    (paragraph, line) => {
+      const copy = document.createElement("brief-line");
+      for (const [name, value] of Object.entries({ ...line, ...limits })) copy.setAttribute(name, value);
+      paragraph.append(copy);
+      return copy;
+    },
+    fitLines,
+  );

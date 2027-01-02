@@ -52,9 +52,9 @@ import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import UI.Gesture (Gesture, Point)
 import UI.Play.Board (cellLayer, face, position, tileLayer)
-import UI.BriefLine (briefLine)
+import UI.Meaning (briefLine, fullLine)
 import UI.Panel (attr, button, classes, dialog, given, only, question)
-import UI.Text (Line, clockText, counted, explanation, lineText, nameText, scoreText, summary, turnLeftText, wordText)
+import UI.Text (Line, clockText, counted, explanation, nameText, scoreText, summary, turnLeftText, wordText)
 import Web.Event.Event (Event, EventType(..)) as Web
 
 -- --------------------------------------------------------------------- 型
@@ -463,7 +463,7 @@ wordView part state =
 
 -- | 意味の1つ。簡素な説明は、画面の幅に合わせて1行か2行に収める。
 lineView :: forall slots m. Input -> Line -> H.ComponentHTML Action slots m
-lineView { brief, ui } line = HH.p_ [ if brief then briefLine ui line else HH.text (lineText line) ]
+lineView { brief, ui } line = HH.p_ [ if brief then briefLine ui line else fullLine line ]
 
 -- | 単語の意味のすべての行。
 meaningLines :: Input -> Array String -> Array Line

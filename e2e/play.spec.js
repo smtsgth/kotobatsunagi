@@ -123,12 +123,29 @@ test("単語の説明は、くわしいものと簡素なものを、プレイ�
   await expectKept(page, "単語の説明", "簡素");
 });
 
+test("意味の中の、常用漢字表にない漢字と読み方には、漢字の上によみが付く", async ({ page }) => {
+  await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: "ねこ 猫:味噌と醤油の、煙草の匂い/根粉:根の粉\n" }));
+  await openWithCats(page);
+  await makeCat(page);
+  const rubies = (place) => place.locator("ruby").evaluateAll((all) => all.map(({ firstChild, lastChild }) => `${firstChild.textContent}|${lastChild.textContent}`));
+  // 「根」は「ね」、「粉」は「こ」と読む、表にある漢字なので付かない
+  const expected = ["噌|そ", "醤|しょう", "煙草|たばこ"];
+  await expect.poll(() => rubies(page.locator("#word"))).toEqual(expected);
+  await ready(page);
+  await press(page, "pause", "prefs");
+  await choose(page, "単語の説明", "簡素");
+  await press(page, "close", "back");
+  await expect.poll(() => rubies(page.locator("#word"))).toEqual(expected);
+  await press(page, "pause", "quit", "yes");
+  await expect.poll(() => rubies(page.getByRole("dialog"))).toEqual(expected);
+});
+
 test("簡素な意味は、収められれば1行に、長くても2行に収まる", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   // 1行に少し足りない、2行に少し足りない、読点で省く、省ける読点がない、の4通り
   const clause = "色の付いた小さな石を集めて並べ、";
-  const body = ["石:" + "い".repeat(20), "岩:" + "い".repeat(36) + "@k", `砂:${clause.repeat(6)}砂の絵にする遊び@p`, "土:" + "い".repeat(120)];
-  await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: `こねこね 粉:こねる\nねこ ${body.join("/")}\n` }));
+  const body = ["あ:" + "い".repeat(20), "い:" + "い".repeat(36) + "@k", `う:${clause.repeat(6)}砂の絵にする遊び@p`, "え:" + "い".repeat(120)];
+  await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: `こねこね あ:こねる\nねこ ${body.join("/")}\n` }));
   await page.goto("./");
   await page.locator("#open-prefs").click();
   await choose(page, "単語の説明", "簡素");
@@ -141,11 +158,11 @@ test("簡素な意味は、収められれば1行に、長くても2行に収ま
   const rows = () =>
     lines.evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().height / parseFloat(getComputedStyle(one).lineHeight))));
   await expect.poll(rows).toEqual([1, 2, 2, 2]);
-  await expect(lines.nth(0)).toHaveText("石: " + "い".repeat(20));
-  await expect(lines.nth(1)).toHaveText("岩: " + "い".repeat(36) + "(Wiktionary)");
+  await expect(lines.nth(0)).toHaveText("あ: " + "い".repeat(20));
+  await expect(lines.nth(1)).toHaveText("い: " + "い".repeat(36) + "(Wiktionary)");
   // 省くのは前のほうだけで、書き方、何のことか、出典は残る
-  await expect(lines.nth(2)).toHaveText(/^砂: …(?:色の付いた小さな石を集めて並べ、)+砂の絵にする遊び\(Wikipedia\)$/);
-  await expect(lines.nth(3)).toHaveText(/^土: い+…$/);
+  await expect(lines.nth(2)).toHaveText(/^う: …(?:色の付いた小さな石を集めて並べ、)+砂の絵にする遊び\(Wikipedia\)$/);
+  await expect(lines.nth(3)).toHaveText(/^え: い+…$/);
   // 広い画面にすると、収まる分だけ大きい文字に戻る
   await page.setViewportSize({ width: 800, height: 800 });
   await expect.poll(() => lines.nth(0).evaluate((one) => getComputedStyle(one).fontSize)).toBe("13px");
@@ -1194,12 +1211,12 @@ test("得点と意味の行の数を選ぶと、欄の高さが変わり、画�
   const after = await boxes(page, "word", "message");
   expect(before.message.height).toBe(24);
   expect(after.message.height).toBe(72);
-  expect(after.word.height).toBe(107);
+  expect(after.word.height).toBe(117);
   expect(await pageOverflow(page)).toEqual([0, 0]);
   await press(page, "pause", "prefs");
   await setDisplay(page, { "meaning-rows": "1行" });
   await press(page, "close", "back");
-  expect((await boxes(page, "word")).word.height).toBe(23);
+  expect((await boxes(page, "word")).word.height).toBe(29);
   // つないでいる途中の文字も、1行の欄に収まる
   await hold(page, ...(await findCat(page)));
   const [letters, room] = await page.locator("#word").evaluate((word) => [parseFloat(getComputedStyle(word.querySelector(".spelled")).fontSize), word.clientHeight]);
@@ -1208,7 +1225,7 @@ test("得点と意味の行の数を選ぶと、欄の高さが変わり、画�
 });
 
 test("得点と意味は、選んだ時間が過ぎると消え、次の単語でまた出る", async ({ page }) => {
-  await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: "こねこね 粉:こねる\nねこ 猫:動物\n" }));
+  await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: "こねこね こな:こねる\nねこ 猫:動物\n" }));
   await openWithCats(page);
   await press(page, "pause", "prefs");
   await setSeconds(page, "score", 10);
@@ -1233,7 +1250,7 @@ test("得点と意味は、選んだ時間が過ぎると消え、次の単語�
   for (const tile of path.slice(1)) await page.mouse.move(tile.x, tile.y, { steps: 5 });
   await page.mouse.up();
   await expect(page.locator("#message")).toHaveText("「こねこね」 +160点");
-  await expect(page.locator("#word")).toHaveText("粉: こねる");
+  await expect(page.locator("#word")).toHaveText("こな: こねる");
 });
 
 test("得点と意味の時間を0.1秒ずつ選べ、開き直しても残る。前に秒数で選んだ保存も使える", async ({ page }) => {

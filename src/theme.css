@@ -41,14 +41,15 @@
   --shade: rgb(0 0 0 / 0.55);
   /* chrome-height は、盤面以外の部品が縦に使う高さ。残りに盤面が収まるように駒の大きさを決める */
   --page-margin: 16px;
-  --chrome-height: 326px;
-  --chrome-height-place: 304px;
-  --chrome-height-versus: 332px;
-  --chrome-height-versus-place: 288px;
-  /* 作った単語の意味の1行の高さと、それを出す欄の高さ */
-  --meaning-line: 21px;
-  --word-height: 66px;
-  --word-height-place: 44px;
+  --chrome-height: 333px;
+  --chrome-height-place: 311px;
+  --chrome-height-versus: 339px;
+  --chrome-height-versus-place: 295px;
+  /* 作った単語の意味の1行の高さと、それを3行か2行出す欄の高さ。欄には、始めの行の上によみが入る分(--ruby-room)も要る */
+  --meaning-line: 22px;
+  --ruby-room: 4px;
+  --word-height: 73px;
+  --word-height-place: 51px;
   /* 矢印のボタンを出すとき、残りの手の段が高くなる分(24px)と、枠の下の縁の分(--board-room) */
   --pan-height: 34px;
   /* 部品の最大の幅。中身、重ねる画面の板、文字を選ぶ一覧、設定を読めないときの説明 */

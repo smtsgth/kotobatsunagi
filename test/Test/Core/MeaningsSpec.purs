@@ -4,6 +4,7 @@ import Prelude
 
 import Core.Dictionary as Dictionary
 import Core.Meanings (Glossary(..), lookup, parse, shortened)
+import Core.Ruby as Ruby
 import Data.Array as Array
 import Data.Maybe (Maybe(..), isJust, isNothing)
 import Data.String (Pattern(..), split)
@@ -13,16 +14,20 @@ import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
 import Tools.Files (readDictionary, readPublic)
 
+-- よみを付けない表
+plain :: Ruby.Rubies
+plain = Ruby.read "" ""
+
 spec :: Spec Unit
 spec = describe "Core.Meanings" do
   it "同じ読みの語を、書かれた順に返す" do
-    let meanings = parse [] "はし 橋:川に掛けるもの/箸:食べ物を挟む棒\nはしら 柱:支える木\nのみち 野道/野路\n"
+    let meanings = parse [] plain "はし 橋:川に掛けるもの/箸:食べ物を挟む棒\nはしら 柱:支える木\nのみち 野道/野路\n"
     lookup meanings "はし" `shouldEqual`
       [ { form: "橋", meaning: Just "川に掛けるもの", source: Nothing }, { form: "箸", meaning: Just "食べ物を挟む棒", source: Nothing } ]
     lookup meanings "はしら" `shouldEqual` [ { form: "柱", meaning: Just "支える木", source: Nothing } ]
 
   it "意味のない語は書き方だけを、一覧にない語は空を返す" do
-    let meanings = parse [] "のみち 野道/野路\nはしら 柱:支える木\n"
+    let meanings = parse [] plain "のみち 野道/野路\nはしら 柱:支える木\n"
     lookup meanings "のみち" `shouldEqual` [ { form: "野道", meaning: Nothing, source: Nothing }, { form: "野路", meaning: Nothing, source: Nothing } ]
     lookup meanings "はし" `shouldEqual` []
     lookup meanings "んん" `shouldEqual` []
@@ -30,14 +35,14 @@ spec = describe "Core.Meanings" do
   it "引用した意味には、出典の名前が付く" do
     let
       source = { mark: "k", name: "辞典", url: "", license: "", licenseUrl: "" }
-      meanings = parse [ source ] "はし 橋:川に掛けるもの@k/箸:食べ物を挟む棒\n"
+      meanings = parse [ source ] plain "はし 橋:川に掛けるもの@k/箸:食べ物を挟む棒\n"
     lookup meanings "はし" `shouldEqual`
       [ { form: "橋", meaning: Just "川に掛けるもの", source: Just "辞典" }, { form: "箸", meaning: Just "食べ物を挟む棒", source: Nothing } ]
 
   it "簡素な説明に切り替えられ、出典はそのまま付き、元にも戻せる" do
     let
       source = { mark: "k", name: "辞典", url: "", license: "", licenseUrl: "" }
-      glossary = Ready (parse [ source ] "はし 橋:川に掛けるもの。また、その工事。@k/箸\n")
+      glossary = Ready (parse [ source ] plain "はし 橋:川に掛けるもの。また、その工事。@k/箸\n")
       found = case _ of
         Ready meanings -> lookup meanings "はし"
         _ -> []
@@ -51,7 +56,7 @@ spec = describe "Core.Meanings" do
     easy <- liftEffect (readPublic config.dictionary.easyWordList)
     dictionary <- liftEffect (readDictionary config)
     let
-      meanings = parse config.dictionary.meaningSources source
+      meanings = parse config.dictionary.meaningSources plain source
       listed = Array.mapMaybe (Array.head <<< split (Pattern " ")) (Dictionary.lines source)
       explained word = Array.any (isJust <<< _.meaning) (lookup meanings word)
       -- 「@」の後の印が、どれも dictionary.json の出典にあること

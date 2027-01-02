@@ -7,7 +7,7 @@ module UI.Pages
 
 import Prelude
 
-import Core.Config (letters)
+import Core.Ruby (units)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
@@ -37,7 +37,7 @@ paginate fits = fill []
       if together then fill (Array.snoc page head) tail
       else if not (Array.null page) then Array.cons page <$> fill [] lines
       else do
-        pieces <- split (letters head)
+        pieces <- split (units head)
         case Array.unsnoc pieces of
           Nothing -> fill [] tail
           Just { init, last } -> (map Array.singleton init <> _) <$> fill [ last ] tail
