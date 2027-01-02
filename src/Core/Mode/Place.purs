@@ -19,8 +19,8 @@ module Core.Mode.Place
 
 import Prelude
 
-import Core.Board (Mark, Pos, Supply, Tile, Warp(..), draw, drawMany, empty, gaps, letterAt, put, turnFits, vacant, warp)
-import Core.Config (Amount(..), Hand(..), boardShape, freeLetters, less, startingTiles)
+import Core.Board (Board, Mark, Pos, Supply, Tile, Warp(..), draw, drawMany, empty, gaps, letterAt, put, turnFits, vacant, warp)
+import Core.Config (Amount(..), Hand(..), TileWeight, boardShape, freeLetters, less, startingTiles)
 import Core.Dictionary (contains)
 import Core.Random (shuffled)
 import Core.State (Event(..), Hint, Rejection(..), Setup, State, award, fresh, makes, newWords, preferEasy, reading, spent, without)
@@ -28,11 +28,16 @@ import Core.Words (changed, changedIn, landed)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..), note)
-import Data.Foldable (foldl)
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe, isNothing)
 import Data.Tuple (Tuple(..))
+import Foreign.Object (Object)
 import Foreign.Object as Object
+
+-- | 始めの駒を置いている途中の様子。
+-- | tried は、文字ごとに、どのマスまで調べ終えたか。駒が増えても、単語が並ぶマスが並ばなくなることは
+-- | ないので、同じ文字を次に置くときは、調べ終えた所から続けられる。
+type Laying = { board :: Board, supply :: Supply, tried :: Object Int }
 
 -- | 一部のマスにだけ、単語が並ばないように駒を置く。最初の手持ちも補充の数に含めない。
 -- | 好きな文字を置くときは手持ちがなく、補充の数を「あと何個置けるか」に使う。
@@ -45,27 +50,36 @@ start setup supply =
   blank = empty (boardShape setup.rules setup.settings)
   filled = startingTiles setup.settings (Array.length (gaps blank))
 
-  -- マスを無作為な順に並べ、引いた駒を1つずつ、単語が並ばない最初のマスに置く。
-  -- どこに置いても単語が並ぶ駒は使わない。最短が2文字で読む向きも多いと、
-  -- 大きな盤面では、置ける数が4分の3ほどに減る
+  -- マスを無作為な順に並べ、その順に空きを探して駒を置く
   Tuple order gen = shuffled (gaps blank) supply.gen
-  Tuple tiles left = drawMany filled setup.tiles.tiles (supply { remaining = Unlimited, gen = gen })
-  settled = fresh setup (foldl settleIn { board: blank, tried: Object.empty } tiles).board left
+  laid = lay filled (Array.filter (\{ weight } -> weight > 0) setup.tiles.tiles)
+    { board: blank, supply: supply { remaining = Unlimited, gen = gen }, tried: Object.empty }
   -- 仕掛けのマスは、始めの空きマスから選ぶ
-  begun = withMarks setup settled
+  begun = withMarks setup (fresh setup laid.board laid.supply)
 
-  -- 駒が増えても、単語が並ぶマスが並ばなくなることはない。文字ごとに調べ終えた所(tried)から続ける
-  settleIn current tile = case order !! found of
-    Just pos -> next { board = put pos (Just tile) current.board }
-    Nothing -> next
-    where
-    found = search (fromMaybe 0 (Object.lookup tile.letter current.tried))
-    next = current { tried = Object.insert tile.letter found current.tried }
+  -- あと count 個の駒を、letters から1つずつ引き、単語が並ばない最初のマスに置く。
+  -- どこに置いても単語が並ぶ文字は、駒が増えた後も置けないので、letters から除いて引き直す。
+  -- 1回ごとに count か letters のどちらかが減るので、必ず終わる。
+  -- 置ける文字が1つもなくなったら、count 個に届かなくてもやめる
+  lay :: Int -> Array TileWeight -> Laying -> Laying
+  lay count letters current
+    | count <= 0 || Array.null letters = current
+    | otherwise = case draw letters current.supply of
+        Nothing -> current
+        Just (Tuple tile rest) ->
+          let
+            found = search current.board tile.letter (fromMaybe 0 (Object.lookup tile.letter current.tried))
+            next = current { supply = rest, tried = Object.insert tile.letter found current.tried }
+          in
+            case order !! found of
+              Just pos -> lay (count - 1) letters next { board = put pos (Just tile) current.board }
+              Nothing -> lay count (Array.filter (\one -> one.letter /= tile.letter) letters) next
 
-    search :: Int -> Int
-    search index = case order !! index of
-      Just pos | not (vacant current.board pos) || makes (contains setup.dictionary) setup (letterAt current.board) pos tile.letter -> search (index + 1)
-      _ -> index
+  -- order の index 番目から先で、letter を置いても単語が並ばない、最初の空きマスの番号。なければ order の長さ
+  search :: Board -> String -> Int -> Int
+  search board letter index = case order !! index of
+    Just pos | not (vacant board pos) || makes (contains setup.dictionary) setup (letterAt board) pos letter -> search board letter (index + 1)
+    _ -> index
 
   -- 好きな文字を置ける数。最初の空きマスの数から決める
   limit = Int.floor (Int.toNumber (Array.length (gaps begun.board)) * setup.rules.modes.place.lettersPerGap)

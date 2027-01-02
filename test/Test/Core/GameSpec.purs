@@ -28,7 +28,7 @@ import Effect.Class (liftEffect)
 import Test.Fixture (at, boardOf, drawn, evenly, failLeft, setupWith, shipped, tilesOf)
 import Test.QuickCheck ((<?>), quickCheck')
 import Test.Spec (Spec, describe, it)
-import Test.Spec.Assertions (fail, shouldEqual, shouldSatisfy)
+import Test.Spec.Assertions (fail, shouldEqual)
 import Tools.Files (readDictionary)
 
 spec :: Spec Unit
@@ -395,8 +395,19 @@ spec = do
           room = 64 * 64 - Array.length game.state.board.missing
         lined prepared game.state `shouldEqual` false
         (movesLeft game > 0) `shouldEqual` true
-        -- 2文字の単語を8方向に避けて置くので、「置く」では半分に届かない
-        tiles `shouldSatisfy` (if control == Config.Swap then (_ == room) else between (room / 3) (room / 2))
+        -- 「置く」では、2文字の単語を8方向に避けても、選んだ割合のとおりに半分まで置ける
+        tiles `shouldEqual` (if control == Config.Swap then room else room / 2)
+
+    it "小さな盤面でも、本物の単語の一覧で、選んだ割合のとおりの数を置いて始まる" do
+      config <- shipped
+      dictionary <- liftEffect (readDictionary config)
+      for_ [ 4, 5, 8 ] \side -> for_ [ 5, 35, 50 ] \filled -> do
+        let
+          settings = config.rules.defaults { control = Config.Place, board = { columns: side, rows: side }, place { minWordLength = 2, filled = filled } }
+          prepared = { rules: config.rules, settings, tiles: config.tiles, dictionary, easy: Set.empty }
+          states = map (_.state <<< start prepared) (Array.range 1 10)
+        map (Array.length <<< placed <<< _.board) states `shouldEqual` Array.replicate 10 (max 1 (side * side * filled / 100))
+        Array.any (lined prepared) states `shouldEqual` false
 
   describe "Core.Game の時計" do
     it "経過した分だけ減り、0で時間切れになる" do
