@@ -27,7 +27,6 @@ module Core.Board
   , placedIn
   , present
   , put
-  , reframe
   , refill
   , remove
   , settle
@@ -35,6 +34,7 @@ module Core.Board
   , turnFits
   , warp
   , warpName
+  , wrap
   , tileAt
   , vacant
   , whole
@@ -236,21 +236,19 @@ type Mark = { pos :: Pos, warp :: Warp }
 -- |
 -- | - board: 動いた後の盤面
 -- | - move: 前の盤面のマスが、動いた後にどこへ行くか。仕掛けのマスを一緒に動かすのに使う
--- | - offset: 左や下へはみ出すと盤面の番号がずれる。ずれていないマスの番号に足す数
-type Warped = { board :: Board, move :: Pos -> Pos, offset :: Pos }
+type Warped = { board :: Board, move :: Pos -> Pos }
 
 -- | 仕掛けを動かす。行、列、正方形の範囲が、駒もマスも欠けもまとめて動く。
--- | はみ出せば盤面が広がり、端の行や列にマスがなくなれば縮む。どのマスもない所は欠けになる。
+-- | 盤面の大きさは変わらず、端を越えたマスは反対の端(左と右、上と下)へ回り込む。
 warp :: Mark -> Board -> Warped
 warp { pos, warp: kind } board =
-  { board: foldl (\next { to, tile } -> put to tile next) blanked squares, move, offset }
+  { board: foldl (\next { to, tile } -> put to tile next) (empty { size: board.size, missing }) squares, move }
   where
-  -- 1つのマスの行き先(盤面の番号をずらす前)
-  shifted at = case kind of
-    SlideRight | at.row == pos.row -> at { column = at.column + 1 }
-    SlideLeft | at.row == pos.row -> at { column = at.column - 1 }
-    SlideUp | at.column == pos.column -> at { row = at.row + 1 }
-    SlideDown | at.column == pos.column -> at { row = at.row - 1 }
+  move at = case kind of
+    SlideRight | at.row == pos.row -> wrap board.size at { column = at.column + 1 }
+    SlideLeft | at.row == pos.row -> wrap board.size at { column = at.column - 1 }
+    SlideUp | at.column == pos.column -> wrap board.size at { row = at.row + 1 }
+    SlideDown | at.column == pos.column -> wrap board.size at { row = at.row - 1 }
     -- 範囲の左下を (0, 0) とすると、右回りは (x, y) が (y, 端 - x) へ移る
     TurnRight side -> turned side \x y -> { x: y, y: side - 1 - x }
     TurnLeft side -> turned side \x y -> { x: side - 1 - y, y: x }
@@ -259,28 +257,27 @@ warp { pos, warp: kind } board =
     turned side rotate =
       let
         area = turnArea side pos
+        -- 範囲の左下から数えた場所。範囲が端を越えるときは、反対の端から続けて数える
+        from = wrap board.size { column: at.column - area.left, row: at.row - area.bottom }
       in
-        if at.column < area.left || at.column > area.right || at.row < area.bottom || at.row > area.top then at
+        if from.column >= side || from.row >= side then at
         else
           let
-            to = rotate (at.column - area.left) (at.row - area.bottom)
+            to = rotate from.column from.row
           in
-            { column: area.left + to.x, row: area.bottom + to.y }
+            wrap board.size { column: area.left + to.x, row: area.bottom + to.y }
 
-  old = cells board
-  new = map shifted old
-  least part = foldl min top (map part new)
-  most part = foldl max (-top) (map part new)
-  -- どのマスの番号よりも大きい数
-  top = board.size.columns + board.size.rows
-  offset = { column: -(least _.column), row: -(least _.row) }
-  move at = let to = shifted at in { column: to.column + offset.column, row: to.row + offset.row }
-  size = { columns: most _.column + offset.column + 1, rows: most _.row + offset.row + 1 }
-  squares = old <#> \at -> { to: move at, tile: tileAt board at }
+  squares = cells board <#> \at -> { to: move at, tile: tileAt board at }
+  -- 欠けがなければ、どのマスも埋まったまま
+  missing
+    | Array.null board.missing = []
+    | otherwise = Array.filter (\at -> not (Set.member (number at) taken)) (crossings (whole board.size))
   taken = Set.fromFoldable (map (number <<< _.to) squares)
-  number at = at.row * size.columns + at.column
-  missing = Array.filter (\at -> not (Set.member (number at) taken)) (crossings (whole size))
-  blanked = empty { size, missing }
+  number at = at.row * board.size.columns + at.column
+
+-- | 盤面の外の番号を、反対の端から数え直して中に入れる。左と右、上と下がつながっている。
+wrap :: BoardSize -> Pos -> Pos
+wrap { columns, rows } { column, row } = { column: column `mod` columns, row: row `mod` rows }
 
 -- | pos の回すマスが回す、1辺 side マスの範囲。3×3なら pos が中心。
 -- | 2×2と4×4は真ん中のマスがないので、pos は中心のすぐ左下になる。
@@ -290,23 +287,9 @@ turnArea side { column, row } = { left, right: left + side - 1, bottom, top: bot
   left = column - (side - 1) / 2
   bottom = row - (side - 1) / 2
 
--- | 範囲が盤面の中に収まるか。回すマスは、始めに収まる所にだけ作る。
-turnFits :: Board -> Int -> Pos -> Boolean
-turnFits { size } side pos =
-  let
-    area = turnArea side pos
-  in
-    area.left >= 0 && area.bottom >= 0 && area.right < size.columns && area.top < size.rows
-
--- | before の駒を、マスの番号を offset だけずらして、like と同じ形の盤面に写す。
--- | 盤面の番号がずれた前後で、駒が動いたマスを比べるのに使う。
-reframe :: Pos -> Board -> Board -> Board
-reframe offset like before
-  | offset == { column: 0, row: 0 } && like.size == before.size = before
-  | otherwise = like
-      { columns = Array.range 0 (like.size.columns - 1) <#> \column ->
-          Array.range 0 (like.size.rows - 1) <#> \row -> tileAt before { column: column - offset.column, row: row - offset.row }
-      }
+-- | 範囲が盤面より大きくないか。大きいと、回り込んだ範囲が自分と重なる。
+turnFits :: Board -> Int -> Boolean
+turnFits { size } side = side <= size.columns && side <= size.rows
 
 -- | 駒を1個引く。補充が尽きていれば Nothing。
 draw :: Array TileWeight -> Supply -> Maybe (Tuple Tile Supply)

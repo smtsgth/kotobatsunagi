@@ -14,7 +14,7 @@ module UI.Play.Board
 import Prelude
 
 import App.Load (designFace, variables)
-import Core.Board (Area, Board, Mark, Placed, Pos, Warp(..), cellsIn, placedIn, turnArea, warpName)
+import Core.Board (Area, Board, Mark, Placed, Pos, Warp(..), cellsIn, placedIn, turnArea, warpName, wrap)
 import Core.Config (mixedDesign)
 import Data.Array as Array
 import Data.Set (Set)
@@ -57,7 +57,7 @@ cellLayer = HH.memoized same draw
   same a b = a.near == b.near && a.board.size == b.board.size && unsafeRefEq a.board.missing b.board.missing && unsafeRefEq a.marks b.marks
 
   -- マスの場所を鍵にして、動かしたときに入ってきたマスだけを作る
-  draw { board, near, marks } = HK.div [ HP.id "cells" ] $ Array.mapMaybe frame marks <>
+  draw { board, near, marks } = HK.div [ HP.id "cells" ] $ (marks >>= frame board near) <>
     ( cellsIn near board <#> \pos ->
         Tuple (show pos.column <> "," <> show pos.row)
           (HH.div [ classes [ "cell" ], HP.style (position pos) ] (map sign (Array.filter (\mark -> mark.pos == pos) marks)))
@@ -66,18 +66,23 @@ cellLayer = HH.memoized same draw
   -- 仕掛けの矢印。形は style.css で描く。回すマスには、回る範囲の大きさを書く
   sign { warp } = HH.i [ classes [ "warp", "warp-" <> warpName warp ] ] (map (\side -> HH.text (show side)) (Array.fromFoldable (sideOf warp)))
 
-  -- 回る範囲を囲む点線
-  frame { pos, warp } = sideOf warp <#> \side ->
-    let
-      area = turnArea side pos
-    in
-      Tuple ("area-" <> show pos.column <> "," <> show pos.row)
-        ( HH.div
-            [ classes [ "turn-area" ]
-            , HP.style (position { column: area.left, row: area.bottom } <> ";" <> variables [ Tuple "side" (show side) ])
-            ]
-            []
-        )
+  -- 回る範囲を囲む点線。範囲の端のマスに辺を1つずつ描くので、盤面の端を越える分は反対の端に出る
+  frame board near { pos, warp } = case sideOf warp of
+    Nothing -> []
+    Just side -> do
+      let area = turnArea side pos
+      x <- Array.range 0 (side - 1)
+      y <- Array.range 0 (side - 1)
+      let
+        at = wrap board.size { column: area.left + x, row: area.bottom + y }
+        edges = Array.mapMaybe (\(Tuple name on) -> if on then Just ("edge-" <> name) else Nothing)
+          [ Tuple "left" (x == 0), Tuple "right" (x == side - 1), Tuple "bottom" (y == 0), Tuple "top" (y == side - 1) ]
+        seen = at.column >= near.left && at.column <= near.right && at.row >= near.bottom && at.row <= near.top
+      if Array.null edges || not seen then []
+      else
+        [ Tuple ("area-" <> show pos.column <> "," <> show pos.row <> "-" <> show x <> "," <> show y)
+            (HH.div [ classes ([ "turn-edge" ] <> edges), HP.style (position at) ] [])
+        ]
 
   sideOf = case _ of
     TurnRight side -> Just side

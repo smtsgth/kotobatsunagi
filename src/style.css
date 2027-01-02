@@ -223,8 +223,12 @@ brief-line.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-lin
 /* 絵だけを裏返せるように、数字と重ねた下の層に描く */
 .warp-clockwise::before, .warp-counterclockwise::before { content: ""; position: absolute; inset: 0; background: url("./decor/turn.svg") center / contain no-repeat; }
 .warp-counterclockwise::before { scale: -1 1; }
-/* 回るマスの範囲。左下のマスに置いてから、列と段の分だけずらす */
-.turn-area { position: absolute; left: 0; bottom: 0; box-sizing: border-box; width: calc(var(--tile-size) * var(--side)); height: calc(var(--tile-size) * var(--side)); transform: translate(calc(var(--column) * var(--tile-size)), calc(var(--row) * var(--tile-size) * -1)); border: 2px dashed var(--warp); border-radius: 6px; opacity: 0.6; z-index: 1; }
+/* 回るマスの範囲。範囲の端のマスに、外側の辺だけを描く。置き方は .target と同じ */
+.turn-edge { position: absolute; left: 0; bottom: 0; box-sizing: border-box; width: var(--tile-size); height: var(--tile-size); transform: translate(calc(var(--column) * 100%), calc(var(--row) * -100%)); border: 0 dashed var(--warp); opacity: 0.6; z-index: 1; }
+.edge-left { border-left-width: 2px; }
+.edge-right { border-right-width: 2px; }
+.edge-bottom { border-bottom-width: 2px; }
+.edge-top { border-top-width: 2px; }
 /* 金の線で挟んだ縁。マスごとに下へ敷くので、凸凹の盤面でも外側にだけ見える */
 /* 見えなくなったマスは消えるので、指の出来事はマスではなく盤面で受ける */
 #cells { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
