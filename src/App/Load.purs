@@ -102,14 +102,14 @@ loadPictures :: Config -> Effect Unit
 loadPictures { backgrounds, surfaces, designs } =
   keepPictures (map addressOf (Array.mapMaybe _.image backgrounds <> map _.image surfaces <> map _.image designs))
 
--- | 作った単語の意味と、よみを付けるための表を、同時に読む。なくても遊べるので、失敗しても誤りにはしない。
--- | 表だけが読めなければ、よみのない意味を出す。
+-- | 作った単語の意味、短く書き直した説明、よみを付けるための表を、同時に読む。なくても遊べるので、失敗しても誤りにはしない。
+-- | 表だけが読めなければ、よみのない意味を出す。短い説明だけが読めなければ、今の説明から作る。
 loadMeanings :: Config -> Aff Glossary
-loadMeanings { dictionary: { meaningList, joyoList, rubyList, meaningSources } } = sequential $
-  ready <$> reading meaningList <*> reading joyoList <*> reading rubyList
+loadMeanings { dictionary: { meaningList, briefList, joyoList, rubyList, meaningSources } } = sequential $
+  ready <$> reading meaningList <*> reading briefList <*> reading joyoList <*> reading rubyList
   where
   reading = parallel <<< runExceptT <<< fetch
-  ready meanings joyo words = either (const Unavailable) (Ready <<< Meanings.parse meaningSources (Ruby.read (orEmpty joyo) (orEmpty words))) meanings
+  ready meanings briefs joyo words = either (const Unavailable) (Ready <<< Meanings.parse meaningSources (Ruby.read (orEmpty joyo) (orEmpty words)) (orEmpty briefs)) meanings
   orEmpty = either (const "") identity
 
 -- | 失敗するかもしれない計算を、読み込みの途中に挟む。

@@ -22,6 +22,5 @@
   "panMs": 600,
   "designShift": 3,
   "designSamples": 4,
-  "briefRows": 2,
-  "briefLeastPx": 11
+  "briefRows": 2
 }

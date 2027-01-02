@@ -141,12 +141,13 @@ test("意味の中の、常用漢字表にない漢字と読み方には、漢�
   await expect.poll(() => rubies(page.getByRole("dialog"))).toEqual(expected);
 });
 
-test("簡素な意味は、収められれば1行に、長くても2行に収まる", async ({ page }) => {
+test("簡素な意味は、文字の大きさがどれも同じで、長くても2行に収まる", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
-  // 1行に少し足りない、2行に少し足りない、読点で省く、省ける読点がない、の4通り
+  // 1行に収まる、短く書き直した説明がある、読点で省く、省ける読点がない、の4通り
   const clause = "色の付いた小さな石を集めて並べ、";
-  const body = ["あ:" + "い".repeat(20), "い:" + "い".repeat(36) + "@k", `う:${clause.repeat(6)}砂の絵にする遊び@p`, "え:" + "い".repeat(120)];
+  const body = ["あ:" + "い".repeat(16), "い:" + "い".repeat(60) + "@k", `う:${clause.repeat(6)}砂の絵にする遊び@p`, "え:" + "い".repeat(120)];
   await page.route("**/dict/meanings.txt*", (route) => route.fulfill({ body: `こねこね あ:こねる\nねこ ${body.join("/")}\n` }));
+  await page.route("**/dict/briefs.txt*", (route) => route.fulfill({ body: `ねこ い:${"う".repeat(28)}\n` }));
   await page.goto("./");
   await page.locator("#open-prefs").click();
   await choose(page, "単語の説明", "簡素");
@@ -159,14 +160,13 @@ test("簡素な意味は、収められれば1行に、長くても2行に収ま
   const rows = () =>
     lines.evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().height / parseFloat(getComputedStyle(one).lineHeight))));
   await expect.poll(rows).toEqual([1, 2, 2, 2]);
-  await expect(lines.nth(0)).toHaveText("あ: " + "い".repeat(20));
-  await expect(lines.nth(1)).toHaveText("い: " + "い".repeat(36) + "(Wiktionary)");
+  await expect(lines.nth(0)).toHaveText("あ: " + "い".repeat(16));
+  await expect(lines.nth(1)).toHaveText("い: " + "う".repeat(28) + "(Wiktionary)");
   // 省くのは前のほうだけで、書き方、何のことか、出典は残る
   await expect(lines.nth(2)).toHaveText(/^う: …(?:色の付いた小さな石を集めて並べ、)+砂の絵にする遊び\(Wikipedia\)$/);
   await expect(lines.nth(3)).toHaveText(/^え: い+…$/);
-  // 広い画面にすると、収まる分だけ大きい文字に戻る
-  await page.setViewportSize({ width: 800, height: 800 });
-  await expect.poll(() => lines.nth(0).evaluate((one) => getComputedStyle(one).fontSize)).toBe("13px");
+  const sizes = await lines.evaluateAll((all) => all.map((one) => getComputedStyle(one).fontSize));
+  expect(new Set(sizes).size).toBe(1);
 });
 
 test("意味を読み込めなくても遊べる", async ({ page }) => {

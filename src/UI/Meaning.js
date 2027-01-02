@@ -42,14 +42,11 @@ export const fits = (word) => (lines) => () => inside(word, lines, write);
 
 // ----------------------------------------------------------- 簡素な意味
 
-// 「簡素」の意味の1つを、なるべく1行に、長くても決めた行の数に収めて見せる要素 <brief-line>。
+// 「簡素」の意味の1つを、決めた行の数(ui.json の briefRows)に収めて見せる要素 <brief-line>。
 //
-// 何文字入るかは、画面の幅と書体で変わるので、実際に置いて測る。次の順に試し、初めに収まったものを使う。
-//   1. 文字を少しずつ小さくして、1行に収める
-//   2. なるべく大きい文字で、決めた行の数に収める
-//   3. いちばん小さい文字にし、説明の前のほうを読点の所で省く。日本語では、何のことかは文の終わりに書いてある。
-//      読点がなければ、終わりのほうを省く
-// 省いた所には「…」を付ける。文字の大きさの下限と行の数は ui.json にある。
+// 文字の大きさはどの説明でも同じにする。長い説明は briefs.txt に短く書き直してあるので、ふつうはそのまま収まる。
+// 何文字入るかは画面の幅と書体で変わるので、実際に置いて測り、狭い画面で収まらないときだけ、説明の前のほうを読点の所で省く。
+// 日本語では、何のことかは文の終わりに書いてあるため。読点がなければ、終わりのほうを省く。省いた所には「…」を付ける。
 //
 // head は「書き方: 」、body は説明、tail は出典。説明だけを省き、ほかの2つは必ず残す。
 
@@ -101,39 +98,18 @@ customElements.define("brief-line", BriefLine);
 function fitLines(elements) {
   for (const element of elements) {
     element.classList.remove("cut");
-    element.style.fontSize = "";
     element.show(element.getAttribute("body"));
   }
-  let trying = elements
-    .filter((element) => element.rows > 0)
-    .map((element) => {
-      const size = parseFloat(getComputedStyle(element).fontSize);
-      return { element, size, limit: limitOf(element), least: Math.min(size, Number(element.getAttribute("least"))), rows: new Map() };
-    });
+  // 決めた行の数を超えたもの。隠れているものは 0 行なので入らない
+  let long = elements
+    .map((element) => ({ element, limit: limitOf(element) }))
+    .filter(({ element, limit }) => element.rows > limit)
+    .map((one) => ({ ...one, pieces: cuts(one.element.getAttribute("body")) }));
 
-  // 文字の大きさを 1px ずつ下げる
-  const long = [];
-  for (let down = 0; trying.length > 0; down++) {
-    for (const one of trying) one.element.style.fontSize = `${one.size - down}px`;
-    for (const one of trying) one.rows.set(one.size - down, one.element.rows);
-    trying = trying.filter((one) => {
-      if (one.rows.get(one.size - down) === 1) return false;
-      if (one.size - down - 1 >= one.least) return true;
-      long.push(one);
-      return false;
-    });
-  }
-
-  // 1行にならなかったもの
-  const over = [];
-  for (const one of long) {
-    const good = [...one.rows].find(([, rows]) => rows <= one.limit);
-    if (good) one.element.style.fontSize = `${good[0]}px`;
-    else over.push({ ...one, pieces: cuts(one.element.getAttribute("body")) });
-  }
-  for (let at = 0, left = over; left.length > 0; at++) {
-    for (const { element, pieces } of left) element.show(pieces[at] ?? element.getAttribute("body"));
-    left = left.filter(({ element, pieces, limit }) => {
+  // 省く所の少ないものから順に試す
+  for (let at = 0; long.length > 0; at++) {
+    for (const { element, pieces } of long) element.show(pieces[at] ?? element.getAttribute("body"));
+    long = long.filter(({ element, pieces, limit }) => {
       if (at < pieces.length) return element.rows > limit;
       // 書き方や出典だけでも収まらない。入る分だけを見せる
       element.style.setProperty("--most", limit);

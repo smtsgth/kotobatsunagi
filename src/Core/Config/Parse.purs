@@ -295,9 +295,8 @@ parseUi = parseFile files.ui \at json -> do
   designShift <- key "designShift" (atLeast 0) at json
   designSamples <- key "designSamples" (atLeast 1) at json
   briefRows <- key "briefRows" (atLeast 1) at json
-  briefLeastPx <- key "briefLeastPx" (atLeast 1) at json
   pure
-    { moveMs, vanishMs, fallMs, shakeMs, turnMs, tickMs, maxTickMs, minTilePx, maxTilePx, zoomMinTilePx, zoomMaxTilePx, zoomStep, zoomWheelPx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, firstCells, panRatio, panMs, designShift, designSamples, briefRows, briefLeastPx }
+    { moveMs, vanishMs, fallMs, shakeMs, turnMs, tickMs, maxTickMs, minTilePx, maxTilePx, zoomMinTilePx, zoomMaxTilePx, zoomStep, zoomWheelPx, hitRadius, tracePointsPerCell, handColumns, handRows, spareCells, firstCells, panRatio, panMs, designShift, designSamples, briefRows }
 
 -- | 文言を読む。
 parseText :: String -> Either ConfigError Text
@@ -337,9 +336,10 @@ parseDictionaryInfo = parseFile files.dictionary \at json -> do
   easyWordList <- key "easyWordList" string at json
   meaningList <- key "meaningList" string at json
   joyoList <- key "joyoList" string at json
+  briefList <- key "briefList" string at json
   rubyList <- key "rubyList" string at json
   meaningSources <- key "meaningSources" (array strings) at json
-  pure { wordList, easyWordList, meaningList, joyoList, rubyList, meaningSources }
+  pure { wordList, easyWordList, meaningList, briefList, joyoList, rubyList, meaningSources }
 
 -- | 縦か横にたどって、すべてのマスに行けるか。
 connected :: Array Pos -> Boolean

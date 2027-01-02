@@ -461,7 +461,10 @@ footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 #result { font-size: 40px; font-weight: 700; line-height: 1.1; }
 .panel ul { margin: 8px 0 0; padding: 0; max-height: 30dvh; overflow: auto; list-style: none; }
 .panel li { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 4px 8px; }
-.panel li p { flex: 0 0 100%; font: 13px/1.5 var(--text-font); text-align: left; }
+.panel li p { flex: 0 0 100%; font: 14px/1.5 var(--text-font); text-align: left; }
+/* 作った単語の意味は、盤面の上の欄と同じ幅と大きさの文字で出し、同じ所で行が変わるようにする。板の左右の余白まで使う */
+.panel ul:has(brief-line, ruby-text) { margin-inline: calc(var(--panel-padding) * -1); }
+.panel ul:has(brief-line, ruby-text) li { padding-inline: 6px; }
 /* ------------------------------------------------------------ 選ぶ項目 */
 /* 種類は UI/Panel.purs の kind で決まる。words は言葉、swatches は背景と盤面の柄、faces は駒の柄。
    入力欄は透明にして重ね、見た目は隣の span に付ける */

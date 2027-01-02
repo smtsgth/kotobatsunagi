@@ -15,7 +15,7 @@ import settings from "./settings.json" with { type: "json" };
 const { analyzer, source, contextLetters, rounds } = settings.rubies;
 const text = (path) => readFile(path, "utf8");
 const rows = (content) => content.split("\n").filter((line) => line && !line.startsWith("#"));
-const { meaningList, joyoList, rubyList } = JSON.parse(await text("public/config/dictionary.json"));
+const { meaningList, briefList, joyoList, rubyList } = JSON.parse(await text("public/config/dictionary.json"));
 
 const joyo = await text(`public/${joyoList}`);
 const corrections = new Map(rows(await text(source)).map((line) => line.split(" ")));
@@ -30,10 +30,11 @@ const needsRuby = (form, word) => wordImpl(table, form, word) !== form;
 
 // ------------------------------------------------------------ 文を語に分ける
 
-// 意味の文。書き方と出典の印は除く
+// 意味の文と、短く書き直した説明の文。2つのファイルは同じ形。書き方と出典の印は除く
+const explained = (await Promise.all([meaningList, briefList].map((path) => text(`public/${path}`)))).flatMap(rows);
 const sentences = [
   ...new Set(
-    rows(await text(`public/${meaningList}`)).flatMap((line) =>
+    explained.flatMap((line) =>
       line
         .slice(line.indexOf(" ") + 1)
         .split("/")

@@ -22,10 +22,11 @@ const texts = await Promise.all((await readdir(config)).map((name) => readFile(c
 // 英数字と記号、かな。漢字は設定ファイルにあるものだけ
 const always = new Set([...ranges.map(range), ...texts].join(""));
 
-// 意味だけに出る文字を、よく出る順に並べる
-const { meaningList } = JSON.parse(await readFile(`${config}dictionary.json`, "utf8"));
+// 意味と、短く書き直した説明だけに出る文字を、よく出る順に並べる
+const { meaningList, briefList } = JSON.parse(await readFile(`${config}dictionary.json`, "utf8"));
+const said = await Promise.all([meaningList, briefList].map((path) => readFile(`public/${path}`, "utf8")));
 const counts = new Map();
-for (const letter of await readFile(`public/${meaningList}`, "utf8"))
+for (const letter of said.join(""))
   if (!always.has(letter)) counts.set(letter, (counts.get(letter) ?? 0) + 1);
 const rare = [...counts].sort(([a, m], [b, n]) => n - m || (a < b ? -1 : 1)).map(([letter]) => letter);
 
