@@ -6,7 +6,7 @@
   "turnMs": 5000,
   "tickMs": 100,
   "maxTickMs": 1000,
-  "minTilePx": 48,
+  "minTilePx": 26,
   "maxTilePx": 80,
   "zoomMinTilePx": 16,
   "zoomMaxTilePx": 160,

@@ -175,9 +175,12 @@ export const panBy = (ms) => (view) => (x) => (y) => () => {
   view.scrollTo({ left: goal.left, top: goal.top, behavior: smoothly() });
 };
 
-// 盤面の真ん中を見せる
-export const showMiddle = (view) => () =>
+// 始めの大きさに戻し、盤面の真ん中を見せる
+export const showStart = (view) => () => {
+  forgetGoal();
+  view.style.removeProperty("--zoom");
   view.scrollTo((view.scrollWidth - view.clientWidth) / 2, (view.scrollHeight - view.clientHeight) / 2);
+};
 
 // 盤面の左上から測った割合(0〜1)の場所が見えていなければ、真ん中に来るように動かす
 export const reveal = (view) => (x) => (y) => () => {

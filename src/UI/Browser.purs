@@ -25,7 +25,7 @@ module UI.Browser
   , renewed
   , reveal
   , setMusicVolume
-  , showMiddle
+  , showStart
   , zoomBy
   , zoomable
   ) where
@@ -89,8 +89,8 @@ foreign import arrowRoom :: Element -> Effect Number
 -- | 枠の大きさに対する割合で、右と下へ動かす。負なら左と上。始めの数は、動かし終わるまでの時間(ミリ秒)。
 foreign import panBy :: Int -> Element -> Number -> Number -> Effect Unit
 
--- | 盤面の真ん中が見えるように動かす。
-foreign import showMiddle :: Element -> Effect Unit
+-- | 始めの大きさに戻し、盤面の真ん中が見えるように動かす。プレイを始めるときに呼ぶ。
+foreign import showStart :: Element -> Effect Unit
 
 -- | 盤面の左上から測った割合(0〜1)の場所が、見えるように動かす。見えていれば動かさない。
 foreign import reveal :: Element -> Number -> Number -> Effect Unit

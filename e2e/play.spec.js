@@ -409,7 +409,7 @@ test("文言のファイルを読めなくても、理由を出す", async ({ pa
 });
 
 for (const control of ["なぞる", "隣と入替え", "置く"])
-  test(`${control}の画面が、スクロールなしで収まり、駒は48px以上`, async ({ page }) => {
+  test(`${control}の画面が、スクロールなしで収まり、駒は指で押せる大きさになる`, async ({ page }) => {
     await page.goto("./");
     await setRules(page, { 操作: control, 制限時間: "3分" });
     await begin(page);
@@ -424,7 +424,7 @@ for (const control of ["なぞる", "隣と入替え", "置く"])
     });
     expect(size.overflowX).toBe(0);
     expect(size.overflowY).toBe(0);
-    expect(size.tile).toBeGreaterThanOrEqual(48);
+    expect(size.tile).toBeGreaterThanOrEqual(44);
   });
 
 test("時間切れになると、なぞっている途中の文字列を1度だけ判定して終わる", async ({ page }) => {
@@ -861,7 +861,7 @@ const inView = async (page) => {
 test("縦と横を1マスずつ選べ、64×64でも画面に収まり、見えている駒だけを描く", async ({ page }) => {
   await openLarge(page, {});
   await settled(page);
-  expect(await page.locator(".tile").count()).toBeLessThan(1000);
+  expect(await page.locator(".tile").count()).toBeLessThan(2000);
   expect(await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
 
   // 矢印で動かした先でも、なぞって単語を作れる
@@ -968,9 +968,51 @@ test("「＋」で拡大した盤面でも単語を作れ、「－」で始め�
   await expect(page.locator("#pan-left")).toHaveCount(0);
 });
 
+// 盤面のうち、枠に収まらない幅と高さ
+const hiddenBoard = (page) =>
+  page.locator("#view").evaluate((view) => [view.scrollWidth - view.clientWidth, view.scrollHeight - view.clientHeight]);
+
+for (const control of ["なぞる", "置く"])
+  test(`始めは、文字が読める大きさで収まる限り、盤面の全体が見える(${control})`, async ({ page }) => {
+    await page.goto("./");
+    const { width, height } = page.viewportSize();
+    for (const [columns, rows] of [[4, 4], [8, 8], [10, 9], [64, 64]]) {
+      await press(page, "open-rules");
+      await choose(page, "操作", control);
+      await page.locator("#board-columns").fill(`${columns}`);
+      await page.locator("#board-rows").fill(`${rows}`);
+      await press(page, "close-rules", "start");
+      // 2度目からは、遊び方ではなく、前のプレイを捨てるかの確認が出る
+      await page.locator("#close, #yes").first().click();
+      await ready(page);
+      const size = await tileWidth(page);
+      const hidden = await hiddenBoard(page);
+      if (columns === 64) {
+        expect(size).toBeCloseTo(26, 0);
+        expect(Math.min(...hidden)).toBeGreaterThan(0);
+      } else {
+        expect(hidden, `${columns}×${rows} ${width}×${height}`).toEqual([0, 0]);
+        expect(size).toBeGreaterThanOrEqual(26);
+      }
+      if (control === "置く") expect((await page.locator(".hand-tile").first().boundingBox()).width).toBeGreaterThanOrEqual(44);
+      expect(await pageOverflow(page)).toEqual([0, 0]);
+      await press(page, "pause", "to-title");
+    }
+  });
+
+test("拡大した後に最初からやり直すと、始めの大きさに戻る", async ({ page }) => {
+  await openWithCats(page);
+  const before = await tileWidth(page);
+  await press(page, "zoom-in");
+  expect(await tileWidth(page)).toBeGreaterThan(before * 1.2);
+  await press(page, "pause", "restart", "yes");
+  await ready(page);
+  expect(await tileWidth(page)).toBeCloseTo(before, 1);
+});
+
 test("大きな盤面を限りまで縮小しても、見えている所がすべて描かれる", async ({ page }) => {
   await openLarge(page, {});
-  for (let count = 0; count < 5; count++) await press(page, "zoom-out");
+  for (let count = 0; count < 3; count++) await press(page, "zoom-out");
   await expect(page.locator("#zoom-out")).toHaveAttribute("aria-disabled", "true");
   expect(await tileWidth(page)).toBeCloseTo(16, 0);
   const missing = await page.evaluate(() => {
@@ -1153,7 +1195,7 @@ for (const control of ["なぞる", "置く"])
     盤面の上に集める: { "counts-place": "盤面の上", "hand-place": "盤面の上", "score-rows": "2行", "meaning-place": "盤面の上" },
     盤面の下に集める: { "counts-place": "盤面の下", "hand-rows": "2行", "score-place": "盤面の下", "meaning-place": "盤面の下" },
   }))
-    test(`${control}で表示を${name}と、どの部品も重ならず、画面に収まり、駒は48px以上`, async ({ page }) => {
+    test(`${control}で表示を${name}と、どの部品も重ならず、盤面の全体が見える`, async ({ page }) => {
       await page.goto("./");
       await press(page, "open-prefs");
       await setDisplay(page, choices);
@@ -1168,7 +1210,8 @@ for (const control of ["なぞる", "置く"])
       });
       expect(overlaps).toEqual([]);
       expect(await pageOverflow(page)).toEqual([0, 0]);
-      expect(await tileWidth(page)).toBeGreaterThanOrEqual(48);
+      expect(await hiddenBoard(page)).toEqual([0, 0]);
+      expect(await tileWidth(page)).toBeGreaterThanOrEqual(26);
     });
 
 test("持ち駒の位置と行の数を選べ、選んだ行に並べて置ける", async ({ page }) => {

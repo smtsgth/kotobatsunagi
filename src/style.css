@@ -30,10 +30,12 @@ body {
   --used-height: calc(
     var(--chrome-height) + var(--counts-room) + var(--score-line) * (var(--score-rows) - 1) + var(--meaning-height) - var(--word-height)
   );
+  --free-height: calc(100dvh - var(--used-height) - var(--hand-room));
+  --row-height: calc(var(--free-height) / var(--stack));
   --zoom: 1;
   --fit-size: clamp(
     var(--min-tile),
-    min((100vw - var(--page-margin) * 2) / var(--columns), (100dvh - var(--used-height) - var(--hand-room)) / var(--stack)),
+    min((100vw - var(--page-margin) * 2) / var(--columns), var(--row-height)),
     var(--max-tile)
   );
   --tile-size: var(--fit-size);
@@ -45,8 +47,11 @@ body {
   gap: 12px;
 }
 .play.place { --chrome-height: var(--chrome-height-place); --word-height: var(--word-height-place); }
-.play.dealt { --hand-height: var(--tile-size); }
-.play.many { --most-rows: var(--hand-rows); --hand-room: calc(var(--hand-tile) * min(var(--hand-rows), var(--most-rows))); --hand-height: calc(var(--hand-room) + 16px); }
+/* 盤面の駒が小さくても、1段の手持ちは指で押せる大きさを保つ。その分も除いた高さに、盤面を収める */
+.play.dealt { --hand-height: max(var(--tile-size), var(--many-tile)); }
+.play.dealt:not(.many) { --row-height: min(var(--free-height) / var(--stack), (var(--free-height) - var(--many-tile)) / var(--rows)); }
+.dealt:not(.many) #hand { --tile-size: var(--hand-height); }
+.play.many { --most-rows: var(--hand-rows); --hand-room: calc(var(--hand-tile) * min(var(--hand-rows), var(--most-rows)) + 16px); --hand-height: var(--hand-room); }
 /* 縦の短い画面では、盤面が隠れないように段を減らす。段の数を選んであれば、そのまま使う */
 @media (max-height: 739px) {
   .play.many:not(.hand-rows) { --most-rows: 2; }
@@ -182,7 +187,7 @@ brief-line.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-lin
   --rim: var(--board-room);
   flex: none;
   max-width: calc(100% + var(--rim) * 2);
-  max-height: calc(max(var(--tile-size) * 3, 100dvh - var(--used-height) - var(--hand-height) - var(--pan-room)) + var(--rim) * 2);
+  max-height: calc(max(var(--least-view), 100dvh - var(--used-height) - var(--hand-height) - var(--pan-room)) + var(--rim) * 2);
   margin: calc(var(--rim) * -1);
   padding: var(--rim);
   overflow: auto;

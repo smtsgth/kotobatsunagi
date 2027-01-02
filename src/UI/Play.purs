@@ -44,7 +44,7 @@ import Effect.Now (now)
 import Effect.Random (randomInt)
 import Halogen as H
 import Halogen.Query.Event (eventListener)
-import UI.Browser (arrowRoom, followFingers, followWheel, isHidden, isPrimary, letterFonts, panBy, playEffect, reveal, showMiddle, zoomBy, zoomable)
+import UI.Browser (arrowRoom, followFingers, followWheel, isHidden, isPrimary, letterFonts, panBy, playEffect, reveal, showStart, zoomBy, zoomable)
 import UI.Meaning (fits, fitsBrief)
 import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween, drawnArea, visible)
 import UI.Gesture as Gesture
@@ -131,7 +131,7 @@ handleAction = case _ of
     listen
     onView (followFingers ui)
     onView (followWheel ui)
-    onView showMiddle
+    onView showStart
     look
     timed <- H.gets isTimed
     when timed $ void $ H.fork $ forever do
@@ -257,7 +257,7 @@ handleAction = case _ of
     seed <- H.liftEffect (randomInt 0 top)
     -- 時計と、前の単語を消すための待ちは動き続けているので、前に進めた時刻と回数は引き継ぐ
     H.put ((initialState (input { start = New seed (_.versus <$> match) })) { tickedAt = tickedAt, showings = showings + 1 })
-    onView showMiddle
+    onView showStart
     look
     open
   where
