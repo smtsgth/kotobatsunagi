@@ -15,14 +15,14 @@ import Data.Argonaut.Encode (class EncodeJson)
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
 import Data.Set as Set
-import Data.String (trim)
+import Data.String (Pattern(..), Replacement(..), contains, replace, trim)
 import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Node.Encoding (Encoding(..))
 import Node.FS.Sync (readTextFile)
 import Test.Fixture (shipped)
 import Test.Spec (Spec, describe, it)
-import Test.Spec.Assertions (fail, shouldEqual)
+import Test.Spec.Assertions (fail, shouldEqual, shouldSatisfy)
 
 spec :: Spec Unit
 spec = describe "App.Storage" do
@@ -33,7 +33,7 @@ spec = describe "App.Storage" do
   it "これまでの設定を読め、書き直しても同じ値になる" $
     kept Storage.prefs "prefs" \prefs -> do
       -- 「置く」だけの設定は、選べるようになる前の値になる
-      map _.place prefs.settings `shouldEqual` Just { minWordLength: 3, hand: Drawn 5 }
+      map _.place prefs.settings `shouldEqual` Just { minWordLength: 3, hand: Drawn 5, filled: 50 }
       map _.keep prefs.settings `shouldEqual` Just false
       -- 次に始めるプレイからは、新しい向きも読む
       map _.directions prefs.settings `shouldEqual` Just AllWays
@@ -44,13 +44,22 @@ spec = describe "App.Storage" do
 
   it "途中のプレイを読め、書き直しても同じ値になる" $
     kept Storage.game "game" \{ settings, state } -> do
-      settings.place `shouldEqual` { minWordLength: 3, hand: Drawn 5 }
+      settings.place `shouldEqual` { minWordLength: 3, hand: Drawn 5, filled: 50 }
       -- 途中のプレイは、始めたときの決まりのまま
       settings.directions `shouldEqual` Straight
       settings.small `shouldEqual` false
       state.supply.nextId `shouldEqual` 30
       -- 単語になった駒を覚える前の保存
       state.joined `shouldEqual` Set.empty
+
+  it "「置く」だけの設定に後から足した項目がない保存も、選んであった値を残して読める" do
+    source <- liftEffect (readTextFile UTF8 "test/saved/prefs.json")
+    let
+      before = "\"control\":\"place\","
+      chosen = before <> "\"place\":{\"minWordLength\":2,\"hand\":20},"
+    source `shouldSatisfy` contains (Pattern before)
+    (map _.place <<< _.settings =<< decode Storage.prefs (replace (Pattern before) (Replacement chosen) source))
+      `shouldEqual` Just { minWordLength: 2, hand: Drawn 20, filled: 50 }
 
   it "パスを選べるようになる前の対戦を読め、パスありになる" do
     kept Storage.prefs "versus-prefs" \prefs -> do

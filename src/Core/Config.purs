@@ -48,6 +48,7 @@ module Core.Config
   , notOffered
   , offers
   , refills
+  , startingTiles
   , tilesFor
   , withId
   ) where
@@ -221,10 +222,13 @@ type Settings =
   }
 
 -- | 置く操作だけの設定。ほかの操作の最短の長さとは、別に選ぶ。
-type PlaceSettings = { minWordLength :: Int, hand :: Hand }
+-- |
+-- | - filled: 始めに駒を置いておくマスの割合(%)。小数の計算のずれを避けるため、整数で持つ
+type PlaceSettings = { minWordLength :: Int, hand :: Hand, filled :: Int }
 
 -- | ルールの設定の画面に並べる選択肢。
 -- | 手持ちは、並べた値(hands)のほかに、1個から mostHand 個までの好きな数を選べる。
+-- | 始めに駒を置いておくマスの割合(filled)は、least から most まで1%ずつ選べる。
 type Choices =
   { control :: Array Control
   , timeLimitSeconds :: Array (Maybe Int)
@@ -238,7 +242,7 @@ type Choices =
   , rotate :: Array Boolean
   , directions :: Array Directions
   , small :: Array Boolean
-  , place :: { minWordLength :: Array Int, mostHand :: Int, hands :: Array Hand }
+  , place :: { minWordLength :: Array Int, mostHand :: Int, hands :: Array Hand, filled :: { least :: Int, most :: Int } }
   }
 
 -- | 盤面の大きさの選び方。縦と横を least から most まで1マスずつ選べ、
@@ -250,7 +254,6 @@ type BoardChoices = { least :: Int, most :: Int, presets :: Array BoardSize }
 -- | - hintLetters: ヒントで光らせる、単語の最初の文字の数
 -- | - maxChain: 1手で続けて消える回数の上限
 -- | - redraws: 始めの盤面や補充の駒で単語が並ぶとき、並ばない文字を選び出す前に、引き直してみる回数
--- | - filledRatio: 始めに駒を置いておくマスの割合
 -- | - shiftRatio: 「ずらすマス」の設定で、始めの空きマスのうち、ずらすマスにする割合
 -- | - rotateRatio: 「回すマス」の設定で、始めの空きマスのうち、回すマスにする割合
 -- | - turnSizes: 回すマスが回す範囲の、1辺のマスの数。マスごとに、この中のどれかになる
@@ -258,7 +261,7 @@ type BoardChoices = { least :: Int, most :: Int, presets :: Array BoardSize }
 type Modes =
   { trace :: { hintLetters :: Int }
   , swap :: { minWordLength :: Int, maxChain :: Int, redraws :: Int }
-  , place :: { filledRatio :: Number, lettersPerGap :: Number, shiftRatio :: Number, rotateRatio :: Number, turnSizes :: Array Int }
+  , place :: { lettersPerGap :: Number, shiftRatio :: Number, rotateRatio :: Number, turnSizes :: Array Int }
   }
 
 -- | 得点は、文字数の exponent 乗に coefficient を掛けたもの。
@@ -495,6 +498,10 @@ type Text =
   , handOneEach :: String
   , handSize :: String
   , handUnused :: String
+  , filled :: String
+  , filledPercent :: String
+  , filledCount :: String
+  , filledNote :: String
   , hints :: String
   , hintsNone :: String
   , hintsCount :: String
@@ -746,6 +753,14 @@ refills settings = settings.control == Place || not settings.keep
 freeLetters :: Settings -> Boolean
 freeLetters settings = settings.control == Place && settings.refill == Limited 0 && settings.place.hand /= OneEach
 
+-- | 置く操作で、始めに置いておく駒の数。room は、欠けを除いた盤面のマスの数。
+-- | 端数は切り捨てる。小さな盤面で割合も小さいと 0 になってしまうので、そのときは1個にする。
+-- | 例: 30マスの5%は1.5なので1個、50%は15個。0% と書いたときだけ、駒のない盤面から始まる。
+startingTiles :: Settings -> Int -> Int
+startingTiles { place: { filled } } room
+  | filled == 0 = 0
+  | otherwise = max 1 (room * filled / 100)
+
 -- | その設定で使う駒。小さい「っゃゅょ」を使わなければ、駒からも、文字を選ぶ一覧からも除く。
 tilesFor :: Settings -> Tiles -> Tiles
 tilesFor { small } tiles
@@ -779,12 +794,13 @@ notOffered choices settings = Array.mapMaybe (\(Tuple name offered) -> if offere
   , Tuple "rotate" (Array.elem settings.rotate choices.rotate)
   , Tuple "directions" (Array.elem settings.directions choices.directions)
   , Tuple "small" (Array.elem settings.small choices.small)
-  , Tuple "place" (Array.elem settings.place.minWordLength choices.place.minWordLength && handOffered)
+  , Tuple "place" (Array.elem settings.place.minWordLength choices.place.minWordLength && handOffered && filledOffered)
   ]
   where
   handOffered = case settings.place.hand of
     Drawn count -> between 1 choices.place.mostHand count
     OneEach -> Array.elem OneEach choices.place.hands
+  filledOffered = between choices.place.filled.least choices.place.filled.most settings.place.filled
 
 -- | その設定で単語とみなす、最短の長さ。
 minWordLength :: Rules -> Settings -> Int

@@ -65,6 +65,15 @@ spec = describe "Core.Records" do
     -- 「置く」だけの設定は、ほかの操作の記録を分けない
     best rules (rules.defaults { place { hand = OneEach } }) (insert rules rules.defaults (entry 90 "b") Object.empty) `shouldEqual` Just 90
 
+  it "始めに置いてある駒の割合が違えば、「置く」の記録を分ける。ほかの操作では分けない" do
+    { rules } <- shipped
+    let
+      place percent = rules.defaults { control = Place, place { filled = percent } }
+      records = insert rules (place 50) (entry 40 "a") Object.empty
+    best rules (place 50) records `shouldEqual` Just 40
+    best rules (place 20) records `shouldEqual` Nothing
+    best rules (rules.defaults { place { filled = 20 } }) (insert rules rules.defaults (entry 90 "b") Object.empty) `shouldEqual` Just 90
+
   it "小さい「っゃゅょ」の有り無しで、記録を分ける" do
     { rules } <- shipped
     let records = insert rules rules.defaults (entry 90 "b") Object.empty

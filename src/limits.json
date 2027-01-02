@@ -1,5 +1,6 @@
 {
   "boardSide": 100,
+  "filledPercent": 99,
   "tileWeight": 1000000,
   "scoreExponent": 5,
   "hitRadius": 0.5,

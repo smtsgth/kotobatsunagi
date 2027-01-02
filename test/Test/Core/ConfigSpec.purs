@@ -60,6 +60,11 @@ spec = describe "Core.Config" do
     map holding [ Drawn 0, Drawn 1, Drawn 64, Drawn 65, OneEach ] `shouldEqual` [ false, true, true, false, true ]
     offers rules (rules.defaults { control = Place, place { minWordLength = 2 } }) `shouldEqual` true
 
+  it "始めに置いてある駒は、盤面の5%から50%まで1%ずつ選べる" do
+    { rules } <- shipped
+    let filling percent = offers rules (rules.defaults { control = Place, place { filled = percent } })
+    map filling [ 4, 5, 6, 49, 50, 51 ] `shouldEqual` [ false, true, true, true, true, false ]
+
   it "描いていない大きさの形は、引き伸ばして作る" do
     { rules } <- shipped
     let
@@ -186,6 +191,8 @@ spec = describe "Core.Config" do
   it "src/limits.json の限りを超える値を拒む" do
     rejects parseUi _.ui "\"hitRadius\": 0.44" "\"hitRadius\": 0.51" "hitRadius" isOutOfRange
     rejects parseRules _.rules "\"exponent\": 2" "\"exponent\": 6" "score.exponent" isOutOfRange
+    -- すべてのマスを埋めると、駒を置く所がなくなる
+    rejects parseRules _.rules "\"most\": 50" "\"most\": 100" "choices.place.filled.most" isOutOfRange
   where
   -- 明暗の差(WCAG 2 のコントラスト比)。4.5 以上なら、ふつうの大きさの文字が読める
   contrast a b = (max (luminance a) (luminance b) + 0.05) / (min (luminance a) (luminance b) + 0.05)

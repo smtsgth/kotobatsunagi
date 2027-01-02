@@ -59,8 +59,10 @@ game :: Slot Saved
 game = Slot { name: constants.storage.game, upgrade: withAdded <<< withJoined <<< withMarks <<< withVersus [ "match", "versus" ] }
 
 -- | 後から足したルールの設定がない保存に、足す前の値を補う。
+-- | filling が補うのは path の先の1段だけなので、「置く」だけの設定(place)の中は、続けてもう1度補う。
+-- | こうしておくと、place はあっても、その中の新しい項目がない保存も読める。
 withAdded :: Json -> Json
-withAdded = filling [ "settings" ] (encodeJson constants.before)
+withAdded = filling [ "settings", "place" ] (encodeJson constants.before.place) <<< filling [ "settings" ] (encodeJson constants.before)
 
 -- | 単語になった駒を覚える前の保存では、どの駒もまだ単語になっていないものとして続ける。
 withJoined :: Json -> Json

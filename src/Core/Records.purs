@@ -32,7 +32,7 @@ type Records = Object (Array Entry)
 -- | 記録を分ける鍵。項目を足したり名前を変えたりすると、保存してある記録に届かなくなる。
 -- | 操作によって最短の長さが決まるときは、選んだ値の違いで記録を分けない。
 keyOf :: Rules -> Settings -> String
-keyOf rules settings = stringify (caseJsonObject jsonNull (fromObject <<< dropShape <<< markSmall <<< markKeep <<< markShift <<< markRotate <<< markDirections <<< markHand <<< Object.delete "place" <<< markFree) (encodeJson fixed))
+keyOf rules settings = stringify (caseJsonObject jsonNull (fromObject <<< dropShape <<< markSmall <<< markKeep <<< markShift <<< markRotate <<< markDirections <<< markFilled <<< markHand <<< Object.delete "place" <<< markFree) (encodeJson fixed))
   where
   fixed = settings { minWordLength = minWordLength rules settings }
   -- 配られた駒だけを置いていた頃の「補充なし」とは、条件が違うので分ける
@@ -41,6 +41,10 @@ keyOf rules settings = stringify (caseJsonObject jsonNull (fromObject <<< dropSh
   markHand =
     if settings.control /= Place || freeLetters settings || settings.place.hand == Drawn constants.before.place.hand then identity
     else Object.insert "hand" (encodeJson settings.place.hand)
+  -- 始めに置いてある駒の割合を選べるようにする前の記録も、そのときの割合の記録として続ける
+  markFilled =
+    if settings.control /= Place || settings.place.filled == constants.before.place.filled then identity
+    else Object.insert "filled" (encodeJson settings.place.filled)
   -- 駒を残せるようにする前の記録も、消える記録として続ける
   markKeep = if settings.keep then identity else Object.delete "keep"
   -- ずらすマスを足す前の記録も、ずらすマスのない記録として続ける。置く操作のほかでは使わない

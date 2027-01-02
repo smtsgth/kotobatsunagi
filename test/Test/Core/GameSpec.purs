@@ -159,6 +159,17 @@ spec = do
       Array.length game.state.hand `shouldEqual` 5
       game.state.supply.remaining `shouldEqual` Limited 30
 
+    it "始めに置いてある駒の割合を選べる。端数は切り捨て、少なくとも1個は置く" do
+      prepared <- setup Config.Place
+      let
+        begin board shape filled = (start prepared { settings { board = board, shape = shape, place { filled = filled } } } 1).state.board
+        counts board shape = map (Array.length <<< placed <<< begin board shape) [ 0, 5, 20, 50 ]
+      counts { columns: 5, rows: 6 } Nothing `shouldEqual` [ 0, 1, 6, 15 ]
+      -- 16マスの5%は1個に満たないが、1個は置く
+      counts { columns: 4, rows: 4 } Nothing `shouldEqual` [ 0, 1, 3, 8 ]
+      -- 欠けたマスは数えない。凸の5×6は26マス
+      counts { columns: 5, rows: 6 } (Just "convex") `shouldEqual` [ 0, 1, 5, 13 ]
+
     it "置かずに見積もった単語は、置いたときの単語と、順まで同じになる" do
       config <- shipped
       plain <- setupWith (tilesOf [ "あ", "い", "う" ]) config [ "あい", "あいあ", "あいう", "いいい", "いうあい", "うあう", "うう", "ううい" ]

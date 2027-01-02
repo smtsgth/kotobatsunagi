@@ -125,7 +125,8 @@ parseRules = parseFile files.rules \at json -> do
   placeSettings maxWordLength at json = do
     shortest <- key "minWordLength" (within 1 maxWordLength) at json
     hand <- key "hand" handOf at json
-    pure { minWordLength: shortest, hand }
+    filled <- key "filled" (within 0 limits.filledPercent) at json
+    pure { minWordLength: shortest, hand, filled }
 
   choicesOf maxWordLength at json = do
     control <- key "control" (array controlOf) at json
@@ -154,7 +155,14 @@ parseRules = parseFile files.rules \at json -> do
     shortest <- key "minWordLength" (array (within 1 maxWordLength)) at json
     mostHand <- key "mostHand" (atLeast 1) at json
     hands <- key "hands" (array handOf) at json
-    pure { minWordLength: shortest, mostHand, hands }
+    filled <- key "filled" filledChoices at json
+    pure { minWordLength: shortest, mostHand, hands, filled }
+
+  -- 割合(%)の下限と上限
+  filledChoices at json = do
+    least <- key "least" (within 0 limits.filledPercent) at json
+    most <- key "most" (within least limits.filledPercent) at json
+    pure { least, most }
 
   handOf at json = case decodeJson json of
     Right OneEach -> Right OneEach
@@ -181,12 +189,14 @@ parseRules = parseFile files.rules \at json -> do
     pure { minWordLength: shortest, maxChain, redraws }
 
   placeOf at json = do
-    filledRatio <- key "filledRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) messages.ratio number) at json
     lettersPerGap <- key "lettersPerGap" (satisfying (_ > 0.0) messages.positive number) at json
-    shiftRatio <- key "shiftRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) messages.ratio number) at json
-    rotateRatio <- key "rotateRatio" (satisfying (\ratio -> ratio >= 0.0 && ratio < 1.0) messages.ratio number) at json
+    shiftRatio <- key "shiftRatio" ratio at json
+    rotateRatio <- key "rotateRatio" ratio at json
     turnSizes <- key "turnSizes" (array (within 2 limits.boardSide)) at json
-    pure { filledRatio, lettersPerGap, shiftRatio, rotateRatio, turnSizes }
+    pure { lettersPerGap, shiftRatio, rotateRatio, turnSizes }
+
+  -- マスのうちの割合。すべてのマスにはできない
+  ratio = satisfying (\value -> value >= 0.0 && value < 1.0) messages.ratio number
 
   scoreOf at json = do
     exponent <- key "exponent" (within 0 limits.scoreExponent) at json

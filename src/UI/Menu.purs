@@ -11,7 +11,7 @@ import App.Load (Loaded, Paint, variables)
 import App.Prefs (Prefs, chosen, designMixed, effectStep, musicOff, musicStep)
 import App.Prefs as Prefs
 import Core.Bundled (fill)
-import Core.Config (Control(..), Hand(..), Rules, Settings, Text, allowed, freeLetters, minWordLength, refills, withId)
+import Core.Config (Control(..), Hand(..), Rules, Settings, Text, allowed, boardShape, freeLetters, minWordLength, refills, startingTiles, withId)
 import Core.Display (Display, Part, PartChoices, Span, fromTenths, tenths)
 import Data.Array as Array
 import Data.Int as Int
@@ -68,9 +68,10 @@ rulesPanel { text, rules, settings, choose, close, cancel } =
       }
   , if settings.control == Trace then HH.text ""
     else rule "directions" text.directions choices.directions (directionsText text) settings.directions settings { directions = _ }
-  , if settings.control == Place then shifting else HH.text ""
-  , if settings.control == Place then rotating else HH.text ""
-  , if settings.control == Place then hand else HH.text ""
+  , placing filled
+  , placing shifting
+  , placing rotating
+  , placing hand
   , rule "hints" text.hints choices.hints (hintsText text) settings.hints settings { hints = _ }
   , HH.footer_
       [ button "cancel-rules" cancel text.cancelRules
@@ -89,6 +90,24 @@ rulesPanel { text, rules, settings, choose, close, cancel } =
   -- 縦か横のマスの数を、1マスずつ選ぶつまみ
   side name label current set = level
     { name, label, least: choices.board.least, top: choices.board.most, current, choose: choose <<< set, done: Nothing }
+
+  -- 置く操作のときだけ出す項目
+  placing = only (settings.control == Place)
+
+  -- 始めに置いてある駒。割合だけでは多さが分かりにくいので、今の盤面での数も見せる
+  filled = levelWith { step: 1, shown: fill text.filledCount [ Tuple "percent" (show percent), Tuple "count" (show (startingTiles settings room)) ], note: text.filledNote }
+    { name: "filled"
+    , label: text.filled
+    , least: choices.place.filled.least
+    , top: choices.place.filled.most
+    , current: percent
+    , choose: \chosen -> choose settings { place { filled = chosen } }
+    , done: Nothing
+    }
+    where
+    percent = settings.place.filled
+    { size, missing } = boardShape rules settings
+    room = size.columns * size.rows - Array.length missing
 
   shifting = choiceWith { enabled: const true, note: text.shiftNote }
     { name: "shift"

@@ -47,6 +47,16 @@ export const withPlace = (changes) => (rules) => ({
   modes: { ...rules.modes, place: { ...rules.modes.place, ...changes } },
 });
 
+// 置く操作を、駒のない盤面から始める。画面で選べる下限より少ないので、下限も一緒に下げる
+export const withoutTiles = (rules) => {
+  const { defaults, choices } = rules;
+  return {
+    ...rules,
+    defaults: { ...defaults, place: { ...defaults.place, filled: 0 } },
+    choices: { ...choices, place: { ...choices.place, filled: { ...choices.place.filled, least: 0 } } },
+  };
+};
+
 // 開き直してから「設定」を開き、選んだものが残っているか確かめる
 export async function expectKept(page, group, label) {
   await page.reload();

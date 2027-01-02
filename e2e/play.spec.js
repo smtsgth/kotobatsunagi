@@ -23,6 +23,7 @@ import {
   settled,
   withDefaults,
   withPlace,
+  withoutTiles,
 } from "./helpers.js";
 
 test("マウスでなぞって単語を消すと、得点が入り、駒が補充される", async ({ page }) => {
@@ -245,7 +246,7 @@ test("1手で8語できても略さずにすべて並び、画面に触れると
   // 8つの駒で囲んだ真ん中に「ん」を置くと、8つの向きに1語ずつできる
   const ring = { あ: [1, 3], い: [3, 3], う: [2, 4], え: [2, 2], お: [1, 4], か: [3, 2], き: [1, 2], く: [3, 4] };
   const words = ["あんい", "いんあ", "うんえ", "えんう", "おんか", "かんお", "きんく", "くんき"];
-  await open(page, { letters: [...Object.keys(ring), "ん"], words, rules: withPlace({ filledRatio: 0 }) });
+  await open(page, { letters: [...Object.keys(ring), "ん"], words, rules: withoutTiles });
   await setRules(page, { 操作: "置く", 駒の補充: "なし" });
   await begin(page);
   const write = async (letter, [column, row]) => {
@@ -275,7 +276,7 @@ test("1手で8語できても略さずにすべて並び、画面に触れると
 });
 
 test("置いた1個で、縦、横、斜め、逆向きの単語がまとめてできる。縦と横だけにもできる", async ({ page }) => {
-  await open(page, { letters: ["ね", "こ", "と"], words: ["とこね", "ねこと"], rules: withPlace({ filledRatio: 0 }) });
+  await open(page, { letters: ["ね", "こ", "と"], words: ["とこね", "ねこと"], rules: withoutTiles });
   await setRules(page, { 操作: "置く", 駒の補充: "なし" });
   await expect(page.locator("#summary")).toContainText("単語の向き 斜めと逆向きも");
   await begin(page);
@@ -307,7 +308,7 @@ test("置いた1個で、縦、横、斜め、逆向きの単語がまとめて�
 });
 
 test("操作を置くに変え、タップでも引きずっても置ける", async ({ page }) => {
-  await open(page, { letters: ["ね"], words: ["ねねね"], rules: withPlace({ filledRatio: 0 }) });
+  await open(page, { letters: ["ね"], words: ["ねねね"], rules: withoutTiles });
   await setRules(page, { 操作: "置く" });
   await begin(page);
   const hand = page.locator(".hand-tile");
@@ -617,7 +618,7 @@ test("盤面の形を選ぶと、欠けたマスは描かれず、駒も入ら�
 const free = { 操作: "置く", 駒の補充: "なし", 制限時間: "3分" };
 
 test("補充なしの置く操作は、好きな文字を選び直して置け、単語になると消える", async ({ page }) => {
-  await open(page, { letters: ["ね", "こ"], words: ["ねねね"], rules: withPlace({ filledRatio: 0, lettersPerGap: 0.2 }) });
+  await open(page, { letters: ["ね", "こ"], words: ["ねねね"], rules: (rules) => withoutTiles(withPlace({ lettersPerGap: 0.2 })(rules)) });
   await setRules(page, free);
   await begin(page);
   await expect(page.locator(".hand-tile")).toHaveCount(0);
@@ -650,7 +651,7 @@ test("補充なしの置く操作は、好きな文字を選び直して置け�
 
 // 小さい「ゃ」と大きい「や」で、別の単語になる盤面を開く
 const openWithGuests = (page) =>
-  open(page, { letters: ["き", "く", "や", "ゃ"], words: ["きゃく", "きやく"], small: { ゃ: "や" }, rules: withPlace({ filledRatio: 0 }) });
+  open(page, { letters: ["き", "く", "や", "ゃ"], words: ["きゃく", "きやく"], small: { ゃ: "や" }, rules: withoutTiles });
 
 // 好きな文字を選んで、上から row 段目に左から並べる
 const writeLine = async (page, row, letters) => {
@@ -1064,7 +1065,7 @@ test("Ctrl を押しながらのホイールで、指している所を保って
 });
 
 test("手持ちを64個まで増やせ、置く操作だけの最短を2文字にできる", async ({ page }) => {
-  await open(page, { letters: ["ね"], words: ["ねね"], rules: withPlace({ filledRatio: 0 }) });
+  await open(page, { letters: ["ね"], words: ["ねね"], rules: withoutTiles });
   await setRules(page, { 操作: "置く", 単語の最短: "2文字", 手持ち: "64個" });
   await expect(page.locator("#summary")).toContainText("手持ち 64個");
   await begin(page);
@@ -1086,6 +1087,53 @@ test("手持ちを64個まで増やせ、置く操作だけの最短を2文字�
   await page.locator("#close-rules").click();
   await expect(page.locator("#summary")).toContainText("手持ち 33個");
 });
+
+test("「置く」で始めに置いてある駒を、盤面の5%から50%まで選べ、開き直しても残る", async ({ page }) => {
+  // どう置いても単語が並ばない文字だけにして、選んだ割合のとおりの数を置けるようにする
+  await open(page, { letters: ["ね"], words: ["ねねねねねねねね"] });
+  await page.locator("#open-rules").click();
+  await expect(page.locator("#filled")).toHaveCount(0);
+  await choose(page, "操作", "置く");
+  const level = page.locator("#filled");
+  const shown = page.locator("label.level", { has: level });
+  await expect(level).toHaveAttribute("min", "5");
+  await expect(level).toHaveAttribute("max", "50");
+  // 初期値は、選べるようになる前と同じ半分。5×6の盤面では15個
+  await expect(level).toHaveValue("50");
+  await expect(shown).toContainText("50%(15個)");
+  await level.fill("20");
+  await expect(shown).toContainText("20%(6個)");
+  // 盤面を変えると、割合はそのままで、数だけが変わる
+  await choose(page, "盤面", "8×8");
+  await expect(shown).toContainText("20%(12個)");
+  await page.locator("#close-rules").click();
+  await expect(page.locator("#summary")).toContainText("始めに置いてある駒 20%");
+  await page.reload();
+  await expect(page.locator("#summary")).toContainText("始めに置いてある駒 20%");
+  await begin(page);
+  await expect(page.locator(".tile")).toHaveCount(12);
+});
+
+for (const [percent, count] of [[5, 1], [50, 15]])
+  test(`始めに置いてある駒を${percent}%にしても、手持ちを置いて単語を作れる`, async ({ page }) => {
+    await open(page, { letters: ["ね"], words: ["ねねねね"], rules: withDefaults({ control: "place", directions: "straight" }) });
+    await page.locator("#open-rules").click();
+    await page.locator("#filled").fill(String(percent));
+    await page.locator("#close-rules").click();
+    await begin(page);
+    await expect(page.locator(".tile")).toHaveCount(count);
+    // 真ん中の段の空きマスに、左から順に置く。段がすべて埋まるまでには、必ず「ねねねね」が並ぶ
+    for (let turn = 0; turn < 5 && (await page.locator("#score").textContent()) === "0点"; turn++) {
+      await settled(page);
+      const taken = new Set((await readTiles(page)).map(({ column, row }) => `${column},${row}`));
+      const [column, row] = [0, 1, 2, 3, 4].map((c) => [c, 2]).find((cell) => !taken.has(cell.join()));
+      await page.locator(".hand-tile").first().click();
+      const { x, y } = await cellPoint(page, column, row);
+      await page.mouse.click(x, y);
+      await ready(page);
+    }
+    await expect(page.locator("#score")).not.toHaveText("0点");
+  });
 
 test("全文字を1個ずつ持つと、補充なしでも手持ちを置き、駒は減っていく", async ({ page }) => {
   await page.goto("./");
@@ -1215,7 +1263,7 @@ for (const control of ["なぞる", "置く"])
     });
 
 test("持ち駒の位置と行の数を選べ、選んだ行に並べて置ける", async ({ page }) => {
-  await open(page, { letters: ["ね"], words: ["ねねね"], rules: withPlace({ filledRatio: 0 }) });
+  await open(page, { letters: ["ね"], words: ["ねねね"], rules: withoutTiles });
   await press(page, "open-prefs");
   await setDisplay(page, { "hand-place": "盤面の上", "hand-rows": "2行" });
   await press(page, "close");
@@ -1394,7 +1442,7 @@ test("次の単語まで出すときは、長い意味を先頭からくり返�
 test("盤面の下に出した得点は、上へ広がり、画面からはみ出さない", async ({ page }) => {
   const ring = { あ: [1, 3], い: [3, 3], う: [2, 4], え: [2, 2], お: [1, 4], か: [3, 2], き: [1, 2], く: [3, 4] };
   const words = ["あんい", "いんあ", "うんえ", "えんう", "おんか", "かんお", "きんく", "くんき"];
-  await open(page, { letters: [...Object.keys(ring), "ん"], words, rules: withPlace({ filledRatio: 0 }) });
+  await open(page, { letters: [...Object.keys(ring), "ん"], words, rules: withoutTiles });
   await press(page, "open-prefs");
   await setDisplay(page, { "score-place": "盤面の下", "score-rows": "2行" });
   await press(page, "close");
@@ -1422,7 +1470,7 @@ test("盤面の下に出した得点は、上へ広がり、画面からはみ�
 });
 
 test("ずらすマスに置くと駒が矢印の向きにずれ、仕掛けのマスは開き直しても残る", async ({ page }) => {
-  await open(page, { letters: ["ね"], words: ["ねねねねねねねね"], rules: withPlace({ filledRatio: 0 }) });
+  await open(page, { letters: ["ね"], words: ["ねねねねねねねね"], rules: withoutTiles });
   await setRules(page, { 操作: "置く", 駒の補充: "なし", ずらすマス: "あり", 回すマス: "あり" });
   await expect(page.locator("#summary")).toContainText("ずらすマス あり / 回すマス あり");
   await begin(page);

@@ -20,7 +20,7 @@ module Core.Mode.Place
 import Prelude
 
 import Core.Board (Mark, Pos, Supply, Tile, Warp(..), draw, drawMany, empty, gaps, letterAt, put, turnFits, vacant, warp)
-import Core.Config (Amount(..), Hand(..), boardShape, freeLetters, less)
+import Core.Config (Amount(..), Hand(..), boardShape, freeLetters, less, startingTiles)
 import Core.Dictionary (contains)
 import Core.Random (shuffled)
 import Core.State (Event(..), Hint, Rejection(..), Setup, State, award, fresh, makes, newWords, preferEasy, reading, spent, without)
@@ -43,7 +43,7 @@ start setup supply =
   where
   -- 駒を1つも置いていない盤面と、最初に置く駒の数
   blank = empty (boardShape setup.rules setup.settings)
-  filled = Int.floor (Int.toNumber (Array.length (gaps blank)) * setup.rules.modes.place.filledRatio)
+  filled = startingTiles setup.settings (Array.length (gaps blank))
 
   -- マスを無作為な順に並べ、引いた駒を1つずつ、単語が並ばない最初のマスに置く。
   -- どこに置いても単語が並ぶ駒は使わない。最短が2文字で読む向きも多いと、

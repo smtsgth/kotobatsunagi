@@ -32,7 +32,7 @@ type Constants =
       }
   , storage :: { prefs :: String, records :: String, game :: String }
   -- | 後から足したルールの設定の、足す前の値。それまでの保存を読むのに使う
-  , before :: { keep :: Boolean, shift :: Boolean, rotate :: Boolean, directions :: String, small :: Boolean, place :: { minWordLength :: Int, hand :: Int } }
+  , before :: { keep :: Boolean, shift :: Boolean, rotate :: Boolean, directions :: String, small :: Boolean, place :: { minWordLength :: Int, hand :: Int, filled :: Int } }
   -- | 音量のつまみの段を増やす前の段の数。それまでの保存を読むのに使う
   , beforeVolumeSteps :: Int
   -- | 後から足した対戦の設定の、足す前の値。「設定」と途中の対戦の両方に使う
@@ -98,12 +98,14 @@ type Messages =
 -- | 設定ファイルに書ける値の限り。
 -- |
 -- | - boardSide: 盤面の1辺のマスの数。選べる大きさは rules.json で決める。ここは、画面が動かなくなるのを防ぐ
+-- | - filledPercent: 始めに駒を置いておくマスの割合(%)。空きマスがないと始められないので、100より小さくする
 -- | - tileWeight: 駒の出やすさ。合計が整数で表せる範囲に収まるようにする
 -- | - scoreExponent: 得点の計算で、文字数を何乗までできるか。大きすぎると整数で表せない
 -- | - hitRadius: なぞるときに反応する、マスの中心からの距離。半分(0.5)を超えると、隣のマスに重なる
 -- | - loopError: 曲のパートの長さが割り切れるかを調べるときに許す、小数の計算のずれ(拍)
 type Limits =
   { boardSide :: Int
+  , filledPercent :: Int
   , tileWeight :: Int
   , scoreExponent :: Int
   , hitRadius :: Number

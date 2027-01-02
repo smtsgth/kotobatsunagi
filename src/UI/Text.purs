@@ -11,6 +11,7 @@ module UI.Text
   , entryText
   , explanation
   , figure
+  , filledText
   , foundText
   , handText
   , hintsText
@@ -99,6 +100,10 @@ handText :: Text -> Hand -> String
 handText text = case _ of
   Drawn count -> counted text.handCount count
   OneEach -> text.handOneEach
+
+-- | 置く操作で、始めに置いてある駒の割合。
+filledText :: Text -> Int -> String
+filledText text percent = fill text.filledPercent [ Tuple "percent" (show percent) ]
 
 -- | 盤面の大きさ。
 boardText :: Text -> BoardSize -> String
@@ -237,6 +242,7 @@ summary text rules settings = joinWith " / " $
     <> (if settings.keep then [ text.keep <> " " <> keepText text true ] else [])
     <> (if settings.control == Place && settings.shift then [ text.shift <> " " <> shiftText text true ] else [])
     <> (if settings.control == Place && settings.rotate then [ text.rotate <> " " <> rotateText text true ] else [])
+    <> (if settings.control == Place then [ text.filled <> " " <> filledText text settings.place.filled ] else [])
     <> if settings.control == Place && not (freeLetters settings) then [ text.hand <> " " <> handText text settings.place.hand ] else []
 
 -- | 始めたときに出す、操作のひとこと。

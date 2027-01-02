@@ -12,7 +12,7 @@
     "rotate": false,
     "directions": "all",
     "small": true,
-    "place": { "minWordLength": 3, "hand": 5 }
+    "place": { "minWordLength": 3, "hand": 5, "filled": 50 }
   },
   "choices": {
     "control": ["trace", "swap", "place"],
@@ -39,7 +39,7 @@
     "rotate": [false, true],
     "directions": ["straight", "diagonal", "all"],
     "small": [true, false],
-    "place": { "minWordLength": [2, 3], "mostHand": 64, "hands": [5, 10, 20, 64, "all"] }
+    "place": { "minWordLength": [2, 3], "mostHand": 64, "hands": [5, 10, 20, 64, "all"], "filled": { "least": 5, "most": 50 } }
   },
   "shapes": [
     {
@@ -73,7 +73,7 @@
   "modes": {
     "trace": { "hintLetters": 2 },
     "swap": { "minWordLength": 3, "maxChain": 10, "redraws": 5 },
-    "place": { "filledRatio": 0.5, "lettersPerGap": 1, "shiftRatio": 0.25, "rotateRatio": 0.15, "turnSizes": [2, 3, 4] }
+    "place": { "lettersPerGap": 1, "shiftRatio": 0.25, "rotateRatio": 0.15, "turnSizes": [2, 3, 4] }
   },
   "maxWordLength": 8,
   "score": { "exponent": 2, "coefficient": 10 },
