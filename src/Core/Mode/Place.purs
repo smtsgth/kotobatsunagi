@@ -19,12 +19,12 @@ module Core.Mode.Place
 
 import Prelude
 
-import Core.Board (Board, Mark, Pos, Supply, Tile, Warp(..), draw, drawMany, empty, gaps, letterAt, put, turnFits, vacant, warp)
+import Core.Board (Mark, Pos, Supply, Tile, Warp(..), draw, drawMany, empty, gaps, letterAt, put, turnFits, vacant, warp)
 import Core.Config (Amount(..), Hand(..), boardShape, freeLetters, less)
 import Core.Dictionary (contains)
 import Core.Random (shuffled)
 import Core.State (Event(..), Hint, Rejection(..), Setup, State, award, fresh, makes, newWords, preferEasy, reading, spent, without)
-import Core.Words (Line, changed, landed)
+import Core.Words (changed, changedIn, landed)
 import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..), note)
@@ -145,7 +145,7 @@ write setup state letter pos = do
 -- | 仕掛けのマスなら、置いたところを見せた後で、駒を動かす。駒が変わったマスを通る単語が、
 -- | いくつもの向きに並べば、すべてまとめて成り立つ。
 joined :: Setup -> State -> Pos -> State -> Array Event
-joined setup before pos placed = case newWords setup moved (formed setup before.board moved.board) of
+joined setup before pos placed = case newWords setup moved (changed setup.dictionary before.board (reading setup) moved.board) of
   Nothing -> shown
   Just { cleared, cells } -> shown <> [ Cleared cleared, Settled (award setup cleared moved { board = without setup cells moved.board }) ]
   where
@@ -159,27 +159,23 @@ pulled mark state = state { board = board, marks = map (\one -> one { pos = move
   where
   { board, move } = warp mark state.board
 
--- | before から駒が変わったマスを通る、辞書にある単語の並び。
-formed :: Setup -> Board -> Board -> Array Line
-formed setup before = changed setup.dictionary before (reading setup)
-
--- | そのマスに letter を置くとできる単語。仕掛けのマスでなければ盤面を作らないので、
+-- | そのマスに letter を置くとできる単語。置いた後の盤面を作らないので、
 -- | 置いて確かめる(play、write)よりずっと速い。
 -- | 単語の選び方は joined と同じなので、決まりを変えるときは両方を直す。空いているマスだけを渡す。
 -- | 状態、マスの順に下ごしらえをするので、いくつもの手を試すときは、そこまで渡したものを使い回す。
 foretell :: Setup -> State -> Pos -> String -> Array String
 foretell setup state = \pos -> case markAt state pos of
-  Nothing -> landing pos
-  Just mark -> \letter ->
-    -- 動いた後の並びは盤面を作らないと分からない。番号は、盤面のどの駒とも重ならないものを使う
+  Nothing -> still pos
+  Just mark ->
+    -- 仕掛けの動き方は、置く文字によらない。置く前の盤面を動かし、動いた先のマスに文字を置いたと考える。
+    -- 動いただけで並ぶ単語は、どの文字でも同じなので、先に探しておく
     let
-      after = pulled mark state { board = put pos (Just { id: state.supply.nextId, letter }) state.board }
+      { board, move, moved } = warp mark state.board
     in
-      case newWords setup after (formed setup state.board after.board) of
-        Nothing -> []
-        Just { cleared } -> map _.word cleared.made
+      landing (letterAt board) (changedIn moved setup.dictionary state.board (reading setup) board) (move pos)
   where
-  landing = landed setup.dictionary (reading setup) (spent setup state) (letterAt state.board)
+  landing = landed setup.dictionary (reading setup) (spent setup state)
+  still = landing (letterAt state.board) []
 
 -- | あと何個置けるか。0 になったら終わり。
 movesLeft :: Setup -> State -> Int

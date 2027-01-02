@@ -307,3 +307,13 @@ export const followVisibility = () =>
     if (document.hidden) context.suspend();
     else context.resume();
   });
+
+// 手を休めて、次に呼ばれるのを待つ。setTimeout は、くり返すと必ず4ミリ秒以上待つ決まりなので、
+// 待ち時間のない MessageChannel で自分あてに知らせを送る。届いた順に1つずつ呼ぶ
+const waiting = [];
+const channel = new MessageChannel();
+channel.port1.onmessage = () => waiting.shift()();
+export const breatheImpl = (then) => () => {
+  waiting.push(then);
+  channel.port2.postMessage(null);
+};

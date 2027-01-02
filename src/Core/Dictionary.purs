@@ -18,6 +18,7 @@ module Core.Dictionary
   , only
   , parse
   , places
+  , prime
   , tree
   , withoutSmall
   , words
@@ -35,6 +36,7 @@ import Data.Maybe (Maybe(..), maybe)
 import Data.String as String
 import Data.String (Pattern(..), split)
 import Data.Tuple (Tuple(..))
+import Effect (Effect)
 import Foreign.Object as Object
 
 -- | 文字コード順に並び、重複がないことを parse が確かめた一覧。
@@ -94,6 +96,12 @@ words (Dictionary list _) = list
 -- | 単語の木。
 tree :: Dictionary -> Tree
 tree (Dictionary _ found) = found
+
+-- | 木を今のうちに作っておく。木は初めて探すときに作るので、そのときに待たせたくない場合に使う。
+prime :: Dictionary -> Effect Unit
+prime = primeImpl <<< tree
+
+foreign import primeImpl :: Tree -> Effect Unit
 
 -- | 並べ替え済みの一覧から作る。
 listed :: Array String -> Dictionary

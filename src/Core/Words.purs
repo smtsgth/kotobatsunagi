@@ -5,7 +5,8 @@
 -- |
 -- | 辞書にあるかどうかの最終判断は Core.State の judge が受け持ち、ここでは文字の並びだけを扱う。
 module Core.Words
-  ( Chaining
+  ( Chained
+  , Chaining
   , Found
   , Line
   , Path
@@ -15,6 +16,7 @@ module Core.Words
   , Step
   , chained
   , changed
+  , changedIn
   , everywhere
   , firstPath
   , growing
@@ -39,7 +41,7 @@ import Data.Array ((!!))
 import Data.Array as Array
 import Data.Either (Either(..), note)
 import Data.Foldable (and, foldl)
-import Data.Function.Uncurried (Fn2, Fn4, Fn5, runFn2, runFn4, runFn5)
+import Data.Function.Uncurried (Fn2, Fn3, Fn4, Fn5, runFn2, runFn3, runFn4, runFn5)
 import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
@@ -161,6 +163,10 @@ renewed dictionary before reading last board lines =
   Array.filter (not <<< Array.any (differs last board) <<< _.path) lines
     <> Array.filter (Array.any (differs before board) <<< _.path) (linesIn dictionary reading board (differing last board))
 
+-- | changed と同じだが、駒が変わったかもしれない範囲 area が分かっているときに、その外を調べずに済ませる。
+changedIn :: Array Pos -> Dictionary -> Board -> Reading -> Board -> Array Line
+changedIn area dictionary before reading board = linesIn dictionary reading board (Array.filter (differs before board) area)
+
 -- | そのマスの駒が、2つの盤面で違うか。
 differs :: Board -> Board -> Pos -> Boolean
 differs a b pos = case tileAt a pos, tileAt b pos of
@@ -195,13 +201,14 @@ spelled dictionary = runFn4 spelledImpl (tree dictionary)
 -- | spelled の計算。マスまで渡すと周りを読み、文字を受け取る関数を返す。
 foreign import spelledImpl :: Fn4 Tree Reading Letters Pos (String -> Array String)
 
--- | そのマスに letter を置いたときに、一度に成り立つ単語。through の並びから used を除いて together で選んだものと同じで、順も同じ。
--- | Core.Mode.Place の foretell だけが使う。盤面、マスの順に、そこまで渡したものを使い回せる。
-landed :: Dictionary -> Reading -> Array String -> Letters -> Pos -> String -> Array String
-landed dictionary = runFn4 landedImpl (tree dictionary)
+-- | そのマスに letter を置いたときに、一度に成り立つ単語。そのマスを通る並びに fixed を加え、used を除いて
+-- | together で選んだものと同じで、順も同じ。fixed は、letter によらず並んでいて、そのマスを通らない並び。
+-- | Core.Mode.Place の foretell だけが使う。used、盤面と fixed、マスの順に、そこまで渡したものを使い回せる。
+landed :: Dictionary -> Reading -> Array String -> Letters -> Array Line -> Pos -> String -> Array String
+landed dictionary = runFn3 landedImpl (tree dictionary)
 
 -- | landed の計算。3番目は、もう使えない単語。
-foreign import landedImpl :: Fn4 Tree Reading (Array String) Letters (Pos -> String -> Array String)
+foreign import landedImpl :: Fn3 Tree Reading (Array String) (Letters -> Array Line -> Pos -> String -> Array String)
 
 -- | そのマスに letter を置くと、並びの全体が単語の始まりになり、続きも置けるなら、その長さ。読む向きごとの合計。
 -- | spelled と同じく、letter の手前まで渡したものを使い回せる。
@@ -224,12 +231,17 @@ foreign import togetherImpl :: Fn2 (Array Step) (Array Line) (Array Line)
 -- | 「隣と入替え」の連鎖の決まり。used はもう使えない単語、most は連鎖の回数の上限、keep は単語の駒を残すか。
 type Chaining = { range :: Range, steps :: Array Step, most :: Int, keep :: Boolean, used :: Array String }
 
--- | 2つのマスの駒を入れ替えたときに、連鎖が止まるまでにできる単語。できる順に並べる。駒は補充しない。
--- | Core.Mode.Swap の foretell だけが使う。盤面まで渡したものを使い回すと、1度しか盤面を写さずに済む。
-chained :: Dictionary -> Chaining -> Board -> Pos -> Pos -> Array String
-chained dictionary chaining board = \a b -> runFn2 try a b
-  where
-  try = runFn4 chainedImpl (tree dictionary) chaining { size: board.size, missing: board.missing } (letterAt board)
+-- | 2つのマスの駒を入れ替えたときに、連鎖が止まるまでに起きること。駒は補充しない。
+-- |
+-- | - made: できる単語。できる順に並べる
+-- | - left: 連鎖が止まった後の、列ごとの駒の並び。下の段から、そこにある駒が始めにいたマスを並べる。
+-- |   駒がなくなったマスは盤面の外のマスで表す。何も動かなかった列は空の配列にする
+type Chained = { made :: Fn2 Pos Pos (Array String), left :: Fn2 Pos Pos (Array (Array Pos)) }
+
+-- | 入れ替えの連鎖を見積もる下ごしらえ。Core.Mode.Swap だけが使う。
+-- | 盤面を写すので、同じ盤面でいくつもの入れ替えを試すときは、返したものを使い回す。
+chained :: Dictionary -> Chaining -> Board -> Chained
+chained dictionary chaining board = runFn4 chainedImpl (tree dictionary) chaining { size: board.size, missing: board.missing } (letterAt board)
 
 -- | chained の計算。前から順に、木、決まり、盤面の形、盤面。
-foreign import chainedImpl :: Fn4 Tree Chaining BoardShape Letters (Fn2 Pos Pos (Array String))
+foreign import chainedImpl :: Fn4 Tree Chaining BoardShape Letters Chained

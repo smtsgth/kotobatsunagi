@@ -3,6 +3,7 @@
 module Core.Mode.Swap
   ( beside
   , countSwaps
+  , foreseen
   , foretell
   , hint
   , play
@@ -15,13 +16,13 @@ import Prelude
 
 import Core.Board (Board, Pos, Supply, draw, empty, gaps, letterAt, neighbours, placed, put, tileAt)
 import Core.Config (Amount(..), boardShape)
-import Core.Dictionary (contains)
+import Core.Dictionary (contains, letterCount)
 import Core.Random (Gen, weighted)
-import Core.State (Event(..), Filling, Hint, Rejection(..), Setup, State, collapse, dealUntil, fresh, isNew, lined, makes, newWords, preferEasy, reading, spent)
-import Core.Words (Line, chained, changed, renewed)
+import Core.State (Event(..), Filling, Hint, Rejection(..), Setup, State, award, collapse, dealUntil, fresh, isNew, lined, makes, newWords, points, preferEasy, reading, spent)
+import Core.Words (Chained, Line, chained, changed, renewed)
 import Data.Array ((!!))
 import Data.Array as Array
-import Data.Either (Either(..))
+import Data.Either (Either(..), hush)
 import Data.Foldable (foldl)
 import Data.Function.Uncurried (mkFn2, runFn2)
 import Data.Maybe (Maybe(..), isJust)
@@ -108,7 +109,32 @@ chain setup before moved = go 0 [] moved (changed setup.dictionary before (readi
 -- | 駒を補充しないときだけ play と同じになる。CPU は次に入る駒を見ないので、手を比べるのに使える。
 -- | 状態まで渡すと盤面を写すので、同じ状態でいくつもの手を試すときは、そこまで渡したものを使い回す。
 foretell :: Setup -> State -> Pos -> Pos -> Array String
-foretell setup state = chained setup.dictionary { range, steps, most: setup.rules.modes.swap.maxChain, keep: setup.settings.keep, used: spent setup state } state.board
+foretell setup state = \a b -> runFn2 made a b
+  where
+  { made } = chaining setup state
+
+-- | 単語ができる入れ替えを打ち、連鎖が止まった後の状態。foretell と同じ計算から作るので、play よりずっと速い。
+-- | 駒を残す設定か、補充があるときは、play で確かめる。
+foreseen :: Setup -> State -> Pos -> Pos -> Maybe State
+foreseen setup state a b =
+  if setup.settings.keep || state.supply.remaining /= Limited 0 then foldl settled state <$> hush (play setup state a b)
+  else if Array.null words then Nothing
+  else Just (award setup { made: map scored words, ids: [] } state { board = state.board { columns = columns } })
+  where
+  settled before = case _ of
+    Settled after -> after
+    _ -> before
+
+  { made, left } = chaining setup state
+  words = runFn2 made a b
+  scored word = { word, points: points setup.rules.score (letterCount word) }
+  columns = Array.zipWith arrange state.board.columns (runFn2 left a b)
+  -- 何も動かなかった列は、前の配列をそのまま使う
+  arrange column origins = if Array.null origins then column else map (tileAt state.board) origins
+
+-- | この状態から連鎖を見積もる下ごしらえ。
+chaining :: Setup -> State -> Chained
+chaining setup state = chained setup.dictionary { range, steps, most: setup.rules.modes.swap.maxChain, keep: setup.settings.keep, used: spent setup state } state.board
   where
   { range, steps } = reading setup
 

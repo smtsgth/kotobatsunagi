@@ -15,7 +15,8 @@ import Prelude
 import Control.Monad.Rec.Class (forever)
 import Core.Board (Pos, tileAt, vacant)
 import Core.Config as Config
-import Core.Cpu (Thinking, begin, hasten, mindOf, pauseMs, step)
+import Core.Cpu (Mind, Thinking, begin, hasten, mindOf, pauseMs, step)
+import Core.Dictionary (prime)
 import Core.Display (inMs)
 import Core.Game (Game, Move(..))
 import Core.Game as Game
@@ -23,6 +24,7 @@ import Core.Match (Match, Player, Turn(..))
 import Core.Match as Match
 import Core.Random (Gen)
 import Core.Mode.Swap (swapped)
+import Core.Versus (Thought)
 import Core.Sound (Effects, Score)
 import Core.State (Event(..), Rejection(..), WordMade)
 import Core.State (State) as S
@@ -44,7 +46,7 @@ import Effect.Now (now)
 import Effect.Random (randomInt)
 import Halogen as H
 import Halogen.Query.Event (eventListener)
-import UI.Browser (arrowRoom, followFingers, followWheel, isHidden, isPrimary, letterFonts, panBy, playEffect, reveal, showStart, zoomBy, zoomable)
+import UI.Browser (arrowRoom, breathe, followFingers, followWheel, isHidden, isPrimary, letterFonts, panBy, playEffect, reveal, showStart, zoomBy, zoomable)
 import UI.Meaning (fits, fitsBrief)
 import UI.Gesture (Box, Point, Swapping, cellAt, cellsBetween, drawnArea, visible)
 import UI.Gesture as Gesture
@@ -275,6 +277,7 @@ handleAction = case _ of
     chime _.start
     progress
     takeTurn (plain "")
+    void (H.fork warmUp)
 
   -- 選びかけの駒や文字を、すべて手放す
   letGo = _ { gesture = Gesture.idle, held = Nothing, writing = Nothing, lastPoint = Nothing }
@@ -535,7 +538,9 @@ showEvent words { event, made } = do
       wait ui.moveMs
     Cleared { ids } -> do
       chime _.made
-      pages <- pagesOf words
+      before <- H.get
+      -- 連鎖が続いても、見せる意味は1手の間変わらない。欄に収まる分け方を測るのは遅いので、1度だけにする
+      pages <- if before.explained == words then pure before.pages else pagesOf words
       H.modify_ _ { phase = Vanishing ids, explained = words, pages = pages, page = 0, message = { made, note: "" }, unfolded = true }
       fadeLater
       wait ui.vanishMs
@@ -651,12 +656,10 @@ takeTurn news = do
 -- | CPU の番。考え、選んだ手を見せてから打つ。
 ponder :: forall slots m. MonadAff m => Game -> Match -> Player -> Run slots m Unit
 ponder game match player = for_ player.cpu \thought -> do
-  { input: { setup, ui, versus: { limits } } } <- H.get
+  { input: { versus: { limits } } } <- H.get
   -- 番が変わったことを先に見せる
-  wait ui.tickMs
-  known <- H.gets (Array.find (\one -> one.seed == player.seed) <<< _.minds)
-  let mind = maybe (mindOf setup player.seed thought) _.mind known
-  when (not (isJust known)) (H.modify_ \s -> s { minds = Array.snoc s.minds { seed: player.seed, mind } })
+  wait limits.sliceMs
+  mind <- recall player.seed thought
   began <- H.liftEffect clock
   let
     Tuple pause gen = pauseMs limits mind game match match.gen
@@ -673,6 +676,27 @@ ponder game match player = for_ player.cpu \thought -> do
       demonstrate chosen
       H.modify_ _ { gesture = Gesture.idle, held = Nothing, writing = Nothing }
       play chosen
+
+-- | CPU の頭の中。作るのに時間がかかるので、1度作ったら覚えておく。
+recall :: forall slots m. MonadAff m => Int -> Thought -> Run slots m Mind
+recall seed thought = do
+  { input: { setup }, minds } <- H.get
+  case Array.find (\one -> one.seed == seed) minds of
+    Just { mind } -> pure mind
+    Nothing -> do
+      let mind = mindOf setup seed thought
+      H.liftEffect (prime mind.setup.dictionary)
+      H.modify_ \s -> s { minds = Array.snoc s.minds { seed, mind } }
+      pure mind
+
+-- | 対戦が始まったら、CPU の頭の中を先に作っておく。人が1手目を考えている間に済むので、CPU の最初の番が早くなる。
+-- | 画面が止まらないよう、始めの動きが終わるのを待ち、1人ずつ間を空けて作る。
+warmUp :: forall slots m. MonadAff m => Run slots m Unit
+warmUp = do
+  { match, input: { ui } } <- H.get
+  for_ (maybe [] _.players match) \player -> for_ player.cpu \thought -> do
+    wait ui.fallMs
+    recall player.seed thought
 
 -- | CPU がこれから打つ手を、人が選ぶときと同じ見た目で示す。
 -- | 大きな盤面では、選んだマスを見えるところまで動かす。
@@ -706,7 +730,7 @@ reason :: Int -> Number -> Thinking -> Aff (Tuple (Maybe Move) Gen)
 reason sliceMs deadline = rest
   where
   rest thinking = do
-    delay (Milliseconds 0.0)
+    breathe
     began <- liftEffect clock
     if began >= deadline then pure (hasten thinking) else go (began + Int.toNumber sliceMs) thinking
   go until thinking = case step thinking of

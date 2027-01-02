@@ -313,9 +313,11 @@ exchanges setup state = \a -> Array.filter (not <<< Array.null <<< _.made) (Swap
 
 -- | 手を打った後の状態。打てない手なら Nothing。
 played :: Setup -> State -> Move -> Maybe State
-played setup state move = case Game.play move { setup, state } of
-  Left _ -> Nothing
-  Right events -> Just (Game.final events { setup, state }).state
+played setup state = case _ of
+  Swap a b -> Swap.foreseen setup state a b
+  move -> case Game.play move { setup, state } of
+    Left _ -> Nothing
+    Right events -> Just (Game.final events { setup, state }).state
 
 -- | そのマスから始まる、得点になるつなぎ方。
 tracks :: Setup -> State -> Pos -> Array Found

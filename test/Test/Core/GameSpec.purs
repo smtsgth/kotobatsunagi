@@ -7,7 +7,7 @@ import Core.Config (Amount(..), Control, Directions(..), Hand(..))
 import Core.Config as Config
 import Core.Game (Game, Move(..), final, hint, movesLeft, play, start, tick, timeUp)
 import Core.Mode.Place as Place
-import Core.Mode.Swap (beside, foretell, swaps)
+import Core.Mode.Swap (beside, foreseen, foretell, swaps)
 import Core.Random (fromSeed)
 import Core.State (Event(..), Rejection(..), Setup, fresh, lined, points)
 import Core.Words (PathProblem(..))
@@ -141,13 +141,15 @@ spec = do
             filled = refill ready.tiles.tiles blank { remaining: Limited 55, nextId: 0, gen: fromSeed seed }
             state = (fresh ready filled.board filled.supply) { made = [ { word: "あいあ", points: 0 } ] }
             guess = foretell ready state
-            real a b = case play (Swap a b) { setup: ready, state } of
-              Left _ -> []
-              Right events -> map _.word (Array.drop 1 (final events { setup: ready, state }).state.made)
+            after a b = case play (Swap a b) { setup: ready, state } of
+              Left _ -> Nothing
+              Right events -> Just (final events { setup: ready, state }).state
+            real a b = maybe [] (map _.word <<< Array.drop 1 <<< _.made) (after a b)
             wrong = do
               { pos: a } <- placed state.board
               b <- beside a
-              if guess a b == real a b then [] else [ { a, b, guessed: guess a b, made: real a b } ]
+              -- 打った後の盤面と得点も、盤面を作らずに求めたもの(foreseen)と同じになる
+              if guess a b == real a b && foreseen ready state a b == after a b then [] else [ { a, b, guessed: guess a b, made: real a b } ]
           wrong == [] <?> show { seed, keep, repeated, wrong }
 
   describe "Core.Game の置く操作" do

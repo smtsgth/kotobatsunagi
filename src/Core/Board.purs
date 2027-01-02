@@ -236,14 +236,27 @@ type Mark = { pos :: Pos, warp :: Warp }
 -- |
 -- | - board: 動いた後の盤面
 -- | - move: 前の盤面のマスが、動いた後にどこへ行くか。仕掛けのマスを一緒に動かすのに使う
-type Warped = { board :: Board, move :: Pos -> Pos }
+-- | - moved: 動いた範囲のマス。この外のマスは、前と同じまま
+type Warped = { board :: Board, move :: Pos -> Pos, moved :: Array Pos }
 
 -- | 仕掛けを動かす。行、列、正方形の範囲が、駒もマスも欠けもまとめて動く。
 -- | 盤面の大きさは変わらず、端を越えたマスは反対の端(左と右、上と下)へ回り込む。
+-- | CPU が何度も試すので、動く範囲のマスだけを書き換える。
 warp :: Mark -> Board -> Warped
 warp { pos, warp: kind } board =
-  { board: foldl (\next { to, tile } -> put to tile next) (empty { size: board.size, missing }) squares, move }
+  { board: foldl (\next at -> put (move at) (tileAt board at) next) (board { missing = missing }) moved, move, moved }
   where
+  moved = case kind of
+    SlideRight -> row
+    SlideLeft -> row
+    SlideUp -> column
+    SlideDown -> column
+    TurnRight side -> square side
+    TurnLeft side -> square side
+  row = Array.range 0 (board.size.columns - 1) <#> { column: _, row: pos.row }
+  column = Array.range 0 (board.size.rows - 1) <#> { column: pos.column, row: _ }
+  square side = map (wrap board.size) (crossings (turnArea side pos))
+
   move at = case kind of
     SlideRight | at.row == pos.row -> wrap board.size at { column = at.column + 1 }
     SlideLeft | at.row == pos.row -> wrap board.size at { column = at.column - 1 }
@@ -267,13 +280,8 @@ warp { pos, warp: kind } board =
           in
             wrap board.size { column: area.left + to.x, row: area.bottom + to.y }
 
-  squares = cells board <#> \at -> { to: move at, tile: tileAt board at }
-  -- 欠けがなければ、どのマスも埋まったまま
-  missing
-    | Array.null board.missing = []
-    | otherwise = Array.filter (\at -> not (Set.member (number at) taken)) (crossings (whole board.size))
-  taken = Set.fromFoldable (map (number <<< _.to) squares)
-  number at = at.row * board.size.columns + at.column
+  -- 欠けもマスと一緒に動く。並びは、下の段の左から
+  missing = Array.sortWith (\at -> at.row * board.size.columns + at.column) (map move board.missing)
 
 -- | 盤面の外の番号を、反対の端から数え直して中に入れる。左と右、上と下がつながっている。
 wrap :: BoardSize -> Pos -> Pos

@@ -111,6 +111,8 @@ export const treeOf = (list) => {
   return () => (tree ??= grow(list));
 };
 
+export const primeImpl = (tree) => () => void tree();
+
 export const containsImpl = (tree, word) => {
   const { follow, isWord } = tree();
   const node = follow(0, word);

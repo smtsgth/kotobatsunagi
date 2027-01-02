@@ -10,6 +10,7 @@ module UI.Browser
   ( ZoomLimits
   , addressOf
   , arrowRoom
+  , breathe
   , followFingers
   , followVisibility
   , followWheel
@@ -34,10 +35,19 @@ import Prelude
 
 import Core.Sound (Note, Playback, Score, Tune)
 import Data.Array as Array
+import Data.Either (Either(..))
 import Effect (Effect)
+import Effect.Aff (Aff, makeAff, nonCanceler)
 import Web.DOM.Element (Element)
 import Web.Event.Event (Event)
 import Web.Event.EventTarget (EventTarget)
+
+-- | 長い計算の合間に1度手を休め、画面の描画や操作への応答を先に済ませてもらう。
+-- | delay は、くり返すと1度に4ミリ秒以上待たされるが、こちらはほかに仕事がなければすぐに戻る。
+breathe :: Aff Unit
+breathe = makeAff \done -> breatheImpl (done (Right unit)) $> nonCanceler
+
+foreign import breatheImpl :: Effect Unit -> Effect Unit
 
 -- | 効果音の音を、今から鳴らす。始めの引数は流し方、次は大きさ。
 foreign import playNotes :: Playback -> Number -> Array Note -> Effect Unit
