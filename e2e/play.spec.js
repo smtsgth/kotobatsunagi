@@ -129,7 +129,7 @@ test("意味の中の、常用漢字表にない漢字と読み方には、漢�
   await makeCat(page);
   const rubies = (place) => place.locator("ruby").evaluateAll((all) => all.map(({ firstChild, lastChild }) => `${firstChild.textContent}|${lastChild.textContent}`));
   // 「根」は「ね」、「粉」は「こ」と読む、表にある漢字なので付かない
-  const expected = ["噌|そ", "醤|しょう", "煙草|たばこ"];
+  const expected = ["味噌|みそ", "醤油|しょうゆ", "煙草|たばこ"];
   await expect.poll(() => rubies(page.locator("#word"))).toEqual(expected);
   await ready(page);
   await press(page, "pause", "prefs");

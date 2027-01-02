@@ -55,6 +55,9 @@ function trim(surface, reading) {
   return tail && needsRuby(form, word) && !needsRuby(longer, word + sound(tail[0])) ? { form: longer, word: word + sound(tail[0]) } : { form, word };
 }
 
+// 「1万1千」「X線写真」のような語は除く。数字や英字は読みの長さが字の数と違い、漢字の分の読みを切り出せない
+const onlyJapanese = (surface) => /^[\p{Script=Han}々ぁ-ゖァ-ヺー]+$/u.test(surface);
+
 // 文ごとの、漢字を含む語の一覧。start は文の中の位置、after は続きのかな
 const parsed = [[]];
 let at = 0;
@@ -65,7 +68,7 @@ for (const line of analyzed.stdout.split("\n").slice(0, -1)) {
     continue;
   }
   const [surface, , , , spoken] = line.split("\t");
-  if (hasKanji(surface)) {
+  if (hasKanji(surface) && onlyJapanese(surface)) {
     // 送りがなのない語なら、直した読みをここで使う
     const { form, word } = trim(surface, sound(corrections.get(surface) ?? spoken));
     const start = at + surface.indexOf(form);

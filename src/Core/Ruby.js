@@ -1,4 +1,4 @@
-// 漢字の読みが常用漢字表にあるかを調べ、表にない字と、表にない読み方をする所だけに、よみを付ける計算。
+// 漢字の読みが常用漢字表にあるかを調べ、表にない字か読み方のある語に、よみを付ける計算。
 //
 // 表(joyo.txt)は「漢字 読み 読み…」の行が並ぶ。音読みはカタカナ、訓読みはひらがなで、「-」の後は送りがな。
 // 2文字以上の行は「明日 あす」のように、語の全体で読みが決まっているもの。
@@ -83,8 +83,6 @@ const unlisted = 100;
 const together = 130;
 // 表にない読みをする1字の、読みの最も長い文字数
 const longestReading = 6;
-// 常用漢字を表にない読みで読む語は、この字数までなら語の全体によみを付ける(「小路」の「こうじ」)
-const wholeWord = 3;
 
 // 書き方を、漢字とかなの1つずつに分け、それぞれに読みを割り当てる。分け方はいくつもあるので、
 // 表にない読みが最も少なくなるものを選ぶ。返すのは { text, reading, listed } の並びで、合わなければ undefined
@@ -144,31 +142,23 @@ function align({ letters, fixed }, form, word) {
   return parts;
 }
 
-// 書き方 form を word と読むとき、表にない所によみを付ける。読みと合わなければ、そのまま返す
+// 書き方 form を word と読むとき、表にない字か読み方が1つでもあれば、語の漢字の全部によみを付ける。
+// 一部の字だけに付けると、かえって読みにくいため。間と後のかなには付けない(「掻き集め」なら「掻」と「集」)。
+// どの字も表にあるか、読みと合わなければ、そのまま返す
 export const wordImpl = (table, form, word) => {
   // 常用漢字表を読めなかったときは、どの字が表にないか分からないので付けない
   if (table.letters.size === 0) return form;
   const parts = align(table, form, word) ?? [];
   if (parts.every(({ listed }) => listed)) return form;
-  const kanji = (part) => part !== undefined && [...part.text].every(isKanji);
-  for (const [index, part] of parts.entries()) {
-    // 表にない漢字だけなら、その字だけによみを付ければ足りる
-    const common = table.letters.has(part.text) || part.text === "々";
-    if (part.listed || (!common && part.reading !== "")) continue;
-    let first = index;
-    let last = index;
-    while (kanji(parts[first - 1])) first--;
-    while (kanji(parts[last + 1])) last++;
-    if (last - first < wholeWord) for (const one of parts.slice(first, last + 1)) one.listed = false;
-  }
-  // 続く分を1つにまとめ、表にない所だけを印で囲む
+  // 続く漢字を1つにまとめ、印で囲む
   const groups = [];
-  for (const { text, reading, listed } of parts) {
+  for (const { text, reading } of parts) {
+    const kanji = [...text].every(isKanji);
     const last = groups.at(-1);
-    if (last?.listed === listed) Object.assign(last, { text: last.text + text, reading: last.reading + reading });
-    else groups.push({ text, reading, listed });
+    if (last?.kanji === kanji) Object.assign(last, { text: last.text + text, reading: last.reading + reading });
+    else groups.push({ text, reading, kanji });
   }
-  return groups.map(({ text, reading, listed }) => (listed ? text : START + text + MIDDLE + reading + END)).join("");
+  return groups.map(({ text, reading, kanji }) => (kanji ? START + text + MIDDLE + reading + END : text)).join("");
 };
 
 // 読みが書き方に合うか。合わない読みは、作るときに気づけるようにする

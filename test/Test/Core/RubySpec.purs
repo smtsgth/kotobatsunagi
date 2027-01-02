@@ -41,8 +41,10 @@ spec = describe "Core.Ruby" $ before bundled do
 
   it "表にない漢字と、表にない読み方をする語によみを付ける" \rubies -> do
     let marked form word = shown (wordRuby rubies form word)
-    -- 表にない漢字が混じる語は、その字だけに付ける
-    marked "慰撫" "いぶ" `shouldEqual` "慰{撫|ぶ}"
+    -- 表にない漢字が1字でも混じれば、語の全体に付ける
+    marked "慰撫" "いぶ" `shouldEqual` "{慰撫|いぶ}"
+    -- 送りがなには付けず、漢字の続く所ごとに分ける
+    marked "掻き集め" "かきあつめ" `shouldEqual` "{掻|か}き{集|あつ}め"
     marked "躊躇う" "ためらう" `shouldEqual` "{躊躇|ためら}う"
     -- 表にある漢字でも、読み方が表になければ付ける
     marked "身体" "からだ" `shouldEqual` "{身体|からだ}"
@@ -51,12 +53,12 @@ spec = describe "Core.Ruby" $ before bundled do
 
   it "文の中の語に付け、別の語の途中や、読みの書いてある所には付けない" \rubies -> do
     let marked = shown <<< textRuby rubies
-    marked "味噌と醤油で炒めた料理" `shouldEqual` "味{噌|そ}と{醤|しょう}油で{炒|いた}めた料理"
+    marked "味噌と醤油で炒めた料理" `shouldEqual` "{味噌|みそ}と{醤油|しょうゆ}で{炒|いた}めた料理"
     marked "銀行などの平等な扱い" `shouldEqual` "銀行などの平等な扱い"
     marked "杵（きね）でつく" `shouldEqual` "杵（きね）でつく"
 
   it "よみの付いた所は、1文字として数える" \rubies ->
-    map shown (units (textRuby rubies "味噌汁")) `shouldEqual` [ "味", "{噌|そ}", "汁" ]
+    map shown (units (textRuby rubies "味噌汁の具")) `shouldEqual` [ "{味噌汁|みそしる}", "の", "具" ]
 
   it "表がなければ、よみを付けない" \_ -> do
     let empty = read "" ""
